@@ -3,7 +3,16 @@
 import { Check, ChevronRight, Search } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { assignmentFor, bikeChoices, type Garage, isRide, preferredBikeId } from "@/lib/equipment";
+import {
+	assignmentFor,
+	bikeChoices,
+	type Configuration,
+	type Garage,
+	isRide,
+	preferredBikeId,
+	type Slot,
+	slots,
+} from "@/lib/equipment";
 import type { StravaActivity } from "@/types/strava";
 import { localDateTime } from "../_lib/local-date-time";
 import { assignPresetToRides } from "../_lib/ride-assignment";
@@ -44,6 +53,7 @@ export function RideAssignments({
 	const [presetId, setPresetId] = useState(
 		() =>
 			initialPreset?.id ??
+			initialAssignment?.presetId ??
 			garage.presets.find(
 				(preset) =>
 					preset.bikeId === (initialAssignment?.bikeId ?? preferredBikeId(garage, activities)) &&
@@ -51,6 +61,14 @@ export function RideAssignments({
 			)?.id ??
 			"",
 	);
+	const [rideParts, setRideParts] = useState<Configuration | null>(() =>
+		!initialPreset &&
+		initialAssignment?.presetId === presetId &&
+		garage.presets.some((item) => item.id === presetId)
+			? initialAssignment.parts
+			: null,
+	);
+	const [editingParts, setEditingParts] = useState(false);
 	const [selectedIds, setSelectedIds] = useState<number[]>(() =>
 		initialActivityId ? [initialActivityId] : [],
 	);
@@ -91,12 +109,16 @@ export function RideAssignments({
 		localDateTime(new Date()).slice(0, 10),
 	);
 	const preset = presets.find((item) => item.id === presetId) ?? presets[0];
+	const parts = rideParts ?? preset?.parts ?? {};
 	const needsAssignment =
 		preset &&
 		selected.some((ride) => {
 			const current = assignments.get(ride.id);
 			return (
-				!current || current.bikeId !== bikeId || !sameConfiguration(current.parts, preset.parts)
+				!current ||
+				current.bikeId !== bikeId ||
+				(current.presetId && current.presetId !== preset.id) ||
+				!sameConfiguration(current.parts, parts)
 			);
 		});
 	const allFilteredSelected =
@@ -106,8 +128,12 @@ export function RideAssignments({
 		if (!preset || busy) return;
 		setError("");
 		try {
-			if (await save(assignPresetToRides(garage, selected, preset))) {
-				if (unassignedOnly) setSelectedIds([]);
+			if (await save(assignPresetToRides(garage, selected, preset, parts))) {
+				if (unassignedOnly) {
+					setSelectedIds([]);
+					setRideParts(null);
+					setEditingParts(false);
+				}
 			}
 		} catch (cause) {
 			setError(cause instanceof Error ? cause.message : "조합을 배정하지 못했습니다.");
@@ -211,7 +237,9 @@ export function RideAssignments({
 							garage.presets.find(
 								(item) =>
 									item.bikeId === assignment.bikeId &&
-									sameConfiguration(item.parts, assignment.parts),
+									(assignment.presetId
+										? item.id === assignment.presetId
+										: sameConfiguration(item.parts, assignment.parts)),
 							);
 						const currentBike = garage.bikes.find((bike) => bike.id === rideBikeId(ride));
 						return (
@@ -249,7 +277,9 @@ export function RideAssignments({
 										<span
 											className={assignment ? "boost-assigned-label" : "boost-unassigned-label"}
 										>
-											{matched?.name ?? (assignment ? "개별 부품 구성" : "조합 배정 전")}
+											{matched && assignment && !sameConfiguration(matched.parts, assignment.parts)
+												? `${matched.name} · 개별 구성`
+												: (matched?.name ?? (assignment ? "개별 부품 구성" : "조합 배정 전"))}
 										</span>
 									</span>
 								</button>
@@ -299,6 +329,8 @@ export function RideAssignments({
 							onChange={(event) => {
 								setBikeId(event.target.value);
 								setPresetId("");
+								setRideParts(null);
+								setEditingParts(false);
 								setError("");
 							}}
 						>
@@ -323,6 +355,8 @@ export function RideAssignments({
 								disabled={busy}
 								onClick={() => {
 									setPresetId(item.id);
+									setRideParts(null);
+									setEditingParts(false);
 									setError("");
 								}}
 							>
@@ -331,7 +365,61 @@ export function RideAssignments({
 						))}
 					</fieldset>
 					{preset ? (
-						<ConfigurationSummary garage={garage} parts={preset.parts} />
+						editingParts ? (
+							<fieldset className="boost-field">
+								<legend>이 배정에 사용할 부품</legend>
+								{(Object.keys(slots) as Slot[])
+									.filter((slot) => parts[slot])
+									.map((slot) => (
+										<label key={slot} className="boost-field">
+											{slots[slot].label}
+											<select
+												value={parts[slot] ?? ""}
+												disabled={busy}
+												onChange={(event) => {
+													setRideParts({ ...parts, [slot]: event.target.value });
+													setError("");
+												}}
+											>
+												{garage.parts
+													.filter((part) => part.kind === slots[slot].kind)
+													.map((part) => (
+														<option key={part.id} value={part.id}>
+															{part.name}
+															{part.retiredAt ? " · 사용 종료" : ""}
+														</option>
+													))}
+											</select>
+										</label>
+									))}
+								<button
+									type="button"
+									className="boost-text"
+									disabled={busy}
+									onClick={() => {
+										setRideParts(null);
+										setEditingParts(false);
+										setError("");
+									}}
+								>
+									기본 조합으로 되돌리기
+								</button>
+							</fieldset>
+						) : (
+							<>
+								<ConfigurationSummary garage={garage} parts={parts} />
+								{Object.keys(parts).length > 0 || rideParts ? (
+									<button
+										type="button"
+										className="boost-text"
+										disabled={busy}
+										onClick={() => setEditingParts(true)}
+									>
+										이번 배정의 부품 변경
+									</button>
+								) : null}
+							</>
+						)
 					) : (
 						<p className="boost-empty-small">저장된 조합이 없습니다.</p>
 					)}

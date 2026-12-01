@@ -23,7 +23,13 @@ function fixture() {
 		{ activityId: 3, bikeId: "bike", parts: {} },
 	];
 	const ride = (id: number, date = "2026-01-01T00:00:00Z") =>
-		({ id, name: `라이딩 ${id}`, type: "Ride", start_date: date }) as StravaActivity;
+		({
+			id,
+			name: `라이딩 ${id}`,
+			type: "Ride",
+			start_date: date,
+			start_date_local: date,
+		}) as StravaActivity;
 	return { garage, preset, ride };
 }
 
@@ -35,8 +41,8 @@ test("selecting two rides replaces their assignments together and preserves all 
 
 	expect(next.assignments).toEqual([
 		{ activityId: 3, bikeId: "bike", parts: {} },
-		{ activityId: 1, bikeId: "bike", parts: { wheelset: "wheel" } },
-		{ activityId: 2, bikeId: "bike", parts: { wheelset: "wheel" } },
+		{ activityId: 1, bikeId: "bike", presetId: "road", parts: { wheelset: "wheel" } },
+		{ activityId: 2, bikeId: "bike", presetId: "road", parts: { wheelset: "wheel" } },
 	]);
 	expect(garage).toEqual(original);
 	expect(next.installations).toBe(garage.installations);
@@ -49,7 +55,7 @@ test("if one selected ride predates a part, no ride assignment is changed and th
 
 	expect(() =>
 		assignPresetToRides(garage, [ride(1), ride(2, "2024-12-31T00:00:00Z")], preset),
-	).toThrow("라이딩 2: 부품 사용 기간 밖의 날짜입니다.");
+	).toThrow("라이딩 2 (2024-12-31): 휠셋 ‘휠셋’의 사용 시작일");
 	expect(garage).toEqual(original);
 });
 
@@ -75,6 +81,42 @@ test("a retired part is available for a ride before retirement but cannot be ass
 			?.parts,
 	).toEqual({ wheelset: "wheel" });
 	expect(() => assignPresetToRides(garage, [ride(2, "2026-01-02T00:00:00Z")], preset)).toThrow(
-		"부품 사용 기간 밖의 날짜",
+		"휠셋 ‘휠셋’의 사용 종료일",
 	);
+});
+
+test("a historical ride uses its replacement rear tire while the saved combination keeps the newer tire", () => {
+	const { garage, preset, ride } = fixture();
+	garage.parts.push(
+		{
+			id: "new",
+			name: "25-A",
+			kind: "tire",
+			startedAt: "2025-08-05T00:00:00Z",
+			retiredAt: null,
+			initialKm: 0,
+		},
+		{
+			id: "old",
+			name: "24-B",
+			kind: "tire",
+			startedAt: "2024-08-31T00:00:00Z",
+			retiredAt: "2025-08-05T00:00:00Z",
+			initialKm: 0,
+		},
+	);
+	preset.parts.tire_rear = "new";
+
+	const next = assignPresetToRides(garage, [ride(2, "2025-07-27T00:00:00Z")], preset, {
+		...preset.parts,
+		tire_rear: "old",
+	});
+
+	expect(next.assignments.find((item) => item.activityId === 2)).toEqual({
+		activityId: 2,
+		bikeId: "bike",
+		presetId: "road",
+		parts: { wheelset: "wheel", tire_rear: "old" },
+	});
+	expect(next.presets[0].parts.tire_rear).toBe("new");
 });
