@@ -41,7 +41,13 @@ CREATE TABLE IF NOT EXISTS public.nearby_scan_cell (
     CONSTRAINT nearby_scan_cell_pkey PRIMARY KEY (cell_key, category)
 );
 
+ALTER TABLE public.nearby_place ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.nearby_scan_cell ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON TABLE public.nearby_place, public.nearby_scan_cell
+    FROM PUBLIC, anon, authenticated;
+
 GRANT ALL ON TABLE public.nearby_place TO postgres;
-GRANT ALL ON TABLE public.nearby_place TO service_role;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.nearby_place TO service_role;
 GRANT ALL ON TABLE public.nearby_scan_cell TO postgres;
-GRANT ALL ON TABLE public.nearby_scan_cell TO service_role;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.nearby_scan_cell TO service_role;
