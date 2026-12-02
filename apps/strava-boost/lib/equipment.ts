@@ -32,7 +32,12 @@ export type Part = {
 	note?: string;
 };
 export type Installation = { id: string; bikeId: string; at: string; parts: Configuration };
-export type Assignment = { activityId: number; bikeId: string; parts: Configuration };
+export type Assignment = {
+	activityId: number;
+	bikeId: string;
+	presetId?: string;
+	parts: Configuration;
+};
 export type Preset = {
 	id: string;
 	bikeId: string;
@@ -229,12 +234,16 @@ export function validateConfiguration(garage: Garage, config: Configuration, at?
 		if (!part || part.kind !== slots[slot as Slot].kind)
 			throw new Error("부품 종류와 장착 위치가 맞지 않습니다.");
 		if (used.has(id)) throw new Error("같은 부품을 두 위치에 동시에 사용할 수 없습니다.");
-		if (
-			at &&
-			(Date.parse(part.startedAt) > Date.parse(at) ||
-				(part.retiredAt && Date.parse(part.retiredAt) <= Date.parse(at)))
-		)
-			throw new Error("부품 사용 기간 밖의 날짜입니다.");
+		if (at) {
+			const beforeStart = Date.parse(at) < Date.parse(part.startedAt);
+			const boundary = beforeStart ? part.startedAt : part.retiredAt;
+			if (boundary && (beforeStart || Date.parse(at) >= Date.parse(boundary))) {
+				const date = new Date(boundary).toLocaleDateString("ko-KR");
+				throw new Error(
+					`${slots[slot as Slot].label} ‘${part.name}’의 사용 ${beforeStart ? "시작일" : "종료일"}(${date}) ${beforeStart ? "이전" : "이후(종료 시점 포함)"}입니다.`,
+				);
+			}
+		}
 		used.add(id);
 	}
 }
@@ -330,6 +339,7 @@ export function validateGarage(value: unknown): asserts value is Garage {
 		if ("name" in v && !text(v.name)) throw new Error("조합 이름을 입력해 주세요.");
 		if ("activityId" in v && (!Number.isSafeInteger(v.activityId) || v.activityId <= 0))
 			throw new Error("라이딩 식별자가 잘못되었습니다.");
+		if ("presetId" in v && !text(v.presetId, 100)) throw new Error("조합 식별자가 잘못되었습니다.");
 		validateConfiguration(g, v.parts, "at" in v ? v.at : undefined);
 	}
 	// A physical part cannot be installed on two bikes during overlapping intervals.

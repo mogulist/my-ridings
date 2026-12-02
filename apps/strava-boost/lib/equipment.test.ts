@@ -248,7 +248,7 @@ test("duplicate component and incompatible slots are rejected", () => {
 	expect(() => validateConfiguration(g, { tire_front: "t1", tire_rear: "t1" })).toThrow("두 위치");
 	expect(() => validateConfiguration(g, { wheelset: "t1" })).toThrow("종류");
 	expect(() => validateConfiguration(g, { tire_front: "t2" }, "2026-01-02T00:00:00Z")).toThrow(
-		"사용 기간",
+		"앞 타이어 ‘동일 모델 02’의 사용 시작일",
 	);
 	expect(() => validateConfiguration(g, { constructor: "t1" } as never)).toThrow("위치");
 });

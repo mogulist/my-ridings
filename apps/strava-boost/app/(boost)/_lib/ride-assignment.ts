@@ -1,11 +1,20 @@
-import { type Garage, isRide, type Preset, validateConfiguration } from "@/lib/equipment";
+import {
+	type Configuration,
+	type Garage,
+	isRide,
+	type Preset,
+	validateConfiguration,
+} from "@/lib/equipment";
 import type { StravaActivity } from "@/types/strava";
+
+import { rideCalendarDate } from "./ride-date-range";
 
 /** Validate the whole selection before replacing any existing snapshots. */
 export function assignPresetToRides(
 	garage: Garage,
 	rides: StravaActivity[],
 	preset: Preset,
+	parts: Configuration = preset.parts,
 ): Garage {
 	if (!rides.length) throw new Error("배정할 라이딩을 선택해 주세요.");
 	if (!garage.presets.some((item) => item.id === preset.id && item.bikeId === preset.bikeId))
@@ -13,10 +22,10 @@ export function assignPresetToRides(
 	for (const ride of rides) {
 		if (!isRide(ride)) throw new Error("라이딩 기록에만 조합을 배정할 수 있습니다.");
 		try {
-			validateConfiguration(garage, preset.parts, ride.start_date);
+			validateConfiguration(garage, parts, ride.start_date);
 		} catch (cause) {
 			throw new Error(
-				`${ride.name}: ${cause instanceof Error ? cause.message : "부품을 확인해 주세요."}`,
+				`${ride.name} (${rideCalendarDate(ride)}): ${cause instanceof Error ? cause.message : "부품을 확인해 주세요."}`,
 			);
 		}
 	}
@@ -28,7 +37,8 @@ export function assignPresetToRides(
 			...rides.map((ride) => ({
 				activityId: ride.id,
 				bikeId: preset.bikeId,
-				parts: { ...preset.parts },
+				presetId: preset.id,
+				parts: { ...parts },
 			})),
 		],
 	};
