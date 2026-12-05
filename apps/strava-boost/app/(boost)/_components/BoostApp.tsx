@@ -29,6 +29,7 @@ import { dbUtils } from "@/lib/indexeddb";
 import { clearAuth, getAuthUrl } from "@/lib/strava-auth";
 import { ACTIVITY_CHANGED, getStoredActivities, syncActivities } from "@/lib/sync";
 import type { StravaActivity } from "@/types/strava";
+import { BikeManagement } from "./BikeManagement";
 import { BikeForm, PartForm } from "./EquipmentForms";
 import { Maintenance } from "./Maintenance";
 import { SaveErrorContext } from "./Modal";
@@ -68,12 +69,19 @@ export function BoostApp({
 	const [partId, setPartId] = useState<string | undefined>();
 	const [editingBike, setEditingBike] = useState<string | undefined>();
 	const [assignmentPresetId, setAssignmentPresetId] = useState<string | null>(null);
-	const [garageSection, setGarageSection] = useState<"bikes" | "parts">("bikes");
+	const [garageSection, setGarageSection] = useState<"bikes" | "combinations" | "parts">(
+		"combinations",
+	);
 	const [partKind, setPartKind] = useState<PartKind | "">("");
 	const saving = useRef(false);
 	const dirty = useRef(false);
 	const choices = bikeChoices(garage, activities);
-	const quickBikes = choices.current.slice(0, 3);
+	const favoriteBikes = choices.current.filter((bike) => bike.favorite);
+	const quickBikes = favoriteBikes.length ? favoriteBikes : choices.current.slice(0, 3);
+	const favoriteBikeStorageKey = session?.athleteId
+		? `trace:equipment:${demo ? "demo" : session.athleteId}:favorite-bike`
+		: null;
+
 	useEffect(() => {
 		if (!message || syncing || busy) return;
 		const timeout = window.setTimeout(() => setMessage(""), 4000);
@@ -252,8 +260,43 @@ export function BoostApp({
 		dirty.current = false;
 		setActivityId(null);
 		setAssignmentPresetId(null);
+		if (next === "garage" && view !== "garage" && garageSection === "combinations")
+			restoreFavoriteBike();
 		setView(next);
 	}
+
+	function restoreFavoriteBike() {
+		const firstFavorite = favoriteBikes[0];
+		if (!firstFavorite) return;
+
+		let rememberedBikeId: string | null = null;
+		try {
+			if (favoriteBikeStorageKey) rememberedBikeId = localStorage.getItem(favoriteBikeStorageKey);
+		} catch {
+			/* Use the first favorite when browser storage is unavailable. */
+		}
+
+		const rememberedFavorite = favoriteBikes.find((bike) => bike.id === rememberedBikeId);
+		setBikeId(rememberedFavorite?.id ?? firstFavorite.id);
+	}
+
+	function selectCombinationBike(id: string) {
+		if (id !== bikeId) {
+			if (dirty.current && !window.confirm("적용하지 않은 조합을 버리고 자전거를 바꿀까요?"))
+				return;
+
+			dirty.current = false;
+			setBikeId(id);
+		}
+
+		if (!favoriteBikeStorageKey || !favoriteBikes.some((bike) => bike.id === id)) return;
+		try {
+			localStorage.setItem(favoriteBikeStorageKey, id);
+		} catch {
+			/* Selecting a bike still works when browser storage is unavailable. */
+		}
+	}
+
 	function openActivity(a: StravaActivity) {
 		if (
 			dirty.current &&
@@ -370,6 +413,7 @@ export function BoostApp({
 								type="button"
 								key={id}
 								aria-current={view === id ? "page" : undefined}
+								disabled={loading}
 								onClick={() => navigate(id)}
 							>
 								{label}
@@ -505,34 +549,49 @@ export function BoostApp({
 											<h1>내 장비</h1>
 										</div>
 										<div className="boost-toolbar">
-											<button
-												type="button"
-												className="boost-secondary"
-												onClick={() => {
-													setEditingBike(undefined);
-													setModal("bike");
-												}}
-											>
-												<Plus size={16} />
-												자전거
-											</button>
-											<button
-												type="button"
-												className="boost-primary"
-												onClick={() => {
-													setPartId(undefined);
-													setModal("part");
-												}}
-											>
-												<Plus size={16} />
-												부품 등록
-											</button>
+											{garageSection === "bikes" ? (
+												<>
+													<button
+														type="button"
+														className="boost-secondary"
+														disabled={busy || syncing}
+														onClick={sync}
+													>
+														Strava 자전거 가져오기
+													</button>
+													<button
+														type="button"
+														className="boost-primary"
+														disabled={busy || syncing}
+														onClick={() => {
+															setEditingBike(undefined);
+															setModal("bike");
+														}}
+													>
+														<Plus size={16} />
+														자전거 등록
+													</button>
+												</>
+											) : (
+												<button
+													type="button"
+													className="boost-primary"
+													onClick={() => {
+														setPartId(undefined);
+														setModal("part");
+													}}
+												>
+													<Plus size={16} />
+													부품 등록
+												</button>
+											)}
 										</div>
 									</div>
 									<nav className="boost-garage-tabs" aria-label="장비 관리 구분">
 										{(
 											[
-												["bikes", "자전거·조합"],
+												["bikes", "자전거"],
+												["combinations", "조합"],
 												["parts", "부품"],
 											] as const
 										).map(([section, label]) => (
@@ -543,12 +602,14 @@ export function BoostApp({
 												aria-pressed={garageSection === section}
 												disabled={busy || syncing}
 												onClick={() => {
+													if (section === garageSection) return;
 													if (
 														dirty.current &&
 														!window.confirm("저장하지 않은 조합 변경을 버릴까요?")
 													)
 														return;
 													dirty.current = false;
+													if (section === "combinations") restoreFavoriteBike();
 													setGarageSection(section);
 												}}
 											>
@@ -556,19 +617,36 @@ export function BoostApp({
 											</button>
 										))}
 									</nav>
-									{garageSection === "bikes" &&
+									{garageSection === "bikes" && (
+										<BikeManagement
+											currentBikes={choices.current}
+											retiredBikes={choices.retired}
+											busy={busy || syncing}
+											editBike={(id) => {
+												setEditingBike(id);
+												setModal("bike");
+											}}
+											toggleFavorite={(id) => {
+												void save({
+													...garage,
+													bikes: garage.bikes.map((bike) =>
+														bike.id === id ? { ...bike, favorite: !bike.favorite } : bike,
+													),
+												});
+											}}
+										/>
+									)}
+									{garageSection === "combinations" &&
 										(!garage.bikes.length ? (
 											<div className="boost-empty">
 												<BikeIcon size={42} />
 												<h2>먼저 자전거를 등록하세요.</h2>
-												<p>Strava에서 가져오거나 직접 등록할 수 있습니다.</p>
 												<button
 													type="button"
 													className="boost-primary"
-													disabled={syncing}
-													onClick={sync}
+													onClick={() => setGarageSection("bikes")}
 												>
-													Strava 자전거 가져오기
+													자전거 관리
 												</button>
 											</div>
 										) : (
@@ -582,17 +660,7 @@ export function BoostApp({
 																className="boost-bike-chip"
 																title={b.name}
 																aria-pressed={bikeId === b.id}
-																onClick={() => {
-																	if (
-																		dirty.current &&
-																		!window.confirm(
-																			"적용하지 않은 조합을 버리고 자전거를 바꿀까요?",
-																		)
-																	)
-																		return;
-																	dirty.current = false;
-																	setBikeId(b.id);
-																}}
+																onClick={() => selectCombinationBike(b.id)}
 															>
 																{bikeId === b.id && <Check size={14} aria-hidden="true" />}
 																<span>{b.name}</span>
@@ -605,13 +673,7 @@ export function BoostApp({
 														자전거
 														<select
 															value={bikeId}
-															onChange={(e) => {
-																if (
-																	!dirty.current ||
-																	window.confirm("적용하지 않은 조합을 버리고 자전거를 바꿀까요?")
-																)
-																	setBikeId(e.target.value);
-															}}
+															onChange={(event) => selectCombinationBike(event.target.value)}
 														>
 															{!bikeId && (
 																<option value="" disabled>
@@ -638,22 +700,6 @@ export function BoostApp({
 														</select>
 													</label>
 												</div>
-												<button
-													type="button"
-													className="boost-text"
-													disabled={!bikeId}
-													onClick={() => {
-														setEditingBike(bikeId);
-														setModal("bike");
-													}}
-												>
-													자전거 정보·사용 기간 수정
-												</button>
-												<p className="boost-muted">
-													사용 기간:{" "}
-													{garage.bikes.find((b) => b.id === bikeId)?.usedFrom || "시작일 미상"} ~{" "}
-													{garage.bikes.find((b) => b.id === bikeId)?.usedUntil || "현재"}
-												</p>
 												{bikeId && (
 													<Workbench
 														garage={garage}
@@ -759,7 +805,7 @@ export function BoostApp({
 									sync={sync}
 									manageBike={(id) => {
 										setBikeId(id);
-										setGarageSection("bikes");
+										setGarageSection("combinations");
 										setView("garage");
 									}}
 								/>
