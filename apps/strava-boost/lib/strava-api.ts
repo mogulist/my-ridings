@@ -3,28 +3,31 @@
 import axios, { type AxiosInstance } from "axios";
 import type { StravaActivity, StravaTokenResponse, ActivityStreams } from "@/types/strava";
 import { dbUtils } from "./indexeddb";
-import { saveTokens } from "./strava-auth";
 
 class StravaApiClient {
 	private client: AxiosInstance | null = null;
 	private accessToken: string | null = null;
 
-	private tokenRequest: Promise<string> | null = null;
+	private tokenRequest: Promise<string | null> | null = null;
 
 	async getAccessToken(): Promise<string> {
+		const token = await this.getSessionAccessToken();
+		if (!token) throw new Error("인증이 필요합니다. 로그인해주세요.");
+		return token;
+	}
+
+	async getSessionAccessToken(): Promise<string | null> {
 		if (this.tokenRequest) return this.tokenRequest;
 		this.tokenRequest = this.resolveAccessToken();
 		try { return await this.tokenRequest; }
 		finally { this.tokenRequest = null; }
 	}
 
-	private async resolveAccessToken(): Promise<string> {
+	private async resolveAccessToken(): Promise<string | null> {
 		// IndexedDB에서 토큰 가져오기
 		const tokens = await dbUtils.getTokens();
 
-		if (!tokens) {
-			throw new Error("인증이 필요합니다. 로그인해주세요.");
-		}
+		if (!tokens) return null;
 
 		// 토큰 만료 확인 (30초 여유)
 		const now = Math.floor(Date.now() / 1000);
@@ -39,9 +42,14 @@ class StravaApiClient {
 				});
 
 				const tokenResponse = response.data;
-				await saveTokens(tokenResponse);
+				const updated = await dbUtils.updateTokensAfterRefresh(tokens, {
+					athleteId: tokens.athleteId,
+					accessToken: tokenResponse.access_token,
+					refreshToken: tokenResponse.refresh_token,
+					expiresAt: tokenResponse.expires_at,
+				});
 
-				return tokenResponse.access_token;
+				return updated ? tokenResponse.access_token : null;
 			} catch (error) {
 				console.error("토큰 refresh 실패:", error);
 				throw new Error("토큰 갱신에 실패했습니다. 다시 로그인해주세요.");

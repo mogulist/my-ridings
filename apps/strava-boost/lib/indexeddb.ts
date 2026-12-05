@@ -122,7 +122,7 @@ export const dbUtils = {
 			const request = store.get("tokens");
 
 			request.onsuccess = () => {
-				resolve(request.result || null);
+				resolve(request.result?.athleteId ? request.result : null);
 			};
 			request.onerror = () => reject(request.error);
 		});
@@ -137,6 +137,29 @@ export const dbUtils = {
 
 			request.onsuccess = () => resolve();
 			request.onerror = () => reject(request.error);
+		});
+	},
+
+	async updateTokensAfterRefresh(previous: TokenData, refreshed: TokenData): Promise<boolean> {
+		const database = await openDB();
+		return new Promise((resolve, reject) => {
+			const tx = database.transaction(STORE_NAMES.TOKENS, "readwrite");
+			const store = tx.objectStore(STORE_NAMES.TOKENS);
+			const request = store.get("tokens");
+			let updated = false;
+
+			request.onsuccess = () => {
+				const current = request.result as TokenData | undefined;
+				// 갱신을 기다리는 동안 로그아웃하거나 다른 세션으로 바뀔 수 있다.
+				if (current?.athleteId !== previous.athleteId ||
+					current.refreshToken !== previous.refreshToken ||
+					current.accessToken !== previous.accessToken) return;
+
+				store.put({ id: "tokens", ...refreshed });
+				updated = true;
+			};
+			tx.oncomplete = () => resolve(updated);
+			tx.onabort = () => reject(tx.error);
 		});
 	},
 

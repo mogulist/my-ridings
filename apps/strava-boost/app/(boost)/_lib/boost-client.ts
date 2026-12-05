@@ -1,16 +1,15 @@
 "use client";
-import { dbUtils } from "@/lib/indexeddb";
 import { stravaApi } from "@/lib/strava-api";
 export type CloudSession = { configured: boolean; athleteId: number | null };
 export async function boostRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
-	const tokens = await dbUtils.getTokens();
+	const token = await stravaApi.getSessionAccessToken();
 	const response = await fetch(`/api/boost/${path}`, {
 		...init,
 		cache: "no-store",
 		signal: AbortSignal.timeout(30000),
 		headers: {
 			...(init.body ? { "Content-Type": "application/json" } : {}),
-			...(tokens ? { Authorization: `Bearer ${await stravaApi.getAccessToken()}` } : {}),
+			...(token ? { Authorization: `Bearer ${token}` } : {}),
 			...init.headers,
 		},
 	});

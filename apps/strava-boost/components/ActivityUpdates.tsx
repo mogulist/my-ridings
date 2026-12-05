@@ -31,8 +31,11 @@ export function ActivityUpdates() {
 				const tokens = await dbUtils.getTokens();
 				if (!tokens) { reader = null; setMessage(null); return; }
 				if (!reader || reader.athleteId !== tokens.athleteId || reader.expiresAt < Date.now() / 1000 + 30) {
+					const token = await stravaApi.getSessionAccessToken();
+					if (!token) { reader = null; setMessage(null); return; }
+
 					const response = await fetch("/api/strava/changes", {
-						method: "POST", signal: AbortSignal.timeout(15000), headers: { Authorization: `Bearer ${await stravaApi.getAccessToken()}` },
+						method: "POST", signal: AbortSignal.timeout(15000), headers: { Authorization: `Bearer ${token}` },
 					});
 					if (!response.ok) throw new Error("변경 알림에 연결하지 못했습니다. 잠시 후 다시 시도합니다.");
 					const data = await response.json();
