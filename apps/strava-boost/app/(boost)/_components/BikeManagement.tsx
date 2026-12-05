@@ -1,4 +1,4 @@
-import { Bike as BikeIcon, ChevronRight } from "lucide-react";
+import { Bike as BikeIcon, ChevronRight, Star } from "lucide-react";
 import type { Bike } from "@/lib/equipment";
 
 type BikeManagementProps = {
@@ -6,6 +6,7 @@ type BikeManagementProps = {
 	retiredBikes: Bike[];
 	busy: boolean;
 	editBike: (id: string) => void;
+	toggleFavorite: (id: string) => void;
 };
 
 export function BikeManagement({
@@ -13,6 +14,7 @@ export function BikeManagement({
 	retiredBikes,
 	busy,
 	editBike,
+	toggleFavorite,
 }: BikeManagementProps) {
 	if (!currentBikes.length && !retiredBikes.length) {
 		return (
@@ -37,25 +39,40 @@ export function BikeManagement({
 					<section key={label} aria-label={label}>
 						<h2>{label}</h2>
 						{bikes.map((bike) => (
-							<button
-								key={bike.id}
-								type="button"
-								className="boost-inventory-row"
-								aria-label={`${bike.name} 정보 수정`}
-								disabled={busy}
-								onClick={() => editBike(bike.id)}
-							>
-								<BikeIcon size={20} aria-hidden="true" />
-								<span>
-									<strong>{bike.name}</strong>
-									{(bike.usedFrom || bike.usedUntil) && (
-										<small>
-											{bike.usedFrom || "시작일 미상"} ~ {bike.usedUntil || "현재"}
-										</small>
-									)}
-								</span>
-								<ChevronRight size={16} aria-hidden="true" />
-							</button>
+							<div className="boost-bike-list-row" key={bike.id}>
+								<button
+									type="button"
+									className="boost-inventory-row"
+									aria-label={`${bike.name} 정보 수정`}
+									disabled={busy}
+									onClick={() => editBike(bike.id)}
+								>
+									<BikeIcon size={20} aria-hidden="true" />
+									<span>
+										<strong>{bike.name}</strong>
+										{(bike.usedFrom || bike.usedUntil) && (
+											<small>
+												{bike.usedFrom || "시작일 미상"} ~ {bike.usedUntil || "현재"}
+											</small>
+										)}
+									</span>
+									<ChevronRight size={16} aria-hidden="true" />
+								</button>
+								<button
+									type="button"
+									className="boost-icon boost-bike-favorite"
+									aria-label={`${bike.name} 즐겨찾기`}
+									aria-pressed={Boolean(bike.favorite)}
+									disabled={busy}
+									onClick={() => toggleFavorite(bike.id)}
+								>
+									<Star
+										size={20}
+										fill={bike.favorite ? "currentColor" : "none"}
+										aria-hidden="true"
+									/>
+								</button>
+							</div>
 						))}
 					</section>
 				))}

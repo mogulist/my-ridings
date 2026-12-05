@@ -659,6 +659,30 @@
 	flex-shrink:0;
 }
 
+.boost-bike-list-row {
+	display:flex;
+	align-items:center;
+	gap:12px;
+	border-top:1px solid var(--boost-line);
+}
+
+.boost-bike-list-row .boost-inventory-row {
+	border-top:0;
+}
+
+.boost-bike-favorite {
+	flex-shrink:0;
+	min-width:44px;
+}
+
+.boost-bike-favorite:hover {
+	background:var(--boost-soft);
+}
+
+.boost-bike-favorite[aria-pressed=true] {
+	color:var(--boost-blue);
+}
+
 .boost-ride-row,.boost-inventory-row {
 	display:flex;
 	align-items:center;

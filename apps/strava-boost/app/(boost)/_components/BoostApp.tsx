@@ -76,7 +76,9 @@ export function BoostApp({
 	const saving = useRef(false);
 	const dirty = useRef(false);
 	const choices = bikeChoices(garage, activities);
-	const quickBikes = choices.current.slice(0, 3);
+	const favoriteBikes = choices.current.filter((bike) => bike.favorite);
+	const quickBikes = favoriteBikes.length ? favoriteBikes : choices.current.slice(0, 3);
+
 	useEffect(() => {
 		if (!message || syncing || busy) return;
 		const timeout = window.setTimeout(() => setMessage(""), 4000);
@@ -582,6 +584,14 @@ export function BoostApp({
 											editBike={(id) => {
 												setEditingBike(id);
 												setModal("bike");
+											}}
+											toggleFavorite={(id) => {
+												void save({
+													...garage,
+													bikes: garage.bikes.map((bike) =>
+														bike.id === id ? { ...bike, favorite: !bike.favorite } : bike,
+													),
+												});
 											}}
 										/>
 									)}
