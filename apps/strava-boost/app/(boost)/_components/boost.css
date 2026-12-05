@@ -646,6 +646,19 @@
 	margin-top:36px;
 }
 
+.boost-bike-list {
+	display:grid;
+	gap:24px;
+}
+
+.boost-bike-list h2 {
+	margin-bottom:12px;
+}
+
+.boost-bike-list svg {
+	flex-shrink:0;
+}
+
 .boost-ride-row,.boost-inventory-row {
 	display:flex;
 	align-items:center;
