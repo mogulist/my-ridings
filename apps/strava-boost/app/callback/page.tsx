@@ -1,53 +1,69 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { exchangeCodeForToken, saveTokens } from "@/lib/strava-auth";
 
 function CallbackContent() {
 	const router = useRouter();
 	const searchParams = useSearchParams();
+	const code = searchParams.get("code");
+	const oauthError = searchParams.get("error");
+	const loginAttempt = useRef<{ code: string; completion: Promise<void> } | null>(null);
 	const [status, setStatus] = useState<"loading" | "success" | "error">("loading");
 	const [error, setError] = useState<string | null>(null);
 
 	useEffect(() => {
-		const handleCallback = async () => {
-			const code = searchParams.get("code");
-			const oauthError = searchParams.get("error");
+		if (oauthError) {
+			setError(`인증 오류: ${oauthError}`);
+			setStatus("error");
+			return;
+		}
 
-			if (oauthError) {
-				setError(`인증 오류: ${oauthError}`);
-				setStatus("error");
-				return;
-			}
+		if (!code) {
+			setError("인증 코드가 없습니다.");
+			setStatus("error");
+			return;
+		}
 
-			if (!code) {
-				setError("인증 코드가 없습니다.");
-				setStatus("error");
-				return;
-			}
+		// Strict Mode에서 effect가 다시 실행돼도 일회용 인증 코드는 한 번만 교환한다.
+		if (loginAttempt.current?.code !== code) {
+			loginAttempt.current = {
+				code,
+				completion: exchangeCodeForToken(code).then(saveTokens),
+			};
+		}
 
+		let active = true;
+		let redirectTimer: ReturnType<typeof setTimeout> | undefined;
+		const { completion } = loginAttempt.current;
+		setStatus("loading");
+
+		const finishLogin = async () => {
 			try {
-				// 토큰 교환
-				const tokenResponse = await exchangeCodeForToken(code);
-
-				// IndexedDB에 토큰 저장
-				await saveTokens(tokenResponse);
-
+				await completion;
+				if (!active) return;
 
 				setStatus("success");
-				setTimeout(() => {
-					router.push("/");
+				redirectTimer = setTimeout(() => {
+					router.replace("/");
 				}, 2000);
 			} catch (err) {
+				if (!active) return;
+
 				console.error("인증 처리 오류:", err);
 				setError(err instanceof Error ? err.message : "인증 처리 중 오류가 발생했습니다.");
 				setStatus("error");
 			}
 		};
 
-		handleCallback();
-	}, [searchParams, router]);
+		void finishLogin();
+
+		return () => {
+			active = false;
+			clearTimeout(redirectTimer);
+		};
+	}, [code, oauthError, router]);
 
 	if (status === "loading") {
 		return (
