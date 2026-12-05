@@ -78,6 +78,9 @@ export function BoostApp({
 	const choices = bikeChoices(garage, activities);
 	const favoriteBikes = choices.current.filter((bike) => bike.favorite);
 	const quickBikes = favoriteBikes.length ? favoriteBikes : choices.current.slice(0, 3);
+	const favoriteBikeStorageKey = session?.athleteId
+		? `trace:equipment:${demo ? "demo" : session.athleteId}:favorite-bike`
+		: null;
 
 	useEffect(() => {
 		if (!message || syncing || busy) return;
@@ -257,8 +260,43 @@ export function BoostApp({
 		dirty.current = false;
 		setActivityId(null);
 		setAssignmentPresetId(null);
+		if (next === "garage" && view !== "garage" && garageSection === "combinations")
+			restoreFavoriteBike();
 		setView(next);
 	}
+
+	function restoreFavoriteBike() {
+		const firstFavorite = favoriteBikes[0];
+		if (!firstFavorite) return;
+
+		let rememberedBikeId: string | null = null;
+		try {
+			if (favoriteBikeStorageKey) rememberedBikeId = localStorage.getItem(favoriteBikeStorageKey);
+		} catch {
+			/* Use the first favorite when browser storage is unavailable. */
+		}
+
+		const rememberedFavorite = favoriteBikes.find((bike) => bike.id === rememberedBikeId);
+		setBikeId(rememberedFavorite?.id ?? firstFavorite.id);
+	}
+
+	function selectCombinationBike(id: string) {
+		if (id !== bikeId) {
+			if (dirty.current && !window.confirm("적용하지 않은 조합을 버리고 자전거를 바꿀까요?"))
+				return;
+
+			dirty.current = false;
+			setBikeId(id);
+		}
+
+		if (!favoriteBikeStorageKey || !favoriteBikes.some((bike) => bike.id === id)) return;
+		try {
+			localStorage.setItem(favoriteBikeStorageKey, id);
+		} catch {
+			/* Selecting a bike still works when browser storage is unavailable. */
+		}
+	}
+
 	function openActivity(a: StravaActivity) {
 		if (
 			dirty.current &&
@@ -375,6 +413,7 @@ export function BoostApp({
 								type="button"
 								key={id}
 								aria-current={view === id ? "page" : undefined}
+								disabled={loading}
 								onClick={() => navigate(id)}
 							>
 								{label}
@@ -563,12 +602,14 @@ export function BoostApp({
 												aria-pressed={garageSection === section}
 												disabled={busy || syncing}
 												onClick={() => {
+													if (section === garageSection) return;
 													if (
 														dirty.current &&
 														!window.confirm("저장하지 않은 조합 변경을 버릴까요?")
 													)
 														return;
 													dirty.current = false;
+													if (section === "combinations") restoreFavoriteBike();
 													setGarageSection(section);
 												}}
 											>
@@ -619,17 +660,7 @@ export function BoostApp({
 																className="boost-bike-chip"
 																title={b.name}
 																aria-pressed={bikeId === b.id}
-																onClick={() => {
-																	if (
-																		dirty.current &&
-																		!window.confirm(
-																			"적용하지 않은 조합을 버리고 자전거를 바꿀까요?",
-																		)
-																	)
-																		return;
-																	dirty.current = false;
-																	setBikeId(b.id);
-																}}
+																onClick={() => selectCombinationBike(b.id)}
 															>
 																{bikeId === b.id && <Check size={14} aria-hidden="true" />}
 																<span>{b.name}</span>
@@ -642,13 +673,7 @@ export function BoostApp({
 														자전거
 														<select
 															value={bikeId}
-															onChange={(e) => {
-																if (
-																	!dirty.current ||
-																	window.confirm("적용하지 않은 조합을 버리고 자전거를 바꿀까요?")
-																)
-																	setBikeId(e.target.value);
-															}}
+															onChange={(event) => selectCombinationBike(event.target.value)}
 														>
 															{!bikeId && (
 																<option value="" disabled>
