@@ -6,6 +6,7 @@
 	--boost-line:#d8e2eb;
 	--boost-blue:#175bb4;
 	--boost-soft:#e8f1fc;
+	--boost-choice:#e3eaf0;
 	color:var(--boost-ink);
 	font-family:"Avenir Next","Apple SD Gothic Neo",Pretendard,sans-serif;
 	font-size:14px;
@@ -111,29 +112,6 @@
 	display:flex;
 	align-items:center;
 	gap:12px;
-}
-
-.boost-nav {
-	display:flex;
-	gap:28px;
-	padding:0 max(24px,calc((100% - 1160px)/2));
-	border-bottom:1px solid var(--boost-line);
-	background:var(--boost-surface);
-}
-
-.boost-nav button {
-	padding:12px 4px;
-	min-height:48px;
-	border:0;
-	border-bottom:3px solid transparent;
-	background:transparent;
-	color:var(--boost-muted);
-}
-
-.boost-nav button[aria-current] {
-	border-color:var(--boost-blue);
-	color:var(--boost-blue);
-	font-weight:600;
 }
 
 .boost-main {
@@ -414,7 +392,7 @@
 	padding: 7px 13px;
 	border: 1px solid transparent;
 	border-radius: 999px;
-	background: var(--boost-bg);
+	background: var(--boost-choice);
 	color: var(--boost-muted);
 	font-size: 13px;
 	font-weight: 500;
@@ -424,7 +402,7 @@
 
 .boost-preset-chip span { overflow-wrap: anywhere; }
 .boost-preset-chip svg { flex-shrink: 0; }
-.boost-preset-chip:hover:not(:disabled) { background: #e3eaf0; }
+.boost-preset-chip:hover:not(:disabled) { background: #d6e2ed; }
 .boost-preset-chip[aria-pressed="true"] { background: var(--boost-blue); color: #fff; }
 .boost-preset-chip[aria-pressed="true"]:hover:not(:disabled) { background: #104b98; }
 @media (pointer: coarse) { .boost-app .boost-preset-chip { min-height: 44px; } }
@@ -912,10 +890,6 @@
 	.boost-header {
 		padding:21px 16px;
 	}
-	.boost-nav {
-		padding:0 16px;
-		gap:30px;
-	}
 	.boost-page-title {
 		align-items:start;
 		flex-direction:column;
@@ -1024,7 +998,7 @@
 	padding: 6px 12px;
 	border: 1px solid transparent;
 	border-radius: 999px;
-	background: #e3eaf0;
+	background: var(--boost-choice);
 	color: var(--boost-muted);
 	font-size: 13px;
 	font-weight: 500;
@@ -1061,12 +1035,23 @@
 
 .boost-usage-date-input { display: flex; gap: 4px; }
 .boost-usage-date-input input { min-width: 0; flex: 1; }
-.boost-usage-form { margin-bottom: 20px; }
+.boost-app .boost-usage-summary { color: var(--boost-muted); font-size: 14px; margin-bottom: 8px; }
 .boost-preset-actions { display: flex; align-self: flex-start; }
 @media (max-width: 480px) { .boost-usage-form .boost-form-grid { grid-template-columns: 1fr; } }
 
 /* Saved combinations are read-only until the user explicitly starts editing. */
-.boost-garage-tabs { display:flex; gap:8px; margin-bottom:24px; }
+.boost-garage-tabs {
+	display:flex;
+	flex-wrap:wrap;
+	gap:8px;
+	margin-bottom:24px;
+}
+
+.boost-garage-tabs .boost-chip {
+	min-width:60px;
+	padding-inline:8px;
+}
+
 .boost-combination-toolbar { margin:28px 0 18px; }
 .boost-combination-overview { margin-top:20px; padding:24px; border:1px solid var(--boost-line); border-radius:14px; background:var(--boost-surface); }
 .boost-configuration-summary { margin:0; }

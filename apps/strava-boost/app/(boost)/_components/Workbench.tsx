@@ -25,7 +25,7 @@ import { ConfigurationSummary } from "./ConfigurationSummary";
 import { InstallationHistory } from "./InstallationHistory";
 import { Modal } from "./Modal";
 import { PartIcon } from "./PartIcon";
-import { PresetUsageFields, sameUsage, type Usage } from "./PresetUsage";
+import { PresetUsageEditor, sameUsage, usagePeriodLabel, type Usage } from "./PresetUsage";
 
 // Preferences remain local; selecting a combination never writes to the server.
 function rememberedPresetId(bikeId: string) {
@@ -356,7 +356,7 @@ export function Workbench({
 									placeholder="예: 353 · 오천성"
 								/>
 							</label>
-							<PresetUsageFields usage={usage} busy={busy} onChange={setUsage} />
+							<PresetUsageEditor usage={usage} busy={busy} onChange={setUsage} />
 							<div className="boost-slots">
 								{(Object.entries(slots) as [Slot, (typeof slots)[Slot]][])
 									.filter(
@@ -435,6 +435,17 @@ export function Workbench({
 							>
 								{expanded ? "추가 부품 접기" : "스프라켓·뒷변속기·브레이크 펼치기"}
 							</button>
+							<label className="boost-field">
+								메모
+								<textarea
+									disabled={busy}
+									rows={4}
+									maxLength={4000}
+									value={usage.note ?? ""}
+									onChange={(event) => setUsage({ ...usage, note: event.target.value })}
+									placeholder="조합에 대해 기억할 내용을 입력하세요"
+								/>
+							</label>
 							<div className="boost-combination-savebar">
 								{selectedPreset && (
 									<button
@@ -494,10 +505,7 @@ export function Workbench({
 						<div>
 							<h2>{selectedPreset.name}</h2>
 							{(selectedPreset.usedFrom || selectedPreset.usedUntil) && (
-								<p className="boost-muted">
-									{selectedPreset.usedFrom || "시작일 미상"} ~ {selectedPreset.usedUntil || "현재"}
-									{selectedPreset.estimated && " (추정)"}
-								</p>
+								<p className="boost-muted">{usagePeriodLabel(selectedPreset)}</p>
 							)}
 						</div>
 						<div className="boost-preset-actions">

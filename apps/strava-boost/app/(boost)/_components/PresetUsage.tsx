@@ -1,12 +1,13 @@
 import * as Popover from "@radix-ui/react-popover";
-import { CalendarDays } from "lucide-react";
+import { CalendarDays, Pencil } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useId, useState } from "react";
 import { ko } from "react-day-picker/locale/ko";
 import calendarStyles from "react-day-picker/style.module.css";
-import type { Preset } from "@/lib/equipment";
+import { type Preset, validatePresetUsage } from "@/lib/equipment";
 import { localDateTime } from "../_lib/local-date-time";
 import "./ride-date-range.css";
+import { Modal } from "./Modal";
 
 export type Usage = Pick<Preset, "usedFrom" | "usedUntil" | "estimated" | "note">;
 
@@ -65,61 +66,120 @@ function UsageDateField({ label, value, busy, onChange }: UsageDateFieldProps) {
 							<CalendarDays size={18} aria-hidden="true" />
 						</button>
 					</Popover.Trigger>
-					<Popover.Portal>
-						<Popover.Content
-							className="boost-date-popover"
-							aria-label={calendarLabel}
-							align="end"
-							sideOffset={8}
-							collisionPadding={12}
-						>
-							<DayPicker
-								mode="single"
-								selected={selected}
-								defaultMonth={selected}
-								startMonth={new Date(Math.min(year - 100, selected?.getFullYear() ?? year), 0)}
-								endMonth={new Date(Math.max(year + 10, selected?.getFullYear() ?? year), 11)}
-								locale={ko}
-								className="boost-ride-calendar"
-								classNames={calendarStyles}
-								captionLayout="dropdown"
-								navLayout="after"
-								autoFocus
-								onSelect={(day) => {
-									onChange(day ? localDateTime(day).slice(0, 10) : null);
+
+					<Popover.Content
+						className="boost-date-popover"
+						aria-label={calendarLabel}
+						align="end"
+						sideOffset={8}
+						collisionPadding={12}
+					>
+						<DayPicker
+							mode="single"
+							selected={selected}
+							defaultMonth={selected}
+							startMonth={new Date(Math.min(year - 100, selected?.getFullYear() ?? year), 0)}
+							endMonth={new Date(Math.max(year + 10, selected?.getFullYear() ?? year), 11)}
+							locale={ko}
+							className="boost-ride-calendar"
+							classNames={calendarStyles}
+							captionLayout="dropdown"
+							navLayout="after"
+							autoFocus
+							onSelect={(day) => {
+								onChange(day ? localDateTime(day).slice(0, 10) : null);
+								setOpen(false);
+							}}
+						/>
+						<div className="boost-date-popover-footer">
+							<button
+								type="button"
+								disabled={!value}
+								onClick={() => {
+									onChange(null);
 									setOpen(false);
 								}}
-							/>
-							<div className="boost-date-popover-footer">
-								<button
-									type="button"
-									disabled={!value}
-									onClick={() => {
-										onChange(null);
-										setOpen(false);
-									}}
-								>
-									{label} 해제
-								</button>
-							</div>
-						</Popover.Content>
-					</Popover.Portal>
+							>
+								{label} 해제
+							</button>
+						</div>
+					</Popover.Content>
 				</Popover.Root>
 			</div>
 		</div>
 	);
 }
 
-type PresetUsageFieldsProps = {
+export function usagePeriodLabel(usage: Usage) {
+	if (!usage.usedFrom && !usage.usedUntil) return "사용 기간 없음";
+	return `${usage.usedFrom || "시작일 미상"} ~ ${usage.usedUntil || "현재"}${usage.estimated ? " (추정)" : ""}`;
+}
+
+type PresetUsageEditorProps = {
 	usage: Usage;
 	busy: boolean;
 	onChange: (usage: Usage) => void;
 };
 
-export function PresetUsageFields({ usage, busy, onChange }: PresetUsageFieldsProps) {
+export function PresetUsageEditor({ usage, busy, onChange }: PresetUsageEditorProps) {
+	const [draft, setDraft] = useState<Usage | null>(null);
+	const [error, setError] = useState("");
+
 	return (
-		<section className="boost-form boost-usage-form" aria-label="사용 기간">
-			<h3>사용 기간</h3>
+		<>
+			<button
+				type="button"
+				className="boost-text boost-usage-summary"
+				disabled={busy}
+				aria-label={`사용 기간 편집, ${usagePeriodLabel(usage)}`}
+				onClick={() => {
+					setError("");
+					setDraft(usage);
+				}}
+			>
+				{usagePeriodLabel(usage)} <Pencil size={13} aria-hidden="true" />
+			</button>
+			{draft && (
+				<Modal
+					title="사용 기간"
+					busy={busy}
+					close={() => setDraft(null)}
+					hasChanges={!sameUsage(usage, draft)}
+				>
+					<div className="boost-form boost-usage-form">
+						<UsageFields usage={draft} busy={busy} onChange={setDraft} />
+						{error && (
+							<p role="alert" className="boost-error">
+								{error}
+							</p>
+						)}
+						<button
+							type="button"
+							className="boost-primary"
+							disabled={busy}
+							onClick={() => {
+								try {
+									validatePresetUsage(draft);
+								} catch (cause) {
+									setError(cause instanceof Error ? cause.message : "사용 기간을 확인해 주세요.");
+									return;
+								}
+								onChange(draft);
+								setDraft(null);
+							}}
+						>
+							적용
+						</button>
+					</div>
+				</Modal>
+			)}
+		</>
+	);
+}
+
+function UsageFields({ usage, busy, onChange }: PresetUsageEditorProps) {
+	return (
+		<>
 			<div className="boost-form-grid">
 				<UsageDateField
 					label="시작일"
@@ -143,17 +203,6 @@ export function PresetUsageFields({ usage, busy, onChange }: PresetUsageFieldsPr
 				/>
 				일부 날짜 추정
 			</label>
-			<label className="boost-field">
-				근거·메모
-				<textarea
-					disabled={busy}
-					rows={4}
-					maxLength={4000}
-					value={usage.note ?? ""}
-					onChange={(event) => onChange({ ...usage, note: event.target.value })}
-					placeholder="날짜 근거, 다시 사용한 시점 등을 자유롭게 기록하세요"
-				/>
-			</label>
-		</section>
+		</>
 	);
 }
