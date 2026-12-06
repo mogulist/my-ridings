@@ -1,10 +1,11 @@
 "use client";
 import { useState, useRef, useCallback } from "react";
+import { slots } from "@/lib/equipment";
 import { BikeForm } from "./EquipmentForms";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useWorkspace } from "./WorkspaceContext";
-import { InstallationHistory } from "./InstallationHistory";
+import { BikeInstalledParts } from "./BikeInstalledParts";
 import { ConfigurationSummary } from "./ConfigurationSummary";
 
 export function BikeDetailPage() {
@@ -91,7 +92,7 @@ export function BikeDetailPage() {
 					</dl>
 				)}
 			</section>
-			<InstallationHistory key={id} garage={garage} bikeId={id} busy={busy} save={save} />
+			<BikeInstalledParts key={id} garage={garage} bikeId={id} busy={busy} save={save} />
 			<section>
 				<h2>장착 변경 이력</h2>
 				{records.length ? (
@@ -99,7 +100,12 @@ export function BikeDetailPage() {
 						<details key={i.id}>
 							<summary>
 								{new Date(i.at).toLocaleString("ko-KR")} ·{" "}
-								{Object.keys(i.parts).length ? "장착 구성" : "모든 부품 분리"}
+								{i.changedSlots?.length === 1
+									? slots[i.changedSlots[0]].label +
+										(i.parts[i.changedSlots[0]] ? " 장착" : " 분리")
+									: Object.keys(i.parts).length
+										? "장착 구성"
+										: "모든 부품 분리"}
 							</summary>
 							<ConfigurationSummary garage={garage} parts={i.parts} />
 						</details>

@@ -8,6 +8,7 @@ import {
 	type Garage,
 	partDistance,
 	partPeriods,
+	recordInstallation,
 	preferredBikeId,
 	serviceStatus,
 	validateConfiguration,
@@ -349,4 +350,30 @@ test("rear derailleurs can be installed and count indoor drivetrain use", () => 
 	expect(() => validateGarage(g)).not.toThrow();
 	expect(partDistance(g, [{ ...ride(10, "2026-02-02T00:00:00Z"), trainer: true }], "rd")).toBe(100);
 	expect(() => validateConfiguration(g, { derailleur: "t1" })).toThrow();
+});
+
+test("backdating a handlebar installation keeps it through a later tire change until its own replacement", () => {
+	const garage = fixture();
+	for (const id of ["bar1", "bar2"])
+		garage.parts.push({
+			id,
+			name: id,
+			kind: "handlebar",
+			startedAt: "2026-01-01",
+			initialKm: 0,
+			retiredAt: null,
+		});
+	const afterTire = recordInstallation(garage, "a", "2026-02-10", { tire_front: null });
+	const afterReplacement = recordInstallation(afterTire, "a", "2026-02-15", { handlebar: "bar2" });
+	const backdated = recordInstallation(afterReplacement, "a", "2026-02-03", { handlebar: "bar1" });
+	validateGarage(backdated);
+	expect(configurationAt(backdated, "a", "2026-02-11")).toMatchObject({
+		handlebar: "bar1",
+		chain: "c1",
+	});
+	expect(configurationAt(backdated, "a", "2026-02-11").tire_front).toBeUndefined();
+	expect(configurationAt(backdated, "a", "2026-02-16").handlebar).toBe("bar2");
+	expect(partPeriods(backdated, "bar1")).toEqual([
+		{ bikeId: "a", start: Date.parse("2026-02-03"), end: Date.parse("2026-02-15"), current: false },
+	]);
 });

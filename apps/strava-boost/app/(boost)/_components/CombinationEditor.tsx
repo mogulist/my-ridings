@@ -168,7 +168,12 @@ export function CombinationEditor({
 						aria-pressed={kind === category}
 						onClick={() => {
 							setCategory(kind);
-							if (kind === "cassette" || kind === "derailleur" || kind === "brake")
+							if (
+								kind === "cassette" ||
+								kind === "derailleur" ||
+								kind === "brake" ||
+								kind === "handlebar"
+							)
 								setExpanded(true);
 							if (slots[slot].kind !== kind)
 								setSlot((Object.keys(slots) as Slot[]).find((s) => slots[s].kind === kind)!);
@@ -334,7 +339,7 @@ export function CombinationEditor({
 						aria-expanded={expanded}
 						onClick={() => setExpanded((v) => !v)}
 					>
-						{expanded ? "추가 부품 접기" : "스프라켓·뒷변속기·브레이크 펼치기"}
+						{expanded ? "추가 부품 접기" : "핸들바·스프라켓·뒷변속기·브레이크 펼치기"}
 					</button>
 					<label className="boost-field">
 						메모

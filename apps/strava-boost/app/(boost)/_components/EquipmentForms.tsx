@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
 	type Bike,
@@ -167,6 +168,10 @@ export function PartForm({
 	close,
 	busy,
 	partId,
+	base = "",
+	initialKind = "tire",
+	initialDate,
+	onCreated,
 }: {
 	garage: Garage;
 	activities: StravaActivity[];
@@ -174,15 +179,19 @@ export function PartForm({
 	close: () => void;
 	busy: boolean;
 	partId?: string;
+	base?: string;
+	initialKind?: PartKind;
+	initialDate?: string;
+	onCreated?: (id: string) => void;
 }) {
 	const part = garage.parts.find((p) => p.id === partId);
 	const [copying, setCopying] = useState(false);
 	const editing = Boolean(part) && !copying;
 	const periods = part ? partPeriods(garage, part.id) : [];
 	const [name, setName] = useState(part?.name ?? "");
-	const [kind, setKind] = useState<PartKind>(part?.kind ?? "tire");
+	const [kind, setKind] = useState<PartKind>(part?.kind ?? initialKind);
 	const [started, setStarted] = useState(
-		localDateTime(part ? new Date(part.startedAt) : new Date()).slice(0, 10),
+		initialDate ?? localDateTime(part ? new Date(part.startedAt) : new Date()).slice(0, 10),
 	);
 	const [initial, setInitial] = useState(String(part?.initialKm ?? 0));
 	const [note, setNote] = useState(part?.note ?? "");
@@ -194,20 +203,22 @@ export function PartForm({
 		[...garage.installations, ...garage.assignments, ...garage.presets].some((i) =>
 			Object.values(i.parts).includes(part.id),
 		);
+	const mounted = periods.find((period) => period.current);
+	const changed =
+		copying ||
+		name !== (part?.name ?? "") ||
+		kind !== (part?.kind ?? initialKind) ||
+		note !== (part?.note ?? "") ||
+		initial !== String(part?.initialKm ?? 0) ||
+		retired !== (part?.retiredAt ? localDateTime(new Date(part.retiredAt)) : "") ||
+		started !==
+			(initialDate ?? localDateTime(part ? new Date(part.startedAt) : new Date()).slice(0, 10));
 	return (
 		<Modal
 			title={copying ? "부품 복제" : part ? "부품 상세" : "부품 등록"}
 			close={close}
 			busy={busy}
-			hasChanges={
-				copying ||
-				name !== (part?.name ?? "") ||
-				kind !== (part?.kind ?? "tire") ||
-				note !== (part?.note ?? "") ||
-				initial !== String(part?.initialKm ?? 0) ||
-				retired !== (part?.retiredAt ? localDateTime(new Date(part.retiredAt)) : "") ||
-				started !== localDateTime(part ? new Date(part.startedAt) : new Date()).slice(0, 10)
-			}
+			hasChanges={changed}
 		>
 			<form
 				className="boost-form"
@@ -234,8 +245,10 @@ export function PartForm({
 									? garage.parts.map((p) => (p.id === part.id ? next : p))
 									: [...garage.parts, next],
 						})
-					)
+					) {
+						if (!editing) onCreated?.(next.id);
 						close();
+					}
 				}}
 			>
 				{copying && (
@@ -253,6 +266,23 @@ export function PartForm({
 							km
 						</strong>
 						<span>기존 사용 거리 + 기록된 라이딩 거리</span>
+						{mounted ? (
+							<Link
+								className="boost-text"
+								href={base + "/equipment/bikes/" + encodeURIComponent(mounted.bikeId)}
+								onNavigate={(event) => {
+									if (changed && !window.confirm("작성 중인 부품 정보를 버릴까요?")) {
+										event.preventDefault();
+										return;
+									}
+									close();
+								}}
+							>
+								{garage.bikes.find((b) => b.id === mounted.bikeId)?.name}에 장착 중 · 자전거 보기
+							</Link>
+						) : (
+							<span>현재 장착된 자전거 없음</span>
+						)}
 						<span>
 							장착 이력 기준{" "}
 							{Math.floor(periods.reduce((sum, p) => sum + p.end - p.start, 0) / 86400000)}일 · 추적
@@ -287,7 +317,7 @@ export function PartForm({
 					<select
 						value={kind}
 						onChange={(e) => setKind(e.target.value as PartKind)}
-						disabled={editing}
+						disabled={editing || !!onCreated}
 					>
 						{Object.entries(kindLabels).map(([id, label]) => (
 							<option key={id} value={id}>
@@ -342,7 +372,7 @@ export function PartForm({
 						/>
 						<span className="boost-muted">
 							{used
-								? "장착된 부품은 작업대에서 먼저 분리하고 종료해 주세요."
+								? "장착된 부품은 자전거 상세에서 먼저 분리하고 종료해 주세요."
 								: "보관 중인 부품은 종료하지 않아도 됩니다."}
 						</span>
 					</label>

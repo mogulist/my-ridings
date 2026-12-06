@@ -418,6 +418,7 @@ export function BoostApp({
 				)}
 				{modal === "part" && (
 					<PartForm
+						base={base}
 						key={partId ?? "new"}
 						garage={garage}
 						activities={activities}

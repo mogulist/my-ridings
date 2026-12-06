@@ -15,9 +15,13 @@ import {
 } from "@/lib/equipment";
 import type { StravaActivity } from "@/types/strava";
 import { localDateTime } from "../_lib/local-date-time";
-import { assignPresetToRides } from "../_lib/ride-assignment";
+import { partsForRideAssignment, assignPresetToRides } from "../_lib/ride-assignment";
 import { type RideDateRange, rideCalendarDate, rideIsInDateRange } from "../_lib/ride-date-range";
-import { orderedBikePresets, sameConfiguration } from "../_lib/workbench-preset";
+import {
+	matchesPresetSlots,
+	orderedBikePresets,
+	sameConfiguration,
+} from "../_lib/workbench-preset";
 import { ConfigurationSummary } from "./ConfigurationSummary";
 import { RideEquipmentSummary } from "./RideEquipmentSummary";
 import { RideDateRangeFilter } from "./RideDateRangeFilter";
@@ -60,17 +64,20 @@ export function RideAssignments({
 			garage.presets.find(
 				(preset) =>
 					preset.bikeId === (initialAssignment?.bikeId ?? preferredBikeId(garage, activities)) &&
-					(!initialAssignment || sameConfiguration(preset.parts, initialAssignment.parts)),
+					(!initialAssignment || matchesPresetSlots(initialAssignment.parts, preset)),
 			)?.id ??
 			"",
 	);
-	const [rideParts, setRideParts] = useState<Configuration | null>(() =>
-		!initialPreset &&
-		initialAssignment?.presetId === presetId &&
-		garage.presets.some((item) => item.id === presetId)
-			? initialAssignment.parts
-			: null,
-	);
+	const [rideParts, setRideParts] = useState<Configuration | null>(() => {
+		const savedPreset = garage.presets.find((p) => p.id === initialAssignment?.presetId);
+		if (initialPreset || !initialAssignment || !savedPreset) return null;
+		// A single ride's inherited parts must not become overrides for the whole batch.
+		const overrides = { ...savedPreset.parts };
+		for (const slot of Object.keys(overrides) as Slot[]) {
+			if (initialAssignment.parts[slot]) overrides[slot] = initialAssignment.parts[slot];
+		}
+		return overrides;
+	});
 	const [editingParts, setEditingParts] = useState(false);
 	const [selectedIds, setSelectedIds] = useState<number[]>(() =>
 		initialActivityId ? [initialActivityId] : [],
@@ -125,7 +132,7 @@ export function RideAssignments({
 				!current ||
 				current.bikeId !== bikeId ||
 				(current.presetId && current.presetId !== preset.id) ||
-				!sameConfiguration(current.parts, parts)
+				!sameConfiguration(current.parts, partsForRideAssignment(garage, ride, bikeId, parts))
 			);
 		});
 	const allFilteredSelected =
@@ -276,7 +283,7 @@ export function RideAssignments({
 										item.bikeId === assignment.bikeId &&
 										(assignment.presetId
 											? item.id === assignment.presetId
-											: sameConfiguration(item.parts, assignment.parts)),
+											: matchesPresetSlots(assignment.parts, item)),
 								);
 							const currentBike = garage.bikes.find((bike) => bike.id === rideBikeId(ride));
 							return (
@@ -314,9 +321,7 @@ export function RideAssignments({
 											<span
 												className={assignment ? "boost-assigned-label" : "boost-unassigned-label"}
 											>
-												{matched &&
-												assignment &&
-												!sameConfiguration(matched.parts, assignment.parts)
+												{matched && assignment && !matchesPresetSlots(assignment.parts, matched)
 													? `${matched.name} · 개별 구성`
 													: (matched?.name ?? (assignment ? "개별 부품 구성" : "조합 배정 전"))}
 											</span>
@@ -447,7 +452,17 @@ export function RideAssignments({
 							</fieldset>
 						) : (
 							<>
-								<ConfigurationSummary garage={garage} parts={parts} />
+								<ConfigurationSummary
+									garage={garage}
+									parts={
+										selected.length === 1
+											? partsForRideAssignment(garage, selected[0], bikeId, parts)
+											: parts
+									}
+								/>
+								<p className="boost-muted">
+									조합에 없는 위치는 각 라이딩 당시의 장착 부품을 사용합니다.
+								</p>
 								{Object.keys(parts).length > 0 || rideParts ? (
 									<button
 										type="button"

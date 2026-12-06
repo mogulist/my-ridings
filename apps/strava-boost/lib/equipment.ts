@@ -1,6 +1,7 @@
 import type { StravaActivity } from "@/types/strava";
 
 export const slots = {
+	handlebar: { label: "핸들바", kind: "handlebar" },
 	wheelset: { label: "휠셋", kind: "wheelset" },
 	tire_front: { label: "앞 타이어", kind: "tire" },
 	tire_rear: { label: "뒤 타이어", kind: "tire" },
@@ -31,7 +32,13 @@ export type Part = {
 	retiredAt: string | null;
 	note?: string;
 };
-export type Installation = { id: string; bikeId: string; at: string; parts: Configuration };
+export type Installation = {
+	id: string;
+	bikeId: string;
+	at: string;
+	parts: Configuration;
+	changedSlots?: Slot[];
+};
 export type Assignment = {
 	activityId: number;
 	bikeId: string;
@@ -75,6 +82,7 @@ export const emptyGarage = (): Garage => ({
 	services: [],
 });
 export const kindLabels: Record<PartKind, string> = {
+	handlebar: "핸들바",
 	wheelset: "휠셋",
 	tire: "타이어",
 	chain: "체인",
@@ -141,13 +149,13 @@ export function partPeriods(garage: Garage, partId: string, now = Date.now()) {
 				part.retiredAt ? Date.parse(part.retiredAt) : now,
 				now,
 			);
-			if (end > start)
-				periods.push({
-					bikeId: bike.id,
-					start,
-					end,
-					current: !history[index + 1] && !part.retiredAt,
-				});
+			if (end <= start) continue;
+			const current = !history[index + 1] && !part.retiredAt;
+			const previous = periods.at(-1);
+			if (previous?.bikeId === bike.id && previous.end === start) {
+				previous.end = end;
+				previous.current = current;
+			} else periods.push({ bikeId: bike.id, start, end, current });
 		}
 	}
 	return periods.sort((a, b) => b.start - a.start);
@@ -159,6 +167,61 @@ export function configurationAt(garage: Garage, bikeId: string, at: string): Con
 			.filter((i) => i.bikeId === bikeId && Date.parse(i.at) <= Date.parse(at))
 			.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0]?.parts ?? {}
 	);
+}
+
+function replaceSlots(
+	installed: Configuration,
+	changedSlots: Slot[],
+	replacements: Partial<Record<Slot, string | null>>,
+) {
+	const result = { ...installed };
+	for (const slot of changedSlots) {
+		const partId = replacements[slot];
+		if (partId) result[slot] = partId;
+		else delete result[slot];
+	}
+	return result;
+}
+
+/** A dated full snapshot stays readable by older clients. changedSlots identifies what to carry forward on a backdated edit. */
+export function recordInstallation(
+	garage: Garage,
+	bikeId: string,
+	at: string,
+	changes: Partial<Record<Slot, string | null>> | "detachAll",
+): Garage {
+	const time = Date.parse(at);
+	if (!Number.isFinite(time) || time > Date.now()) throw new Error("장착 일시를 확인해 주세요.");
+	const history = garage.installations
+		.filter((record) => record.bikeId === bikeId)
+		.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+	const simultaneous = history.find((record) => Date.parse(record.at) === time);
+	const entry: Installation = {
+		id: simultaneous?.id ?? crypto.randomUUID(),
+		bikeId,
+		at,
+		parts: {},
+	};
+	if (changes !== "detachAll") {
+		const slotsToChange = Object.keys(changes) as Slot[];
+		entry.parts = replaceSlots(configurationAt(garage, bikeId, at), slotsToChange, changes);
+		if (!simultaneous || simultaneous.changedSlots)
+			entry.changedSlots = [...new Set([...(simultaneous?.changedSlots ?? []), ...slotsToChange])];
+	}
+
+	let installed = entry.parts;
+	const updated = new Map<string, Installation>();
+	if (simultaneous) updated.set(simultaneous.id, entry);
+	for (const next of history) {
+		if (Date.parse(next.at) <= time) continue;
+		// An older full-bike record or explicit full removal resets every slot.
+		if (!next.changedSlots) break;
+		installed = replaceSlots(installed, next.changedSlots, next.parts);
+		updated.set(next.id, { ...next, parts: installed });
+	}
+	const installations = garage.installations.map((record) => updated.get(record.id) ?? record);
+	if (!simultaneous) installations.push(entry);
+	return { ...garage, installations };
 }
 
 export function assignmentFor(garage: Garage, activity: StravaActivity): Assignment | null {
@@ -306,8 +369,16 @@ export function validateGarage(value: unknown): asserts value is Garage {
 	const bikeIds = new Set(g.bikes.map((b) => b.id));
 	if (g.parts.some((p) => bikeIds.has(p.id)))
 		throw new Error("자전거와 부품의 식별자는 서로 달라야 합니다.");
-	for (const i of g.installations)
+	for (const i of g.installations) {
+		if (
+			i.changedSlots !== undefined &&
+			(!Array.isArray(i.changedSlots) ||
+				!i.changedSlots.length ||
+				i.changedSlots.some((slot) => !Object.hasOwn(slots, slot)))
+		)
+			throw new Error("변경한 장착 위치를 확인해 주세요.");
 		if (!date(i.at) || Date.parse(i.at) > Date.now()) throw new Error("장착 일시를 확인해 주세요.");
+	}
 	for (const p of g.presets) if (!text(p.name)) throw new Error("조합 이름을 입력해 주세요.");
 	for (const preset of g.presets) validatePresetUsage(preset);
 	for (const b of g.bikes)

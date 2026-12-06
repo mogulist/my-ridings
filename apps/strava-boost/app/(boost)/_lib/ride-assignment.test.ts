@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { emptyGarage, type Garage, type Preset } from "@/lib/equipment";
+import {
+	emptyGarage,
+	partDistance,
+	recordInstallation,
+	type Garage,
+	type Preset,
+} from "@/lib/equipment";
 import type { StravaActivity } from "@/types/strava";
 import { assignPresetToRides } from "./ride-assignment";
 
@@ -119,4 +125,22 @@ test("a historical ride uses its replacement rear tire while the saved combinati
 		parts: { wheelset: "wheel", tire_rear: "old" },
 	});
 	expect(next.presets[0].parts.tire_rear).toBe("new");
+});
+
+test("assigning the same wheels across a chain replacement credits each ride to the chain installed that day", () => {
+	const { garage, preset, ride } = fixture();
+	for (const id of ["old-chain", "new-chain"])
+		garage.parts.push({ ...garage.parts[0], id, kind: "chain" });
+	const first = recordInstallation(garage, "bike", "2025-02-01", { chain: "old-chain" });
+	const second = recordInstallation(first, "bike", "2025-03-01", { chain: "new-chain" });
+	const rides = [
+		{ ...ride(8, "2025-02-10"), distance: 15000 },
+		{ ...ride(9, "2025-03-10"), distance: 27000 },
+	];
+	const assigned = assignPresetToRides(second, rides, preset);
+	const corrected = recordInstallation(assigned, "bike", "2025-02-05", { chain: null });
+	expect(partDistance(corrected, rides, "old-chain")).toBe(15);
+	expect(partDistance(corrected, rides, "new-chain")).toBe(27);
+	expect(partDistance(corrected, rides, "wheel")).toBe(42);
+	expect(preset.parts).toEqual({ wheelset: "wheel" });
 });

@@ -1169,3 +1169,6 @@
 	font-weight:700;
 	line-height:1;
 }
+
+.boost-installed-part { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.boost-installed-part .boost-text { flex-shrink:0; margin:0; }

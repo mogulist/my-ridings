@@ -4,6 +4,10 @@ export function sameConfiguration(a: Configuration, b: Configuration) {
 	return (Object.keys(slots) as Slot[]).every((key) => a[key] === b[key]);
 }
 
+export function matchesPresetSlots(parts: Configuration, preset: Preset) {
+	return Object.entries(preset.parts).every(([slot, id]) => parts[slot as Slot] === id);
+}
+
 /** Preserve saved order within each group; undated combinations remain available. */
 export function orderedBikePresets(presets: Preset[], bikes: string | string[], today: string) {
 	const currentlyUsed = (preset: Preset) =>

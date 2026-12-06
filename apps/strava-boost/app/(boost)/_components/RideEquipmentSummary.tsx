@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { assignmentFor, type Garage, slots, type Slot } from "@/lib/equipment";
 import type { StravaActivity } from "@/types/strava";
-import { sameConfiguration } from "../_lib/workbench-preset";
+import { matchesPresetSlots, sameConfiguration } from "../_lib/workbench-preset";
 
 type RideEquipmentSummaryProps = {
 	garage: Garage;
@@ -29,7 +29,7 @@ export function RideEquipmentSummary({ garage, ride, changeHref }: RideEquipment
 			<p>
 				{bike?.name ?? "자전거 미지정"}
 				{preset && " · " + preset.name}
-				{preset && !sameConfiguration(parts, preset.parts) && " · 개별 구성"}
+				{preset && !matchesPresetSlots(parts, preset) && " · 개별 구성"}
 			</p>
 			<p className="text-sm text-gray-600">
 				{explicit ? "라이딩에 직접 지정" : hasParts ? "장착 이력 기준" : "장비 확인 필요"}
