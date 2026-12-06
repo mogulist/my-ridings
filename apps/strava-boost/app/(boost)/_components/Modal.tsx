@@ -1,7 +1,26 @@
 "use client";
 import { X } from "lucide-react";
-import { createContext, useContext, useEffect, useRef } from "react";
+import { createContext, useContext, useLayoutEffect, useRef } from "react";
 export const SaveErrorContext = createContext("");
+const CancelModalContext = createContext<() => void>(() => {});
+
+export function ModalActions({ children, busy }: { children: React.ReactNode; busy: boolean }) {
+	const cancel = useContext(CancelModalContext);
+	return (
+		<div className="boost-modal-actions">
+			<button
+				type="button"
+				className="boost-secondary boost-modal-cancel"
+				disabled={busy}
+				onClick={cancel}
+			>
+				취소
+			</button>
+			{children}
+		</div>
+	);
+}
+
 export function Modal({
 	title,
 	close,
@@ -26,7 +45,7 @@ export function Modal({
 			return;
 		close();
 	}
-	useEffect(() => {
+	useLayoutEffect(() => {
 		const dialog = ref.current;
 		dialog?.showModal();
 		dialog?.querySelector<HTMLElement>("input,select,textarea")?.focus();
@@ -49,7 +68,7 @@ export function Modal({
 				<h2>{title}</h2>
 				<button
 					type="button"
-					className="boost-icon"
+					className="boost-icon boost-dialog-close"
 					aria-label="닫기"
 					disabled={busy}
 					onClick={requestClose}
@@ -62,7 +81,7 @@ export function Modal({
 					{error}
 				</p>
 			)}
-			{children}
+			<CancelModalContext.Provider value={close}>{children}</CancelModalContext.Provider>
 		</dialog>
 	);
 }

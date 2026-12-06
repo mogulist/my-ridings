@@ -4,7 +4,7 @@ import { type Garage, kindLabels, type PartKind, partDistance, partPeriods } fro
 import type { StravaActivity } from "@/types/strava";
 import { localDateTime } from "../_lib/local-date-time";
 import { DateInput } from "./DateInput";
-import { Modal } from "./Modal";
+import { Modal, ModalActions } from "./Modal";
 
 type Save = (garage: Garage) => Promise<boolean>;
 export function BikeForm({
@@ -114,9 +114,11 @@ export function BikeForm({
 					조합과 장착 이력으로 관리하세요. 과거 라이딩과 부품 장착 이력은 유지됩니다. 이름과 사용
 					기간은 Trace에만 저장됩니다. Strava 동기화는 라이딩에 연결된 자전거를 가져옵니다.
 				</p>
-				<button className="boost-primary" disabled={busy}>
-					{bike ? "자전거 정보 저장" : "자전거 등록"}
-				</button>
+				<ModalActions busy={busy}>
+					<button className="boost-primary" disabled={busy}>
+						{bike ? "자전거 정보 저장" : "자전거 등록"}
+					</button>
+				</ModalActions>
 			</form>
 		</Modal>
 	);
@@ -308,9 +310,7 @@ export function PartForm({
 						</span>
 					</label>
 				)}
-				<button className="boost-primary" disabled={busy}>
-					{editing ? "부품 정보 저장" : "부품 등록"}
-				</button>
+
 				{editing && (
 					<button
 						type="button"
@@ -325,6 +325,11 @@ export function PartForm({
 						이 부품 복제
 					</button>
 				)}
+				<ModalActions busy={busy}>
+					<button className="boost-primary" disabled={busy}>
+						{editing ? "부품 정보 저장" : "부품 등록"}
+					</button>
+				</ModalActions>
 			</form>
 		</Modal>
 	);

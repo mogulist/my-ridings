@@ -1101,3 +1101,11 @@
  .boost-configuration-summary > div { grid-template-columns:80px minmax(0,1fr); gap:12px; }
 }
 .boost-assignment-filters .boost-field > span { display:inline-flex; align-items:center; gap:6px; }
+
+.boost-modal-actions { display: flex; }
+.boost-modal-actions .boost-modal-cancel { display: none; }
+@media (min-width: 721px) {
+	.boost-modal-actions { justify-content: flex-end; align-items: center; gap: 8px; }
+	.boost-modal-actions .boost-modal-cancel { display: inline-flex; }
+	.boost-dialog:has(.boost-modal-actions) > .boost-dialog-head > .boost-dialog-close { display: none; }
+}

@@ -7,7 +7,7 @@ import calendarStyles from "react-day-picker/style.module.css";
 import { type Preset, validatePresetUsage } from "@/lib/equipment";
 import { localDateTime } from "../_lib/local-date-time";
 import "./ride-date-range.css";
-import { Modal } from "./Modal";
+import { Modal, ModalActions } from "./Modal";
 
 export type Usage = Pick<Preset, "usedFrom" | "usedUntil" | "estimated" | "note">;
 
@@ -153,23 +153,25 @@ export function PresetUsageEditor({ usage, busy, onChange }: PresetUsageEditorPr
 								{error}
 							</p>
 						)}
-						<button
-							type="button"
-							className="boost-primary"
-							disabled={busy}
-							onClick={() => {
-								try {
-									validatePresetUsage(draft);
-								} catch (cause) {
-									setError(cause instanceof Error ? cause.message : "사용 기간을 확인해 주세요.");
-									return;
-								}
-								onChange(draft);
-								setDraft(null);
-							}}
-						>
-							적용
-						</button>
+						<ModalActions busy={busy}>
+							<button
+								type="button"
+								className="boost-primary"
+								disabled={busy}
+								onClick={() => {
+									try {
+										validatePresetUsage(draft);
+									} catch (cause) {
+										setError(cause instanceof Error ? cause.message : "사용 기간을 확인해 주세요.");
+										return;
+									}
+									onChange(draft);
+									setDraft(null);
+								}}
+							>
+								적용
+							</button>
+						</ModalActions>
 					</div>
 				</Modal>
 			)}
