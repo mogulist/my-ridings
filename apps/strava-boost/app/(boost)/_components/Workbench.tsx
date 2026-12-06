@@ -1,5 +1,5 @@
 "use client";
-import { Check, GripVertical, Pencil, Plus, X } from "lucide-react";
+import { Check, Copy, GripVertical, Pencil, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
 	type Configuration,
@@ -12,6 +12,7 @@ import {
 	type Slot,
 	slots,
 	validateConfiguration,
+	validateGarage,
 } from "@/lib/equipment";
 import type { StravaActivity } from "@/types/strava";
 import { localDateTime } from "../_lib/local-date-time";
@@ -24,7 +25,7 @@ import { ConfigurationSummary } from "./ConfigurationSummary";
 import { InstallationHistory } from "./InstallationHistory";
 import { Modal } from "./Modal";
 import { PartIcon } from "./PartIcon";
-import { PresetUsage } from "./PresetUsage";
+import { PresetUsageEditor, sameUsage, usagePeriodLabel, type Usage } from "./PresetUsage";
 
 // Preferences remain local; selecting a combination never writes to the server.
 function rememberedPresetId(bikeId: string) {
@@ -73,7 +74,7 @@ export function Workbench({
 	const [creatingPreset, setCreatingPreset] = useState(false);
 	const [editingPreset, setEditingPreset] = useState(false);
 	const [editingOriginal, setEditingOriginal] = useState<Preset | null>(null);
-	const [editingUsage, setEditingUsage] = useState(false);
+	const [usage, setUsage] = useState<Usage>({});
 	const [deletingPreset, setDeletingPreset] = useState(false);
 	const [expanded, setExpanded] = useState(false);
 	const [picking, setPicking] = useState(false);
@@ -82,15 +83,19 @@ export function Workbench({
 	);
 	const original = editingOriginal ?? selectedPreset;
 	const presetChanged = Boolean(
-		original && (presetName.trim() !== original.name || !sameConfiguration(draft, original.parts)),
+		original &&
+			(presetName.trim() !== original.name ||
+				!sameConfiguration(draft, original.parts) ||
+				!sameUsage(usage, original)),
 	);
 	const editingConflict = Boolean(
 		editingOriginal &&
 			(!selectedPreset ||
 				selectedPreset.name !== editingOriginal.name ||
+				!sameUsage(selectedPreset, editingOriginal) ||
 				!sameConfiguration(selectedPreset.parts, editingOriginal.parts)),
 	);
-	const unsaved = creatingPreset || (editingPreset && presetChanged) || editingUsage;
+	const unsaved = creatingPreset || (editingPreset && presetChanged);
 	const displayedBikeId = useRef<string | null>(null);
 
 	useEffect(() => {
@@ -117,15 +122,19 @@ export function Workbench({
 		setCreatingPreset(false);
 		setEditingPreset(false);
 		setEditingOriginal(null);
-		setEditingUsage(false);
+		setUsage({});
 		setDeletingPreset(false);
 		setPicking(false);
 		setMessage("");
 		if (preset) rememberPreset(bikeId, preset.id);
 	}
-	function createPreset() {
+	function createPreset(source?: Preset) {
 		if (!discardChanges()) return;
 		showPreset(undefined);
+		if (source) {
+			setPresetName(source.name);
+			setDraft({ ...source.parts });
+		}
 		setCreatingPreset(true);
 		setEditingPreset(true);
 	}
@@ -176,6 +185,7 @@ export function Workbench({
 			validateConfiguration(garage, draft);
 			const preset = {
 				...selectedPreset,
+				...usage,
 				id: selectedPreset?.id ?? crypto.randomUUID(),
 				bikeId,
 				name,
@@ -184,7 +194,9 @@ export function Workbench({
 			const presets = creatingPreset
 				? [...garage.presets, preset]
 				: garage.presets.map((item) => (item.id === preset.id ? preset : item));
-			if (await save({ ...garage, presets })) showPreset(preset);
+			const next = { ...garage, presets };
+			validateGarage(next);
+			if (await save(next)) showPreset(preset);
 		} catch (cause) {
 			setMessage(cause instanceof Error ? cause.message : "조합을 저장하지 못했습니다.");
 		}
@@ -289,7 +301,12 @@ export function Workbench({
 		<>
 			<div className="boost-section-head boost-combination-toolbar">
 				<h2>{garage.bikes.find((bike) => bike.id === bikeId)?.name}</h2>
-				<button type="button" className="boost-secondary" disabled={busy} onClick={createPreset}>
+				<button
+					type="button"
+					className="boost-secondary"
+					disabled={busy}
+					onClick={() => createPreset()}
+				>
 					<Plus size={16} /> 새 조합
 				</button>
 			</div>
@@ -339,6 +356,7 @@ export function Workbench({
 									placeholder="예: 353 · 오천성"
 								/>
 							</label>
+							<PresetUsageEditor usage={usage} busy={busy} onChange={setUsage} />
 							<div className="boost-slots">
 								{(Object.entries(slots) as [Slot, (typeof slots)[Slot]][])
 									.filter(
@@ -417,6 +435,17 @@ export function Workbench({
 							>
 								{expanded ? "추가 부품 접기" : "스프라켓·뒷변속기·브레이크 펼치기"}
 							</button>
+							<label className="boost-field">
+								메모
+								<textarea
+									disabled={busy}
+									rows={4}
+									maxLength={4000}
+									value={usage.note ?? ""}
+									onChange={(event) => setUsage({ ...usage, note: event.target.value })}
+									placeholder="조합에 대해 기억할 내용을 입력하세요"
+								/>
+							</label>
 							<div className="boost-combination-savebar">
 								{selectedPreset && (
 									<button
@@ -473,29 +502,42 @@ export function Workbench({
 			) : selectedPreset ? (
 				<section className="boost-combination-overview" aria-label="선택한 조합">
 					<div className="boost-section-head">
-						<h2>{selectedPreset.name}</h2>
-						<button
-							type="button"
-							className="boost-secondary"
-							disabled={busy}
-							onClick={() => {
-								setDraft({ ...selectedPreset.parts });
-								setEditingOriginal(selectedPreset);
-								setPresetName(selectedPreset.name);
-								setEditingPreset(true);
-							}}
-						>
-							<Pencil size={15} /> 조합 수정
-						</button>
+						<div>
+							<h2>{selectedPreset.name}</h2>
+							{(selectedPreset.usedFrom || selectedPreset.usedUntil) && (
+								<p className="boost-muted">{usagePeriodLabel(selectedPreset)}</p>
+							)}
+						</div>
+						<div className="boost-preset-actions">
+							<button
+								type="button"
+								className="boost-icon"
+								aria-label="조합 수정"
+								title="조합 수정"
+								disabled={busy}
+								onClick={() => {
+									setDraft({ ...selectedPreset.parts });
+									const { usedFrom, usedUntil, estimated, note } = selectedPreset;
+									setUsage({ usedFrom, usedUntil, estimated, note });
+									setEditingOriginal(selectedPreset);
+									setPresetName(selectedPreset.name);
+									setEditingPreset(true);
+								}}
+							>
+								<Pencil size={16} aria-hidden="true" />
+							</button>
+							<button
+								type="button"
+								className="boost-icon"
+								aria-label="조합 복제"
+								title="조합 복제"
+								disabled={busy}
+								onClick={() => createPreset(selectedPreset)}
+							>
+								<Copy size={16} aria-hidden="true" />
+							</button>
+						</div>
 					</div>
-					<PresetUsage
-						garage={garage}
-						preset={selectedPreset}
-						busy={busy}
-						disabled={false}
-						save={save}
-						onEditingChange={setEditingUsage}
-					/>
 					<ConfigurationSummary garage={garage} parts={selectedPreset.parts} />
 					<div className="boost-combination-use">
 						<button
@@ -511,7 +553,12 @@ export function Workbench({
 			) : (
 				<section className="boost-empty">
 					<p>아직 저장된 조합이 없습니다.</p>
-					<button type="button" className="boost-primary" disabled={busy} onClick={createPreset}>
+					<button
+						type="button"
+						className="boost-primary"
+						disabled={busy}
+						onClick={() => createPreset()}
+					>
 						첫 조합 만들기
 					</button>
 				</section>

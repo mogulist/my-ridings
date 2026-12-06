@@ -5,7 +5,7 @@ import { configurationAt, type Garage, type Preset, validateConfiguration } from
 import { localDateTime } from "../_lib/local-date-time";
 import { ConfigurationSummary } from "./ConfigurationSummary";
 import { DateInput } from "./DateInput";
-import { Modal } from "./Modal";
+import { Modal, ModalActions } from "./Modal";
 
 type InstallationHistoryProps = {
 	garage: Garage;
@@ -115,9 +115,11 @@ export function InstallationHistory({
 								{error}
 							</p>
 						)}
-						<button className="boost-primary" disabled={busy}>
-							{busy ? "저장 중…" : "장착 변경 기록"}
-						</button>
+						<ModalActions busy={busy}>
+							<button className="boost-primary" disabled={busy}>
+								{busy ? "저장 중…" : "장착 변경 기록"}
+							</button>
+						</ModalActions>
 					</form>
 				</Modal>
 			)}

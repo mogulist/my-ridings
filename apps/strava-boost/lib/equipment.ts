@@ -248,6 +248,25 @@ export function validateConfiguration(garage: Garage, config: Configuration, at?
 	}
 }
 
+const calendarDate = (v: unknown): v is string =>
+	typeof v === "string" &&
+	/^\d{4}-\d{2}-\d{2}$/.test(v) &&
+	Number.isFinite(Date.parse(v)) &&
+	new Date(v).toISOString().slice(0, 10) === v;
+
+export function validatePresetUsage(
+	preset: Pick<Preset, "usedFrom" | "usedUntil" | "estimated" | "note">,
+) {
+	if (
+		(preset.usedFrom != null && !calendarDate(preset.usedFrom)) ||
+		(preset.usedUntil != null && !calendarDate(preset.usedUntil)) ||
+		(preset.usedFrom != null && preset.usedUntil != null && preset.usedFrom > preset.usedUntil) ||
+		(preset.estimated !== undefined && typeof preset.estimated !== "boolean") ||
+		(preset.note !== undefined && (typeof preset.note !== "string" || preset.note.length > 4000))
+	)
+		throw new Error("조합의 시작일·종료일과 메모를 확인해 주세요.");
+}
+
 /** Validate all references at the server boundary, including imported documents. */
 export function validateGarage(value: unknown): asserts value is Garage {
 	if (!value || typeof value !== "object" || Array.isArray(value))
@@ -265,11 +284,6 @@ export function validateGarage(value: unknown): asserts value is Garage {
 	const text = (v: unknown, max = 160): v is string =>
 		typeof v === "string" && v.trim().length > 0 && v.length <= max;
 	const date = (v: unknown): v is string => typeof v === "string" && Number.isFinite(Date.parse(v));
-	const calendarDate = (v: unknown): v is string =>
-		typeof v === "string" &&
-		/^\d{4}-\d{2}-\d{2}$/.test(v) &&
-		date(v) &&
-		new Date(v).toISOString().slice(0, 10) === v;
 	const number = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
 	for (const key of arrays) {
 		if (
@@ -295,16 +309,7 @@ export function validateGarage(value: unknown): asserts value is Garage {
 	for (const i of g.installations)
 		if (!date(i.at) || Date.parse(i.at) > Date.now()) throw new Error("장착 일시를 확인해 주세요.");
 	for (const p of g.presets) if (!text(p.name)) throw new Error("조합 이름을 입력해 주세요.");
-	for (const preset of g.presets) {
-		if (
-			(preset.usedFrom != null && !calendarDate(preset.usedFrom)) ||
-			(preset.usedUntil != null && !calendarDate(preset.usedUntil)) ||
-			(preset.usedFrom != null && preset.usedUntil != null && preset.usedFrom > preset.usedUntil) ||
-			(preset.estimated !== undefined && typeof preset.estimated !== "boolean") ||
-			(preset.note !== undefined && (typeof preset.note !== "string" || preset.note.length > 4000))
-		)
-			throw new Error("조합의 시작일·종료일과 메모를 확인해 주세요.");
-	}
+	for (const preset of g.presets) validatePresetUsage(preset);
 	for (const b of g.bikes)
 		if (
 			!text(b.name) ||

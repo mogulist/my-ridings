@@ -5,7 +5,7 @@ import { type Garage, type ServiceRule, serviceStatus } from "@/lib/equipment";
 import type { StravaActivity } from "@/types/strava";
 import { localDateTime } from "../_lib/local-date-time";
 import { DateInput } from "./DateInput";
-import { Modal } from "./Modal";
+import { Modal, ModalActions } from "./Modal";
 export function Maintenance({
 	garage,
 	activities,
@@ -164,7 +164,7 @@ export function Maintenance({
 				</details>
 			)}
 			{adding && (
-				<Modal title="정비 주기 설정" close={() => setAdding(false)}>
+				<Modal busy={busy} title="정비 주기 설정" close={() => setAdding(false)}>
 					<form
 						className="boost-form"
 						onSubmit={async (e) => {
@@ -253,14 +253,16 @@ export function Maintenance({
 						<p className="boost-muted">
 							거리 또는 기간을 하나 이상 입력하세요. 주기는 직접 설정합니다.
 						</p>
-						<button className="boost-primary" disabled={busy || (!km && !days)}>
-							주기 저장
-						</button>
+						<ModalActions busy={busy}>
+							<button className="boost-primary" disabled={busy || (!km && !days)}>
+								주기 저장
+							</button>
+						</ModalActions>
 					</form>
 				</Modal>
 			)}
 			{recording && (
-				<Modal title={`${recording.name} 기록`} close={() => setRecording(null)}>
+				<Modal busy={busy} title={`${recording.name} 기록`} close={() => setRecording(null)}>
 					<form
 						className="boost-form"
 						onSubmit={async (e) => {
@@ -304,9 +306,11 @@ export function Maintenance({
 						<p className="boost-muted">
 							정비 후 거리·기간을 다시 계산합니다. 부품의 전체 사용 거리는 유지됩니다.
 						</p>
-						<button className="boost-primary" disabled={busy}>
-							정비 기록 저장
-						</button>
+						<ModalActions busy={busy}>
+							<button className="boost-primary" disabled={busy}>
+								정비 기록 저장
+							</button>
+						</ModalActions>
 					</form>
 				</Modal>
 			)}

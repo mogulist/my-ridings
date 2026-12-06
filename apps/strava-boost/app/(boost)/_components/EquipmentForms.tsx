@@ -4,7 +4,7 @@ import { type Garage, kindLabels, type PartKind, partDistance, partPeriods } fro
 import type { StravaActivity } from "@/types/strava";
 import { localDateTime } from "../_lib/local-date-time";
 import { DateInput } from "./DateInput";
-import { Modal } from "./Modal";
+import { Modal, ModalActions } from "./Modal";
 
 type Save = (garage: Garage) => Promise<boolean>;
 export function BikeForm({
@@ -25,7 +25,6 @@ export function BikeForm({
 	const [gear, setGear] = useState(bike?.stravaGearId ?? "");
 	const [usedFrom, setUsedFrom] = useState(bike?.usedFrom ?? "");
 	const [usedUntil, setUsedUntil] = useState(bike?.usedUntil ?? "");
-	const [favorite, setFavorite] = useState(bike?.favorite ?? false);
 	const [note, setNote] = useState(bike?.note ?? "");
 	return (
 		<Modal
@@ -37,7 +36,6 @@ export function BikeForm({
 				gear !== (bike?.stravaGearId ?? "") ||
 				usedFrom !== (bike?.usedFrom ?? "") ||
 				usedUntil !== (bike?.usedUntil ?? "") ||
-				favorite !== (bike?.favorite ?? false) ||
 				note !== (bike?.note ?? "")
 			}
 		>
@@ -52,7 +50,6 @@ export function BikeForm({
 						stravaGearId: gear.trim() || null,
 						usedFrom: usedFrom || null,
 						usedUntil: usedUntil || null,
-						favorite,
 						note: note.trim(),
 					};
 					if (
@@ -84,14 +81,6 @@ export function BikeForm({
 						placeholder="b12345678"
 						pattern="b[0-9]+"
 					/>
-				</label>
-				<label className="boost-favorite-field">
-					<input
-						type="checkbox"
-						checked={favorite}
-						onChange={(e) => setFavorite(e.target.checked)}
-					/>
-					자주 사용하는 자전거 · 즐겨찾기
 				</label>
 				<div className="boost-field">
 					<span>사용 시작일 · 선택</span>
@@ -125,9 +114,11 @@ export function BikeForm({
 					조합과 장착 이력으로 관리하세요. 과거 라이딩과 부품 장착 이력은 유지됩니다. 이름과 사용
 					기간은 Trace에만 저장됩니다. Strava 동기화는 라이딩에 연결된 자전거를 가져옵니다.
 				</p>
-				<button className="boost-primary" disabled={busy}>
-					{bike ? "자전거 정보 저장" : "자전거 등록"}
-				</button>
+				<ModalActions busy={busy}>
+					<button className="boost-primary" disabled={busy}>
+						{bike ? "자전거 정보 저장" : "자전거 등록"}
+					</button>
+				</ModalActions>
 			</form>
 		</Modal>
 	);
@@ -319,9 +310,7 @@ export function PartForm({
 						</span>
 					</label>
 				)}
-				<button className="boost-primary" disabled={busy}>
-					{editing ? "부품 정보 저장" : "부품 등록"}
-				</button>
+
 				{editing && (
 					<button
 						type="button"
@@ -336,6 +325,11 @@ export function PartForm({
 						이 부품 복제
 					</button>
 				)}
+				<ModalActions busy={busy}>
+					<button className="boost-primary" disabled={busy}>
+						{editing ? "부품 정보 저장" : "부품 등록"}
+					</button>
+				</ModalActions>
 			</form>
 		</Modal>
 	);
