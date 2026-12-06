@@ -1,17 +1,23 @@
 "use client";
 
-import { SiteNavigation } from "@/app/_components/SiteNavigation";
 import { useEffect, useMemo, useState } from "react";
+import { SiteNavigation } from "@/app/_components/SiteNavigation";
 import { ActivityFilters as ActivityFiltersComponent } from "@/app/(statistics)/_components/ActivityFilters";
 import { ActivityList } from "@/app/(statistics)/_components/ActivityList";
 import { OverallStats } from "@/app/(statistics)/_components/OverallStats";
 import { YearlyStats } from "@/app/(statistics)/_components/YearlyStats";
 import { useAuth } from "@/app/(statistics)/_hooks/useAuth";
 import { type ActivityFilters, filterActivities } from "@/app/(statistics)/_lib/filters";
-import { getStravaLocalYear } from "@/lib/strava-date";
 import { calculateStats } from "@/app/(statistics)/_lib/stats";
+import { getStravaLocalYear } from "@/lib/strava-date";
 import type { SyncProgress } from "@/lib/sync";
-import { ACTIVITY_CHANGED, getLastSyncTime, getStoredActivities, syncActivities, syncActivity } from "@/lib/sync";
+import {
+	ACTIVITY_CHANGED,
+	getLastSyncTime,
+	getStoredActivities,
+	syncActivities,
+	syncActivity,
+} from "@/lib/sync";
 import type { StravaActivity } from "@/types/strava";
 
 export default function Home() {
@@ -43,7 +49,6 @@ export default function Home() {
 		setActivityCount(activities.length);
 		setIsSyncInfoLoaded(true);
 	};
-
 
 	useEffect(() => {
 		if (!isAuthenticated) return;
@@ -94,8 +99,11 @@ export default function Home() {
 		try {
 			await syncActivity(id, true);
 		} finally {
-			try { await loadSyncInfo(); }
-			finally { setResyncingId(null); }
+			try {
+				await loadSyncInfo();
+			} finally {
+				setResyncingId(null);
+			}
 		}
 	};
 
@@ -458,7 +466,11 @@ export default function Home() {
 
 				{/* 활동 목록 */}
 				<div className="lg:col-span-2">
-					<ActivityList activities={filteredActivities} onResync={handleActivityResync} syncDisabled={isSyncBusy} />
+					<ActivityList
+						activities={filteredActivities}
+						onResync={handleActivityResync}
+						syncDisabled={isSyncBusy}
+					/>
 				</div>
 			</div>
 		</div>
