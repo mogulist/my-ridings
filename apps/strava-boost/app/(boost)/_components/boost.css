@@ -202,7 +202,7 @@
 	background:transparent;
 }
 
-.boost-chip[aria-pressed=true] {
+.boost-chip[aria-pressed=true], .boost-chip[aria-current=page] {
 	color:var(--boost-blue);
 	background:var(--boost-soft);
 	border-color:var(--boost-blue);
@@ -1048,6 +1048,9 @@
 }
 
 .boost-garage-tabs .boost-chip {
+	display:inline-flex;
+	align-items:center;
+	justify-content:center;
 	min-width:60px;
 	padding-inline:8px;
 }

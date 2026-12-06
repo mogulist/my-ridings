@@ -1,6 +1,6 @@
 "use client";
 import { Check, Copy, GripVertical, Pencil, Plus, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
 	type Configuration,
 	configurationAt,
@@ -22,7 +22,8 @@ import {
 	sameConfiguration,
 } from "../_lib/workbench-preset";
 import { ConfigurationSummary } from "./ConfigurationSummary";
-import { InstallationHistory } from "./InstallationHistory";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Modal } from "./Modal";
 import { PartIcon } from "./PartIcon";
 import { PresetUsageEditor, sameUsage, usagePeriodLabel, type Usage } from "./PresetUsage";
@@ -44,6 +45,11 @@ function rememberPreset(bikeId: string, presetId: string) {
 }
 
 type WorkbenchProps = {
+	list: string;
+	preset?: Preset;
+	copy?: Preset;
+	creating: boolean;
+	editing: boolean;
 	garage: Garage;
 	activities: StravaActivity[];
 	bikeId: string;
@@ -63,24 +69,42 @@ export function Workbench({
 	editPart,
 	onDirty,
 	onAssign,
+	list,
+	preset,
+	copy,
+	creating: creatingPreset,
+	editing,
 }: WorkbenchProps) {
-	const [draft, setDraft] = useState<Configuration>({});
+	const router = useRouter();
+	const editingPreset = creatingPreset || editing;
+	const [remembered, setRemembered] = useState<string | null>(null);
+	useEffect(() => setRemembered(rememberedPresetId(bikeId)), [bikeId]);
+	const selectedPreset = creatingPreset
+		? undefined
+		: (preset ??
+			preferredWorkbenchPreset(
+				garage.presets,
+				bikeId,
+				remembered,
+				configurationAt(garage, bikeId, new Date().toISOString()),
+			));
+	const selectedPresetId = selectedPreset?.id;
+	const listForBike = list + "?bike=" + encodeURIComponent(bikeId);
+	const detail = (id: string) => list + "/" + encodeURIComponent(id);
+	const [editingOriginal] = useState(editing ? selectedPreset : undefined);
+	const [draft, setDraft] = useState<Configuration>(() => ({ ...(copy ?? selectedPreset)?.parts }));
 	const [slot, setSlot] = useState<Slot>("wheelset");
 	const [category, setCategory] = useState<PartKind>("wheelset");
 	const [over, setOver] = useState<Slot | null>(null);
 	const [message, setMessage] = useState("");
-	const [presetName, setPresetName] = useState("");
-	const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
-	const [creatingPreset, setCreatingPreset] = useState(false);
-	const [editingPreset, setEditingPreset] = useState(false);
-	const [editingOriginal, setEditingOriginal] = useState<Preset | null>(null);
-	const [usage, setUsage] = useState<Usage>({});
+	const [presetName, setPresetName] = useState((copy ?? selectedPreset)?.name ?? "");
+	const [usage, setUsage] = useState<Usage>(() => {
+		const { usedFrom, usedUntil, estimated, note } = editingOriginal ?? {};
+		return { usedFrom, usedUntil, estimated, note };
+	});
 	const [deletingPreset, setDeletingPreset] = useState(false);
 	const [expanded, setExpanded] = useState(false);
 	const [picking, setPicking] = useState(false);
-	const selectedPreset = garage.presets.find(
-		(preset) => preset.id === selectedPresetId && preset.bikeId === bikeId,
-	);
 	const original = editingOriginal ?? selectedPreset;
 	const presetChanged = Boolean(
 		original &&
@@ -96,73 +120,32 @@ export function Workbench({
 				!sameConfiguration(selectedPreset.parts, editingOriginal.parts)),
 	);
 	const unsaved = creatingPreset || (editingPreset && presetChanged);
-	const displayedBikeId = useRef<string | null>(null);
-
 	useEffect(() => {
-		// Background refresh must not discard a combination being edited.
-		if (displayedBikeId.current === bikeId && (editingPreset || unsaved)) return;
-		displayedBikeId.current = bikeId;
-		const installed = configurationAt(garage, bikeId, new Date().toISOString());
-		showPreset(
-			preferredWorkbenchPreset(garage.presets, bikeId, rememberedPresetId(bikeId), installed),
-		);
-	}, [garage.presets, bikeId]);
-
+		if (preset) rememberPreset(bikeId, preset.id);
+	}, [bikeId, preset]);
 	useEffect(() => {
 		onDirty(unsaved);
+		return () => onDirty(false);
 	}, [unsaved, onDirty]);
-
-	function discardChanges() {
-		return !unsaved || window.confirm("저장하지 않은 조합 변경을 버릴까요?");
-	}
-	function showPreset(preset: Preset | undefined) {
-		setSelectedPresetId(preset?.id ?? null);
-		setPresetName(preset?.name ?? "");
-		setDraft({ ...preset?.parts });
-		setCreatingPreset(false);
-		setEditingPreset(false);
-		setEditingOriginal(null);
-		setUsage({});
-		setDeletingPreset(false);
-		setPicking(false);
-		setMessage("");
-		if (preset) rememberPreset(bikeId, preset.id);
+	function cancelPresetChanges() {
+		if (unsaved && !window.confirm("저장하지 않은 조합 변경을 버릴까요?")) return;
+		const origin = editingOriginal ?? copy;
+		router.replace(origin ? detail(origin.id) : listForBike);
 	}
 	function createPreset(source?: Preset) {
-		if (!discardChanges()) return;
-		showPreset(undefined);
-		if (source) {
-			setPresetName(source.name);
-			setDraft({ ...source.parts });
-		}
-		setCreatingPreset(true);
-		setEditingPreset(true);
-	}
-	function cancelPresetChanges() {
-		if (!discardChanges()) return;
-		showPreset(
-			selectedPreset ??
-				preferredWorkbenchPreset(
-					garage.presets,
-					bikeId,
-					rememberedPresetId(bikeId),
-					configurationAt(garage, bikeId, new Date().toISOString()),
-				),
+		router.push(
+			list +
+				"/new?bike=" +
+				encodeURIComponent(bikeId) +
+				(source ? "&copy=" + encodeURIComponent(source.id) : ""),
 		);
 	}
-
 	async function deletePreset() {
 		if (!selectedPreset || busy || editingConflict) return;
-		const presets = garage.presets.filter((preset) => preset.id !== selectedPreset.id);
-		if (await save({ ...garage, presets }))
-			showPreset(
-				preferredWorkbenchPreset(
-					presets,
-					bikeId,
-					null,
-					configurationAt(garage, bikeId, new Date().toISOString()),
-				),
-			);
+		if (
+			await save({ ...garage, presets: garage.presets.filter((p) => p.id !== selectedPreset.id) })
+		)
+			router.replace(listForBike);
 	}
 
 	async function savePreset() {
@@ -196,7 +179,7 @@ export function Workbench({
 				: garage.presets.map((item) => (item.id === preset.id ? preset : item));
 			const next = { ...garage, presets };
 			validateGarage(next);
-			if (await save(next)) showPreset(preset);
+			if (await save(next)) router.replace(detail(preset.id));
 		} catch (cause) {
 			setMessage(cause instanceof Error ? cause.message : "조합을 저장하지 못했습니다.");
 		}
@@ -299,17 +282,19 @@ export function Workbench({
 	);
 	return (
 		<>
-			<div className="boost-section-head boost-combination-toolbar">
-				<h2>{garage.bikes.find((bike) => bike.id === bikeId)?.name}</h2>
-				<button
-					type="button"
-					className="boost-secondary"
-					disabled={busy}
-					onClick={() => createPreset()}
-				>
-					<Plus size={16} /> 새 조합
-				</button>
-			</div>
+			{!editingPreset && (
+				<div className="boost-section-head boost-combination-toolbar">
+					<h2>{garage.bikes.find((bike) => bike.id === bikeId)?.name}</h2>
+					<button
+						type="button"
+						className="boost-secondary"
+						disabled={busy}
+						onClick={() => createPreset()}
+					>
+						<Plus size={16} /> 새 조합
+					</button>
+				</div>
+			)}
 			{!editingPreset && (
 				<fieldset className="boost-preset-list" aria-label="저장된 조합 선택">
 					{orderedBikePresets(garage.presets, bikeId, localDateTime(new Date()).slice(0, 10)).map(
@@ -321,7 +306,7 @@ export function Workbench({
 								disabled={busy}
 								aria-pressed={preset.id === selectedPresetId}
 								onClick={() => {
-									if (discardChanges()) showPreset(preset);
+									router.push(detail(preset.id));
 								}}
 							>
 								{preset.id === selectedPresetId && <Check size={14} />}
@@ -339,7 +324,7 @@ export function Workbench({
 						disabled={busy}
 						onClick={cancelPresetChanges}
 					>
-						← 조합 목록
+						← {editingOriginal || copy ? "조합 상세" : "조합 목록"}
 					</button>
 					<div className="boost-workspace">
 						<section
@@ -515,14 +500,7 @@ export function Workbench({
 								aria-label="조합 수정"
 								title="조합 수정"
 								disabled={busy}
-								onClick={() => {
-									setDraft({ ...selectedPreset.parts });
-									const { usedFrom, usedUntil, estimated, note } = selectedPreset;
-									setUsage({ usedFrom, usedUntil, estimated, note });
-									setEditingOriginal(selectedPreset);
-									setPresetName(selectedPreset.name);
-									setEditingPreset(true);
-								}}
+								onClick={() => router.push(detail(selectedPreset.id) + "/edit")}
 							>
 								<Pencil size={16} aria-hidden="true" />
 							</button>
@@ -564,16 +542,13 @@ export function Workbench({
 				</section>
 			)}
 			{!editingPreset && (
-				<InstallationHistory
-					key={bikeId}
-					garage={garage}
-					bikeId={bikeId}
-					preset={selectedPreset}
-					busy={busy}
-					save={save}
-				/>
+				<Link
+					className="boost-text"
+					href={list.replace(/combinations$/, "bikes/") + encodeURIComponent(bikeId)}
+				>
+					자전거 장착 상태·이력
+				</Link>
 			)}
-
 			{deletingPreset && selectedPreset && (
 				<Modal
 					title="조합 삭제"

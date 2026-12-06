@@ -1,7 +1,9 @@
+import Link from "next/link";
 import { Bike as BikeIcon, ChevronRight, Star } from "lucide-react";
 import type { Bike } from "@/lib/equipment";
 
 type BikeManagementProps = {
+	base: string;
 	currentBikes: Bike[];
 	retiredBikes: Bike[];
 	busy: boolean;
@@ -10,6 +12,7 @@ type BikeManagementProps = {
 };
 
 export function BikeManagement({
+	base,
 	currentBikes,
 	retiredBikes,
 	busy,
@@ -40,12 +43,9 @@ export function BikeManagement({
 						<h2>{label}</h2>
 						{bikes.map((bike) => (
 							<div className="boost-bike-list-row" key={bike.id}>
-								<button
-									type="button"
+								<Link
+									href={base + "/equipment/bikes/" + encodeURIComponent(bike.id)}
 									className="boost-inventory-row"
-									aria-label={`${bike.name} 정보 수정`}
-									disabled={busy}
-									onClick={() => editBike(bike.id)}
 								>
 									<BikeIcon size={20} aria-hidden="true" />
 									<span>
@@ -57,6 +57,9 @@ export function BikeManagement({
 										)}
 									</span>
 									<ChevronRight size={16} aria-hidden="true" />
+								</Link>
+								<button className="boost-text" disabled={busy} onClick={() => editBike(bike.id)}>
+									정보 수정
 								</button>
 								<button
 									type="button"
