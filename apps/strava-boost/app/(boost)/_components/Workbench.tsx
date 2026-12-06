@@ -356,6 +356,7 @@ export function Workbench({
 									placeholder="예: 353 · 오천성"
 								/>
 							</label>
+							<PresetUsageFields usage={usage} busy={busy} onChange={setUsage} />
 							<div className="boost-slots">
 								{(Object.entries(slots) as [Slot, (typeof slots)[Slot]][])
 									.filter(
@@ -434,7 +435,6 @@ export function Workbench({
 							>
 								{expanded ? "추가 부품 접기" : "스프라켓·뒷변속기·브레이크 펼치기"}
 							</button>
-							<PresetUsageFields usage={usage} busy={busy} onChange={setUsage} />
 							<div className="boost-combination-savebar">
 								{selectedPreset && (
 									<button
