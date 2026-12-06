@@ -143,7 +143,7 @@ export function RideAssignments({
 	return (
 		<>
 			<div className="boost-page-title">
-				<h1>라이딩에 조합 배정</h1>
+				<h2>라이딩에 조합 배정</h2>
 			</div>
 			<div className="boost-assignment-layout">
 				<section className="boost-assignment-list" aria-label="라이딩 목록">

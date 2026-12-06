@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { SiteNavigation } from "@/app/_components/SiteNavigation";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityFilters as ActivityFiltersComponent } from "@/app/(statistics)/_components/ActivityFilters";
@@ -204,7 +203,9 @@ export default function Home() {
 					>
 						Strava로 로그인
 					</button>
-					<Link href="/equipment" className="block mt-6 text-sm text-blue-700 underline">내 장비·정비 살펴보기</Link>
+					<div className="mt-6">
+						<SiteNavigation active="statistics" />
+					</div>
 				</div>
 			</div>
 		);

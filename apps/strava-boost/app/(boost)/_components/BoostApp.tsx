@@ -1,14 +1,7 @@
 "use client";
-import {
-	Bike as BikeIcon,
-	Check,
-	ChevronRight,
-	LogOut,
-	Plus,
-	RefreshCw,
-	Wrench,
-} from "lucide-react";
+import { Bike as BikeIcon, Check, ChevronRight, LogOut, Plus, RefreshCw } from "lucide-react";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SiteNavigation } from "@/app/_components/SiteNavigation";
 import { boostRequest, type CloudSession, cloudSession } from "@/app/(boost)/_lib/boost-client";
@@ -39,7 +32,20 @@ import { Workbench } from "./Workbench";
 
 import "./boost.css";
 
-type View = "home" | "garage" | "rides";
+type EquipmentSection = "bikes" | "combinations" | "parts" | "rides";
+
+function readFavoriteBikeId(owner: number | "demo") {
+	try {
+		return localStorage.getItem(favoriteBikeKey(owner));
+	} catch {
+		return null;
+	}
+}
+
+function favoriteBikeKey(owner: number | "demo") {
+	return `trace:equipment:${owner}:favorite-bike`;
+}
+
 export function BoostApp({
 	demo = false,
 	initialData,
@@ -55,7 +61,10 @@ export function BoostApp({
 		() => initialData?.activities ?? [],
 	);
 	const [revision, setRevision] = useState(0);
-	const [view, setView] = useState<View>("home");
+	const router = useRouter();
+	const pathname = usePathname();
+	const [demoArea, setDemoArea] = useState<"equipment" | "maintenance">("maintenance");
+	const area = demo ? demoArea : pathname === "/maintenance" ? "maintenance" : "equipment";
 	const [bikeId, setBikeId] = useState(() =>
 		initialData ? preferredBikeId(initialData.garage, initialData.activities) : "",
 	);
@@ -69,18 +78,18 @@ export function BoostApp({
 	const [partId, setPartId] = useState<string | undefined>();
 	const [editingBike, setEditingBike] = useState<string | undefined>();
 	const [assignmentPresetId, setAssignmentPresetId] = useState<string | null>(null);
-	const [garageSection, setGarageSection] = useState<"bikes" | "combinations" | "parts">(
-		"combinations",
-	);
+	const [garageSection, setGarageSection] = useState<EquipmentSection>("combinations");
 	const [partKind, setPartKind] = useState<PartKind | "">("");
 	const saving = useRef(false);
 	const dirty = useRef(false);
 	const choices = bikeChoices(garage, activities);
 	const favoriteBikes = choices.current.filter((bike) => bike.favorite);
 	const quickBikes = favoriteBikes.length ? favoriteBikes : choices.current.slice(0, 3);
-	const favoriteBikeStorageKey = session?.athleteId
-		? `trace:equipment:${demo ? "demo" : session.athleteId}:favorite-bike`
-		: null;
+	const favoriteBikeOwner = demo ? "demo" : session?.athleteId;
+
+	useEffect(() => {
+		if (area === "maintenance") dirty.current = false;
+	}, [area]);
 
 	useEffect(() => {
 		if (!message || syncing || busy) return;
@@ -97,6 +106,7 @@ export function BoostApp({
 		if (!s.athleteId) {
 			setGarage(emptyGarage());
 			setActivities([]);
+			setBikeId("");
 			return;
 		}
 		const [data, rides] = await Promise.all([
@@ -106,7 +116,11 @@ export function BoostApp({
 		setGarage(data.garage);
 		setRevision(data.revision);
 		setActivities(rides);
-		setBikeId((id) => preferredBikeId(data.garage, rides, id));
+		const rememberedId = readFavoriteBikeId(s.athleteId);
+		const rememberedFavorite = data.garage.bikes.find(
+			(bike) => bike.id === rememberedId && bike.favorite && !bike.usedUntil,
+		);
+		setBikeId((id) => preferredBikeId(data.garage, rides, id || rememberedFavorite?.id));
 	}, [demo]);
 	useEffect(() => {
 		if (new URL(window.location.href).searchParams.get("auth") === "failed")
@@ -251,32 +265,23 @@ export function BoostApp({
 			setSyncing(false);
 		}
 	}
-	function navigate(next: View) {
-		if (
-			dirty.current &&
-			!window.confirm("아직 적용하지 않은 조합이 있습니다. 다른 화면으로 이동할까요?")
-		)
-			return;
+	function selectEquipmentSection(next: EquipmentSection) {
+		if (next === garageSection) return;
+		if (dirty.current && !window.confirm("저장하지 않은 조합 변경을 버릴까요?")) return;
+
 		dirty.current = false;
 		setActivityId(null);
 		setAssignmentPresetId(null);
-		if (next === "garage" && view !== "garage" && garageSection === "combinations")
-			restoreFavoriteBike();
-		setView(next);
+		if (next === "combinations") restoreFavoriteBike();
+		setGarageSection(next);
 	}
 
 	function restoreFavoriteBike() {
 		const firstFavorite = favoriteBikes[0];
 		if (!firstFavorite) return;
 
-		let rememberedBikeId: string | null = null;
-		try {
-			if (favoriteBikeStorageKey) rememberedBikeId = localStorage.getItem(favoriteBikeStorageKey);
-		} catch {
-			/* Use the first favorite when browser storage is unavailable. */
-		}
-
-		const rememberedFavorite = favoriteBikes.find((bike) => bike.id === rememberedBikeId);
+		const rememberedId = favoriteBikeOwner ? readFavoriteBikeId(favoriteBikeOwner) : null;
+		const rememberedFavorite = favoriteBikes.find((bike) => bike.id === rememberedId);
 		setBikeId(rememberedFavorite?.id ?? firstFavorite.id);
 	}
 
@@ -289,24 +294,24 @@ export function BoostApp({
 			setBikeId(id);
 		}
 
-		if (!favoriteBikeStorageKey || !favoriteBikes.some((bike) => bike.id === id)) return;
+		if (!favoriteBikeOwner || !favoriteBikes.some((bike) => bike.id === id)) return;
 		try {
-			localStorage.setItem(favoriteBikeStorageKey, id);
+			localStorage.setItem(favoriteBikeKey(favoriteBikeOwner), id);
 		} catch {
 			/* Selecting a bike still works when browser storage is unavailable. */
 		}
 	}
 
-	function openActivity(a: StravaActivity) {
-		if (
-			dirty.current &&
-			!window.confirm("아직 적용하지 않은 조합이 있습니다. 다른 라이딩을 열까요?")
-		)
-			return;
-		setAssignmentPresetId(null);
-		setActivityId(a.id);
+	function openRideAssignments(selection: { rideId?: number; presetId?: string } = {}) {
+		setActivityId(selection.rideId ?? null);
+		setAssignmentPresetId(selection.presetId ?? null);
 		dirty.current = false;
-		setView("rides");
+		setGarageSection("rides");
+
+		if (area === "maintenance") {
+			if (demo) setDemoArea("equipment");
+			else router.push("/equipment");
+		}
 		window.requestAnimationFrame(() => window.scrollTo({ top: 0 }));
 	}
 
@@ -324,7 +329,12 @@ export function BoostApp({
 	}
 	function rideRow(a: StravaActivity) {
 		return (
-			<button className="boost-ride-row" type="button" key={a.id} onClick={() => openActivity(a)}>
+			<button
+				className="boost-ride-row"
+				type="button"
+				key={a.id}
+				onClick={() => openRideAssignments({ rideId: a.id })}
+			>
 				<span>
 					<small>
 						{new Date(a.start_date).toLocaleDateString("ko-KR")} ·{" "}
@@ -395,32 +405,23 @@ export function BoostApp({
 					</div>
 				</header>
 				<SiteNavigation
-					active="equipment"
-					onNavigate={() =>
-						!dirty.current || window.confirm("적용하지 않은 조합을 버리고 이동할까요?")
-					}
+					active={area}
+					demo={demo}
+					onNavigate={(destination) => {
+						if (destination === area) return false;
+						if (dirty.current && !window.confirm("적용하지 않은 조합을 버리고 이동할까요?"))
+							return false;
+
+						dirty.current = false;
+						if (destination === "equipment" && garageSection === "combinations")
+							restoreFavoriteBike();
+						if (demo && destination !== "statistics") {
+							setDemoArea(destination);
+							return false;
+						}
+						return true;
+					}}
 				/>
-				{session?.athleteId && (
-					<nav className="boost-nav" aria-label="주 메뉴">
-						{(
-							[
-								["home", "정비 현황"],
-								["garage", "내 장비"],
-								["rides", "라이딩"],
-							] as const
-						).map(([id, label]) => (
-							<button
-								type="button"
-								key={id}
-								aria-current={view === id ? "page" : undefined}
-								disabled={loading}
-								onClick={() => navigate(id)}
-							>
-								{label}
-							</button>
-						))}
-					</nav>
-				)}
 				<main className="boost-main">
 					{demo && (
 						<div className="boost-demo-label">
@@ -496,21 +497,10 @@ export function BoostApp({
 						</section>
 					) : (
 						<>
-							{view === "home" && (
+							{area === "maintenance" && (
 								<>
 									<div className="boost-page-title">
-										<div>
-											<p className="boost-eyebrow">내 라이딩과 장비의 오늘</p>
-											<h1>타고, 살피고, 다시 타기.</h1>
-										</div>
-										<button
-											type="button"
-											className="boost-secondary"
-											onClick={() => navigate("garage")}
-										>
-											<Wrench size={17} />
-											장비 작업대
-										</button>
+										<h1>정비 현황</h1>
 									</div>
 									<Maintenance garage={garage} activities={activities} save={save} busy={busy} />
 									<section className="boost-recent">
@@ -519,7 +509,7 @@ export function BoostApp({
 											<button
 												className="boost-text"
 												type="button"
-												onClick={() => navigate("rides")}
+												onClick={() => openRideAssignments()}
 											>
 												전체 보기 <ChevronRight size={15} />
 											</button>
@@ -541,51 +531,50 @@ export function BoostApp({
 									</section>
 								</>
 							)}
-							{view === "garage" && (
+							{area === "equipment" && (
 								<>
 									<div className="boost-page-title">
-										<div>
-											<p className="boost-eyebrow">자전거는 단순하게, 조합은 자유롭게</p>
-											<h1>내 장비</h1>
-										</div>
-										<div className="boost-toolbar">
-											{garageSection === "bikes" ? (
-												<>
-													<button
-														type="button"
-														className="boost-secondary"
-														disabled={busy || syncing}
-														onClick={sync}
-													>
-														Strava 자전거 가져오기
-													</button>
+										<h1>내 장비</h1>
+										{garageSection !== "rides" && (
+											<div className="boost-toolbar">
+												{garageSection === "bikes" ? (
+													<>
+														<button
+															type="button"
+															className="boost-secondary"
+															disabled={busy || syncing}
+															onClick={sync}
+														>
+															Strava 자전거 가져오기
+														</button>
+														<button
+															type="button"
+															className="boost-primary"
+															disabled={busy || syncing}
+															onClick={() => {
+																setEditingBike(undefined);
+																setModal("bike");
+															}}
+														>
+															<Plus size={16} />
+															자전거 등록
+														</button>
+													</>
+												) : (
 													<button
 														type="button"
 														className="boost-primary"
-														disabled={busy || syncing}
 														onClick={() => {
-															setEditingBike(undefined);
-															setModal("bike");
+															setPartId(undefined);
+															setModal("part");
 														}}
 													>
 														<Plus size={16} />
-														자전거 등록
+														부품 등록
 													</button>
-												</>
-											) : (
-												<button
-													type="button"
-													className="boost-primary"
-													onClick={() => {
-														setPartId(undefined);
-														setModal("part");
-													}}
-												>
-													<Plus size={16} />
-													부품 등록
-												</button>
-											)}
-										</div>
+												)}
+											</div>
+										)}
 									</div>
 									<nav className="boost-garage-tabs" aria-label="장비 관리 구분">
 										{(
@@ -593,6 +582,7 @@ export function BoostApp({
 												["bikes", "자전거"],
 												["combinations", "조합"],
 												["parts", "부품"],
+												["rides", "라이딩별 조합"],
 											] as const
 										).map(([section, label]) => (
 											<button
@@ -601,17 +591,7 @@ export function BoostApp({
 												className="boost-chip"
 												aria-pressed={garageSection === section}
 												disabled={busy || syncing}
-												onClick={() => {
-													if (section === garageSection) return;
-													if (
-														dirty.current &&
-														!window.confirm("저장하지 않은 조합 변경을 버릴까요?")
-													)
-														return;
-													dirty.current = false;
-													if (section === "combinations") restoreFavoriteBike();
-													setGarageSection(section);
-												}}
+												onClick={() => selectEquipmentSection(section)}
 											>
 												{label}
 											</button>
@@ -708,13 +688,7 @@ export function BoostApp({
 														save={save}
 														busy={busy || syncing}
 														editPart={editPart}
-														onAssign={(preset) => {
-															setAssignmentPresetId(preset.id);
-															setActivityId(null);
-															dirty.current = false;
-															setView("rides");
-															window.scrollTo({ top: 0 });
-														}}
+														onAssign={(preset) => openRideAssignments({ presetId: preset.id })}
 														onDirty={(value) => {
 															dirty.current = value;
 														}}
@@ -792,7 +766,7 @@ export function BoostApp({
 									)}
 								</>
 							)}
-							{view === "rides" && (
+							{area === "equipment" && garageSection === "rides" && (
 								<RideAssignments
 									key={`${activityId ?? "list"}:${assignmentPresetId ?? "choose"}`}
 									garage={garage}
@@ -806,7 +780,6 @@ export function BoostApp({
 									manageBike={(id) => {
 										setBikeId(id);
 										setGarageSection("combinations");
-										setView("garage");
 									}}
 								/>
 							)}
