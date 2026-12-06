@@ -11,7 +11,7 @@ type Workspace = {
 	base: string;
 	save: (next: Garage) => Promise<boolean>;
 	sync: () => void;
-	editBike: (id?: string) => void;
+	openBikeRegistration: () => void;
 	editPart: (id?: string) => void;
 	setDirty: (value: boolean) => void;
 };

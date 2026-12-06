@@ -1,128 +1,165 @@
 "use client";
-import { useState } from "react";
-import { type Garage, kindLabels, type PartKind, partDistance, partPeriods } from "@/lib/equipment";
+import { useEffect, useState } from "react";
+import {
+	type Bike,
+	type Garage,
+	kindLabels,
+	type PartKind,
+	partDistance,
+	partPeriods,
+} from "@/lib/equipment";
 import type { StravaActivity } from "@/types/strava";
 import { localDateTime } from "../_lib/local-date-time";
 import { DateInput } from "./DateInput";
 import { Modal, ModalActions } from "./Modal";
 
 type Save = (garage: Garage) => Promise<boolean>;
-export function BikeForm({
-	garage,
-	save,
-	close,
-	busy,
-	bikeId,
-}: {
+type BikeFormProps = {
 	garage: Garage;
 	save: Save;
 	close: () => void;
 	busy: boolean;
-	bikeId?: string;
-}) {
-	const bike = garage.bikes.find((b) => b.id === bikeId);
+	bike?: Bike;
+	onDirty?: (value: boolean) => void;
+};
+
+export function BikeForm({ garage, save, close, busy, bike, onDirty }: BikeFormProps) {
+	const [original] = useState(bike);
 	const [name, setName] = useState(bike?.name ?? "");
 	const [gear, setGear] = useState(bike?.stravaGearId ?? "");
 	const [usedFrom, setUsedFrom] = useState(bike?.usedFrom ?? "");
 	const [usedUntil, setUsedUntil] = useState(bike?.usedUntil ?? "");
 	const [note, setNote] = useState(bike?.note ?? "");
-	return (
-		<Modal
-			title={bike ? "자전거 정보" : "자전거 등록"}
-			close={close}
-			busy={busy}
-			hasChanges={
-				name !== (bike?.name ?? "") ||
-				gear !== (bike?.stravaGearId ?? "") ||
-				usedFrom !== (bike?.usedFrom ?? "") ||
-				usedUntil !== (bike?.usedUntil ?? "") ||
-				note !== (bike?.note ?? "")
-			}
+	const hasChanges =
+		name !== (original?.name ?? "") ||
+		gear !== (original?.stravaGearId ?? "") ||
+		usedFrom !== (original?.usedFrom ?? "") ||
+		usedUntil !== (original?.usedUntil ?? "") ||
+		note !== (original?.note ?? "");
+	const changedElsewhere =
+		original &&
+		bike &&
+		(original.name !== bike.name ||
+			original.stravaGearId !== bike.stravaGearId ||
+			original.usedFrom !== bike.usedFrom ||
+			original.usedUntil !== bike.usedUntil ||
+			original.note !== bike.note);
+	useEffect(() => {
+		onDirty?.(hasChanges);
+		return () => onDirty?.(false);
+	}, [onDirty, hasChanges]);
+	function cancel() {
+		if (!hasChanges || window.confirm("작성 중인 자전거 정보를 버릴까요?")) close();
+	}
+	const form = (
+		<form
+			className="boost-form"
+			onSubmit={async (e) => {
+				e.preventDefault();
+				if (busy || changedElsewhere || !name.trim()) return;
+				const next = {
+					...bike,
+					id: bike?.id ?? crypto.randomUUID(),
+					name: name.trim(),
+					stravaGearId: gear.trim() || null,
+					usedFrom: usedFrom || null,
+					usedUntil: usedUntil || null,
+					note: note.trim(),
+				};
+				if (
+					await save({
+						...garage,
+						bikes: bike
+							? garage.bikes.map((b) => (b.id === bike.id ? next : b))
+							: [...garage.bikes, next],
+					})
+				)
+					close();
+			}}
 		>
-			<form
-				className="boost-form"
-				onSubmit={async (e) => {
-					e.preventDefault();
-					const next = {
-						...bike,
-						id: bike?.id ?? crypto.randomUUID(),
-						name: name.trim(),
-						stravaGearId: gear.trim() || null,
-						usedFrom: usedFrom || null,
-						usedUntil: usedUntil || null,
-						note: note.trim(),
-					};
-					if (
-						await save({
-							...garage,
-							bikes: bike
-								? garage.bikes.map((b) => (b.id === bike.id ? next : b))
-								: [...garage.bikes, next],
-						})
-					)
-						close();
-				}}
-			>
-				<label className="boost-field">
-					자전거 이름
-					<input
-						required
-						maxLength={100}
-						value={name}
-						onChange={(e) => setName(e.target.value)}
-						placeholder="나의 로드 자전거"
-					/>
-				</label>
-				<label className="boost-field">
-					Strava 자전거 ID · 선택
-					<input
-						value={gear}
-						onChange={(e) => setGear(e.target.value)}
-						placeholder="b12345678"
-						pattern="b[0-9]+"
-					/>
-				</label>
-				<div className="boost-field">
-					<span>사용 시작일 · 선택</span>
-					<DateInput
-						value={usedFrom}
-						onChange={setUsedFrom}
-						max={usedUntil || localDateTime(new Date()).slice(0, 10)}
-					/>
-				</div>
-				<div className="boost-field">
-					<span>사용 종료일 · 선택</span>
-					<DateInput
-						value={usedUntil}
-						onChange={setUsedUntil}
-						min={usedFrom || undefined}
-						max={localDateTime(new Date()).slice(0, 10)}
-					/>
-				</div>
-				<label className="boost-field">
-					구매·판매 메모 · 선택
-					<textarea
-						rows={4}
-						maxLength={4000}
-						value={note}
-						onChange={(e) => setNote(e.target.value)}
-						placeholder="구매일, 구매처, 구매·판매 금액, 거래 경위 등을 자유롭게 기록하세요"
-					/>
-				</label>
-				<p className="boost-muted">
-					자전거를 판매하거나 더 이상 사용하지 않을 때만 종료일을 기록하세요. 휠셋·구동계 변경은
-					조합과 장착 이력으로 관리하세요. 과거 라이딩과 부품 장착 이력은 유지됩니다. 이름과 사용
-					기간은 Trace에만 저장됩니다. Strava 동기화는 라이딩에 연결된 자전거를 가져옵니다.
+			<label className="boost-field">
+				자전거 이름
+				<input
+					disabled={busy}
+					required
+					maxLength={100}
+					value={name}
+					onChange={(e) => setName(e.target.value)}
+					placeholder="나의 로드 자전거"
+				/>
+			</label>
+			<label className="boost-field">
+				Strava 자전거 ID · 선택
+				<input
+					disabled={busy}
+					value={gear}
+					onChange={(e) => setGear(e.target.value)}
+					placeholder="b12345678"
+					pattern="b[0-9]+"
+				/>
+			</label>
+			<div className="boost-field">
+				<span>사용 시작일 · 선택</span>
+				<DateInput
+					disabled={busy}
+					value={usedFrom}
+					onChange={setUsedFrom}
+					max={usedUntil || localDateTime(new Date()).slice(0, 10)}
+				/>
+			</div>
+			<div className="boost-field">
+				<span>사용 종료일 · 선택</span>
+				<DateInput
+					disabled={busy}
+					value={usedUntil}
+					onChange={setUsedUntil}
+					min={usedFrom || undefined}
+					max={localDateTime(new Date()).slice(0, 10)}
+				/>
+			</div>
+			<label className="boost-field">
+				구매·판매 메모 · 선택
+				<textarea
+					disabled={busy}
+					rows={4}
+					maxLength={4000}
+					value={note}
+					onChange={(e) => setNote(e.target.value)}
+					placeholder="구매일, 구매처, 구매·판매 금액, 거래 경위 등을 자유롭게 기록하세요"
+				/>
+			</label>
+			<p className="boost-muted">
+				자전거를 판매하거나 더 이상 사용하지 않을 때만 종료일을 기록하세요. 휠셋·구동계 변경은
+				조합과 장착 이력으로 관리하세요. 과거 라이딩과 부품 장착 이력은 유지됩니다. 이름과 사용
+				기간은 Trace에만 저장됩니다. Strava 동기화는 라이딩에 연결된 자전거를 가져옵니다.
+			</p>
+			{changedElsewhere && (
+				<p role="alert" className="boost-error">
+					자전거 정보가 변경되었습니다. 취소한 뒤 최신 정보를 확인해 주세요.
 				</p>
-				<ModalActions busy={busy}>
-					<button className="boost-primary" disabled={busy}>
-						{bike ? "자전거 정보 저장" : "자전거 등록"}
-					</button>
-				</ModalActions>
-			</form>
+			)}
+			<div className="boost-savebar">
+				<button type="button" disabled={busy} className="boost-secondary" onClick={cancel}>
+					취소
+				</button>
+				<button
+					className="boost-primary"
+					disabled={busy || changedElsewhere || !name.trim() || (!!bike && !hasChanges)}
+				>
+					{bike ? "자전거 정보 저장" : "자전거 등록"}
+				</button>
+			</div>
+		</form>
+	);
+	return bike ? (
+		form
+	) : (
+		<Modal title="자전거 등록" close={close} busy={busy} hasChanges={hasChanges}>
+			{form}
 		</Modal>
 	);
 }
+
 export function PartForm({
 	garage,
 	activities,

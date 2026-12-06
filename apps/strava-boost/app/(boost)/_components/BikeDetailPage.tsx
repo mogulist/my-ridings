@@ -1,4 +1,6 @@
 "use client";
+import { useState, useRef, useCallback } from "react";
+import { BikeForm } from "./EquipmentForms";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useWorkspace } from "./WorkspaceContext";
@@ -6,9 +8,18 @@ import { InstallationHistory } from "./InstallationHistory";
 import { ConfigurationSummary } from "./ConfigurationSummary";
 
 export function BikeDetailPage() {
-	const { garage, busy, save, base, editBike } = useWorkspace();
+	const { garage, busy, save, base, setDirty } = useWorkspace();
 	const { bikeId: id } = useParams<{ bikeId: string }>();
 	const bike = garage.bikes.find((b) => b.id === id);
+	const [editingId, setEditingId] = useState<string | null>(null);
+	const dirty = useRef(false);
+	const updateDirty = useCallback(
+		(value: boolean) => {
+			dirty.current = value;
+			setDirty(value);
+		},
+		[setDirty],
+	);
 	if (!bike)
 		return (
 			<>
@@ -24,23 +35,62 @@ export function BikeDetailPage() {
 		<>
 			<div className="boost-page-title">
 				<h1>{bike.name}</h1>
-				<div className="boost-toolbar">
-					<button
-						type="button"
-						className="boost-primary"
-						disabled={busy}
-						onClick={() => editBike(id)}
-					>
-						정보 수정
-					</button>
-					<Link
-						className="boost-text"
-						href={base + "/equipment/combinations?bike=" + encodeURIComponent(id)}
-					>
-						저장한 조합 보기
-					</Link>
-				</div>
+				<Link
+					className="boost-text"
+					href={base + "/equipment/combinations?bike=" + encodeURIComponent(id)}
+					onNavigate={(event) => {
+						if (dirty.current && !window.confirm("작성 중인 자전거 정보를 버릴까요?"))
+							event.preventDefault();
+					}}
+				>
+					저장한 조합 보기
+				</Link>
 			</div>
+			<section aria-labelledby="bike-basic-info">
+				<div className="boost-section-head">
+					<h2 id="bike-basic-info">기본 정보</h2>
+					{editingId !== id && (
+						<button
+							type="button"
+							className="boost-secondary"
+							disabled={busy}
+							onClick={() => setEditingId(id)}
+						>
+							정보 수정
+						</button>
+					)}
+				</div>
+				{editingId === id ? (
+					<BikeForm
+						key={id}
+						bike={bike}
+						garage={garage}
+						save={save}
+						busy={busy}
+						close={() => setEditingId(null)}
+						onDirty={updateDirty}
+					/>
+				) : (
+					<dl className="boost-configuration-summary">
+						<div>
+							<dt>사용 기간</dt>
+							<dd>
+								{bike.usedFrom || bike.usedUntil
+									? (bike.usedFrom || "시작일 미상") + " ~ " + (bike.usedUntil || "현재")
+									: "미입력"}
+							</dd>
+						</div>
+						<div>
+							<dt>Strava 자전거 ID</dt>
+							<dd>{bike.stravaGearId || "연결 안 됨"}</dd>
+						</div>
+						<div>
+							<dt>구매·판매 메모</dt>
+							<dd className="whitespace-pre-wrap">{bike.note || "미입력"}</dd>
+						</div>
+					</dl>
+				)}
+			</section>
 			<InstallationHistory key={id} garage={garage} bikeId={id} busy={busy} save={save} />
 			<section>
 				<h2>장착 변경 이력</h2>

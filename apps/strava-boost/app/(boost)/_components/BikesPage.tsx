@@ -4,7 +4,7 @@ import { BikeManagement } from "./BikeManagement";
 import { bikeChoices } from "@/lib/equipment";
 
 export function BikesPage() {
-	const { garage, activities, busy, sync, save, editBike, base } = useWorkspace();
+	const { garage, activities, busy, sync, save, openBikeRegistration, base } = useWorkspace();
 	const choices = bikeChoices(garage, activities);
 
 	return (
@@ -15,7 +15,7 @@ export function BikesPage() {
 					<button className="boost-secondary" disabled={busy} onClick={sync}>
 						Strava 자전거 가져오기
 					</button>
-					<button className="boost-primary" disabled={busy} onClick={() => editBike()}>
+					<button className="boost-primary" disabled={busy} onClick={openBikeRegistration}>
 						자전거 등록
 					</button>
 				</div>

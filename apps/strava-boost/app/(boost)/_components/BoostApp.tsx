@@ -50,7 +50,6 @@ export function BoostApp({
 	const [syncing, setSyncing] = useState(false);
 	const [modal, setModal] = useState<"bike" | "part" | null>(null);
 	const [partId, setPartId] = useState<string | undefined>();
-	const [editingBike, setEditingBike] = useState<string | undefined>();
 	const saving = useRef(false);
 	const dirty = useRef(false);
 	const setDirty = useCallback((value: boolean) => {
@@ -123,7 +122,7 @@ export function BoostApp({
 		const changed = () => {
 			if (!dirty.current && !saving.current && !syncing && !document.querySelector("dialog[open]"))
 				load().catch((e) => setError(e.message));
-			else setMessage("활동이 갱신되었습니다. 조합을 저장한 뒤 최신 기록을 불러와 주세요.");
+			else setMessage("활동이 갱신되었습니다. 변경 사항을 저장한 뒤 최신 기록을 불러와 주세요.");
 		};
 		window.addEventListener(ACTIVITY_CHANGED, changed);
 		return () => window.removeEventListener(ACTIVITY_CHANGED, changed);
@@ -173,7 +172,7 @@ export function BoostApp({
 		if (syncing || busy) return;
 		if (
 			dirty.current &&
-			!window.confirm("적용하지 않은 조합이 있습니다. 동기화하며 다시 불러올까요?")
+			!window.confirm("저장하지 않은 변경 사항이 있습니다. 동기화하며 다시 불러올까요?")
 		)
 			return;
 		setSyncing(true);
@@ -247,7 +246,7 @@ export function BoostApp({
 						onClick={(event) => {
 							if (
 								dirty.current &&
-								!window.confirm("적용하지 않은 조합을 버리고 홈으로 돌아갈까요?")
+								!window.confirm("저장하지 않은 변경 사항을 버리고 홈으로 돌아갈까요?")
 							)
 								event.preventDefault();
 						}}
@@ -290,7 +289,7 @@ export function BoostApp({
 					ridePage="assignments"
 					active={area}
 					base={base}
-					onNavigate={() => !dirty.current || window.confirm("저장하지 않은 조합 변경을 버릴까요?")}
+					onNavigate={() => !dirty.current || window.confirm("저장하지 않은 변경 사항을 버릴까요?")}
 				/>
 				<main className="boost-main">
 					{demo && (
@@ -376,10 +375,7 @@ export function BoostApp({
 								base,
 								sync,
 								editPart,
-								editBike: (id) => {
-									setEditingBike(id);
-									setModal("bike");
-								},
+								openBikeRegistration: () => setModal("bike"),
 								setDirty,
 							}}
 						>
@@ -395,7 +391,7 @@ export function BoostApp({
 											className="boost-chip"
 											aria-current={relative.startsWith("/equipment/" + slug) ? "page" : undefined}
 											onNavigate={(event) => {
-												if (dirty.current && !window.confirm("저장하지 않은 조합 변경을 버릴까요?"))
+												if (dirty.current && !window.confirm("저장하지 않은 변경 사항을 버릴까요?"))
 													event.preventDefault();
 											}}
 											href={base + "/equipment/" + slug}
@@ -418,14 +414,7 @@ export function BoostApp({
 					</output>
 				)}
 				{modal === "bike" && (
-					<BikeForm
-						key={editingBike ?? "new-bike"}
-						bikeId={editingBike}
-						garage={garage}
-						save={save}
-						close={() => setModal(null)}
-						busy={busy}
-					/>
+					<BikeForm garage={garage} save={save} close={() => setModal(null)} busy={busy} />
 				)}
 				{modal === "part" && (
 					<PartForm
