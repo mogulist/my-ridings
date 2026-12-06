@@ -435,8 +435,8 @@ export function BoostApp({
 								<nav className="boost-garage-tabs" aria-label="장비 메뉴">
 									{[
 										["bikes", "자전거"],
-										["combinations", "조합"],
 										["parts", "부품"],
+										["combinations", "조합"],
 									].map(([slug, label]) => (
 										<Link
 											key={slug}
