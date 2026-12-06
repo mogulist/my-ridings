@@ -7,6 +7,8 @@ import { ACTIVITY_CHANGED, syncActivity } from "@/lib/sync";
 import { storedActivity } from "@/lib/activity-storage";
 import { dbUtils } from "@/lib/indexeddb";
 import { stravaApi } from "@/lib/strava-api";
+import { isRide } from "@/lib/equipment";
+import { ActivityEquipment } from "./_components/ActivityEquipment";
 import { RidingProfile } from "@/app/activity/[id]/_components/RidingProfile";
 import { RouteMap } from "@/app/activity/[id]/_components/RouteMap";
 import { formatStravaLocalDate } from "@/lib/strava-date";
@@ -219,6 +221,8 @@ export default function ActivityDetailPage() {
 						</StatChip>
 					</div>
 				)}
+
+				{activity && isRide(activity) && <ActivityEquipment key={activity.id} ride={activity} />}
 
 				{/* 지도 */}
 				<div className="rounded-lg overflow-hidden shadow" style={{ height: "40vh", minHeight: "220px" }}>

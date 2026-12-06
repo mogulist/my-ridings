@@ -1,19 +1,20 @@
+import Link from "next/link";
 import { Bike as BikeIcon, ChevronRight, Star } from "lucide-react";
 import type { Bike } from "@/lib/equipment";
 
 type BikeManagementProps = {
+	base: string;
 	currentBikes: Bike[];
 	retiredBikes: Bike[];
 	busy: boolean;
-	editBike: (id: string) => void;
 	toggleFavorite: (id: string) => void;
 };
 
 export function BikeManagement({
+	base,
 	currentBikes,
 	retiredBikes,
 	busy,
-	editBike,
 	toggleFavorite,
 }: BikeManagementProps) {
 	if (!currentBikes.length && !retiredBikes.length) {
@@ -32,20 +33,17 @@ export function BikeManagement({
 	];
 
 	return (
-		<div className="boost-bike-list">
+		<div className="boost-equipment-groups">
 			{groups
 				.filter(({ bikes }) => bikes.length > 0)
 				.map(({ label, bikes }) => (
 					<section key={label} aria-label={label}>
-						<h2>{label}</h2>
+						<h2 className="boost-equipment-group-title">{label}</h2>
 						{bikes.map((bike) => (
 							<div className="boost-bike-list-row" key={bike.id}>
-								<button
-									type="button"
+								<Link
+									href={base + "/equipment/bikes/" + encodeURIComponent(bike.id)}
 									className="boost-inventory-row"
-									aria-label={`${bike.name} 정보 수정`}
-									disabled={busy}
-									onClick={() => editBike(bike.id)}
 								>
 									<BikeIcon size={20} aria-hidden="true" />
 									<span>
@@ -57,7 +55,8 @@ export function BikeManagement({
 										)}
 									</span>
 									<ChevronRight size={16} aria-hidden="true" />
-								</button>
+								</Link>
+
 								<button
 									type="button"
 									className="boost-icon boost-bike-favorite"

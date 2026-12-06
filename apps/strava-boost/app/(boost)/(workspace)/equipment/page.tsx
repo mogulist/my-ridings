@@ -1,7 +1,4 @@
-import type { Metadata } from "next";
-
-export const metadata: Metadata = { title: "내 장비 · Trace" };
-
+import { redirect } from "next/navigation";
 export default function EquipmentPage() {
-	return null;
+	redirect("/equipment/combinations");
 }
