@@ -9,6 +9,7 @@ import { CombinationEditor } from "./CombinationEditor";
 import { ConfigurationSummary } from "./ConfigurationSummary";
 import { usagePeriodLabel } from "./PresetUsage";
 import { orderedBikePresets } from "../_lib/workbench-preset";
+import { bikeMonograms } from "../_lib/bike-monogram";
 import { localDateTime } from "../_lib/local-date-time";
 
 export function CombinationsPage() {
@@ -165,6 +166,7 @@ export function CombinationsPage() {
 			</>
 		);
 	}
+	const monograms = bikeMonograms(garage.bikes);
 	const presets = orderedBikePresets(
 		garage.presets,
 		selectedIds,
@@ -195,34 +197,42 @@ export function CombinationsPage() {
 					<Plus size={20} aria-hidden="true" />
 				</Link>
 			</div>
-			{bikes.map((bike) => {
-				const combinations = presets.filter((preset) => preset.bikeId === bike.id);
-				if (!combinations.length) return null;
-				return (
-					<section
-						className="boost-combination-group"
-						key={bike.id}
-						aria-labelledby={"combination-bike-" + bike.id}
-					>
-						<h2 id={"combination-bike-" + bike.id}>{bike.name}</h2>
-						{combinations.map((preset) => (
-							<Link
-								key={preset.id}
-								className="boost-inventory-row boost-combination-row"
-								href={list + "/" + encodeURIComponent(preset.id) + filterQuery}
-							>
-								<span>
-									<strong>{preset.name}</strong>
-									{(preset.usedFrom || preset.usedUntil) && (
-										<small>{usagePeriodLabel(preset)}</small>
-									)}
-								</span>
-								<ChevronRight size={16} aria-hidden="true" />
-							</Link>
-						))}
-					</section>
-				);
-			})}
+			<div className="boost-equipment-groups">
+				{bikes.map((bike) => {
+					const combinations = presets.filter((preset) => preset.bikeId === bike.id);
+					if (!combinations.length) return null;
+					const monogram = monograms.get(bike.id)!;
+					return (
+						<section
+							data-bike-tone={monogram.tone}
+							key={bike.id}
+							aria-labelledby={"combination-bike-" + bike.id}
+						>
+							<h2 className="boost-equipment-group-title" id={"combination-bike-" + bike.id}>
+								{bike.name}
+							</h2>
+							{combinations.map((preset) => (
+								<Link
+									key={preset.id}
+									className="boost-inventory-row"
+									href={list + "/" + encodeURIComponent(preset.id) + filterQuery}
+								>
+									<span className="boost-bike-monogram" aria-hidden="true">
+										{monogram.initial}
+									</span>
+									<span>
+										<strong>{preset.name}</strong>
+										{(preset.usedFrom || preset.usedUntil) && (
+											<small>{usagePeriodLabel(preset)}</small>
+										)}
+									</span>
+									<ChevronRight size={16} aria-hidden="true" />
+								</Link>
+							))}
+						</section>
+					);
+				})}
+			</div>
 			{!presets.length && (
 				<p className="boost-empty-small">
 					{selectedIds.length

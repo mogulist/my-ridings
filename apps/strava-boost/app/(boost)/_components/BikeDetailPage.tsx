@@ -6,7 +6,7 @@ import { InstallationHistory } from "./InstallationHistory";
 import { ConfigurationSummary } from "./ConfigurationSummary";
 
 export function BikeDetailPage() {
-	const { garage, busy, save, base } = useWorkspace();
+	const { garage, busy, save, base, editBike } = useWorkspace();
 	const { bikeId: id } = useParams<{ bikeId: string }>();
 	const bike = garage.bikes.find((b) => b.id === id);
 	if (!bike)
@@ -24,12 +24,22 @@ export function BikeDetailPage() {
 		<>
 			<div className="boost-page-title">
 				<h1>{bike.name}</h1>
-				<Link
-					className="boost-text"
-					href={base + "/equipment/combinations?bike=" + encodeURIComponent(id)}
-				>
-					저장한 조합 보기
-				</Link>
+				<div className="boost-toolbar">
+					<button
+						type="button"
+						className="boost-primary"
+						disabled={busy}
+						onClick={() => editBike(id)}
+					>
+						정보 수정
+					</button>
+					<Link
+						className="boost-text"
+						href={base + "/equipment/combinations?bike=" + encodeURIComponent(id)}
+					>
+						저장한 조합 보기
+					</Link>
+				</div>
 			</div>
 			<InstallationHistory key={id} garage={garage} bikeId={id} busy={busy} save={save} />
 			<section>

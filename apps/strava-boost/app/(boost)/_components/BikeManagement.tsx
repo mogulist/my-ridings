@@ -7,7 +7,6 @@ type BikeManagementProps = {
 	currentBikes: Bike[];
 	retiredBikes: Bike[];
 	busy: boolean;
-	editBike: (id: string) => void;
 	toggleFavorite: (id: string) => void;
 };
 
@@ -16,7 +15,6 @@ export function BikeManagement({
 	currentBikes,
 	retiredBikes,
 	busy,
-	editBike,
 	toggleFavorite,
 }: BikeManagementProps) {
 	if (!currentBikes.length && !retiredBikes.length) {
@@ -35,12 +33,12 @@ export function BikeManagement({
 	];
 
 	return (
-		<div className="boost-bike-list">
+		<div className="boost-equipment-groups">
 			{groups
 				.filter(({ bikes }) => bikes.length > 0)
 				.map(({ label, bikes }) => (
 					<section key={label} aria-label={label}>
-						<h2>{label}</h2>
+						<h2 className="boost-equipment-group-title">{label}</h2>
 						{bikes.map((bike) => (
 							<div className="boost-bike-list-row" key={bike.id}>
 								<Link
@@ -58,9 +56,7 @@ export function BikeManagement({
 									</span>
 									<ChevronRight size={16} aria-hidden="true" />
 								</Link>
-								<button className="boost-text" disabled={busy} onClick={() => editBike(bike.id)}>
-									정보 수정
-								</button>
+
 								<button
 									type="button"
 									className="boost-icon boost-bike-favorite"

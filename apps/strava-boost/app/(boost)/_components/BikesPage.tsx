@@ -25,7 +25,6 @@ export function BikesPage() {
 				currentBikes={choices.current}
 				retiredBikes={choices.retired}
 				busy={busy}
-				editBike={editBike}
 				toggleFavorite={(id) => {
 					void save({
 						...garage,

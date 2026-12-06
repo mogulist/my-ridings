@@ -624,17 +624,34 @@
 	margin-top:36px;
 }
 
-.boost-bike-list {
+.boost-equipment-groups {
 	display:grid;
-	gap:24px;
+	gap:28px;
 }
 
-.boost-bike-list h2 {
-	margin-bottom:12px;
+.boost-app .boost-equipment-group-title {
+	padding:8px 12px;
+	border-inline-start:3px solid var(--boost-blue);
+	background:var(--boost-soft);
+	color:#294e79;
+	font-size:18px;
+	font-weight:600;
+	line-height:1.4;
+	overflow-wrap:anywhere;
 }
 
-.boost-bike-list svg {
+.boost-inventory-row svg {
 	flex-shrink:0;
+}
+
+.boost-inventory-row strong {
+	font-size:17px;
+	font-weight:600;
+	line-height:1.45;
+}
+
+.boost-inventory-row small {
+	margin-top:3px;
 }
 
 .boost-bike-list-row {
@@ -1124,8 +1141,31 @@
 .boost-bike-filter-options label { display:flex; align-items:center; gap:10px; padding:8px; cursor:pointer; }
 .boost-combination-results { margin:20px 0 8px; }
 .boost-combination-results h1 { margin:0; font-size:16px; font-weight:600; }
-.boost-combination-row strong { font-size:18px; }
 
 .boost-combination-results .boost-add-combination { width:44px; height:44px; padding:0; }
-.boost-combination-group { margin-top:20px; }
-.boost-combination-group h2 { margin:0 0 8px; font-size:16px; font-weight:600; overflow-wrap:anywhere; }
+
+[data-bike-tone="teal"] { --bike-ink:#176358; --bike-tint:#daeee9; }
+[data-bike-tone="plum"] { --bike-ink:#83406c; --bike-tint:#f4e2ee; }
+[data-bike-tone="blue"] { --bike-ink:#245d89; --bike-tint:#dfedf8; }
+[data-bike-tone="ochre"] { --bike-ink:#805417; --bike-tint:#f5ead5; }
+[data-bike-tone="indigo"] { --bike-ink:#514c90; --bike-tint:#eae7f8; }
+[data-bike-tone="green"] { --bike-ink:#496528; --bike-tint:#e7efd9; }
+
+[data-bike-tone] .boost-equipment-group-title {
+	color:var(--bike-ink);
+	border-inline-start-color:var(--bike-ink);
+	background:var(--bike-tint);
+}
+
+.boost-inventory-row > .boost-bike-monogram {
+	display:grid;
+	place-items:center;
+	flex:0 0 36px;
+	height:36px;
+	border-radius:50%;
+	background:var(--bike-tint);
+	color:var(--bike-ink);
+	font-size:16px;
+	font-weight:700;
+	line-height:1;
+}

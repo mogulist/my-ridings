@@ -39,14 +39,12 @@ export function PartsPage() {
 						</button>
 					))}
 				</fieldset>
-				<div className="boost-section-head">
-					<h2>
-						{partKind ? kindLabels[partKind] : "모든 부품"}{" "}
-						<span className="boost-count">
-							{garage.parts.filter((part) => !partKind || part.kind === partKind).length}
-						</span>
-					</h2>
-				</div>
+				<h2 className="boost-equipment-group-title">
+					{partKind ? kindLabels[partKind] : "모든 부품"}{" "}
+					<span className="boost-count">
+						{garage.parts.filter((part) => !partKind || part.kind === partKind).length}
+					</span>
+				</h2>
 				{garage.parts
 					.filter((part) => !partKind || part.kind === partKind)
 					.map((p) => (
