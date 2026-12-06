@@ -1125,3 +1125,7 @@
 .boost-combination-results { margin:20px 0 8px; }
 .boost-combination-results h1 { margin:0; font-size:16px; font-weight:600; }
 .boost-combination-row strong { font-size:18px; }
+
+.boost-combination-results .boost-add-combination { width:44px; height:44px; padding:0; }
+.boost-combination-group { margin-top:20px; }
+.boost-combination-group h2 { margin:0 0 8px; font-size:16px; font-weight:600; overflow-wrap:anywhere; }

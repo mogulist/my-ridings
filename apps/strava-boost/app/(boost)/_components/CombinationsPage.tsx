@@ -186,26 +186,43 @@ export function CombinationsPage() {
 			/>
 			<div className="boost-combination-results">
 				<h1 aria-live="polite">조합 {presets.length}개</h1>
-				<Link className="boost-primary" href={newHref}>
-					<Plus size={16} />새 조합
+				<Link
+					className="boost-primary boost-add-combination"
+					href={newHref}
+					aria-label="새 조합"
+					title="새 조합"
+				>
+					<Plus size={20} aria-hidden="true" />
 				</Link>
 			</div>
-			{presets.map((preset) => (
-				<Link
-					key={preset.id}
-					className="boost-inventory-row boost-combination-row"
-					href={list + "/" + encodeURIComponent(preset.id) + filterQuery}
-				>
-					<span>
-						<strong>{preset.name}</strong>
-						<small>
-							{bikeNames.get(preset.bikeId)}
-							{(preset.usedFrom || preset.usedUntil) && " · " + usagePeriodLabel(preset)}
-						</small>
-					</span>
-					<ChevronRight size={16} aria-hidden="true" />
-				</Link>
-			))}
+			{bikes.map((bike) => {
+				const combinations = presets.filter((preset) => preset.bikeId === bike.id);
+				if (!combinations.length) return null;
+				return (
+					<section
+						className="boost-combination-group"
+						key={bike.id}
+						aria-labelledby={"combination-bike-" + bike.id}
+					>
+						<h2 id={"combination-bike-" + bike.id}>{bike.name}</h2>
+						{combinations.map((preset) => (
+							<Link
+								key={preset.id}
+								className="boost-inventory-row boost-combination-row"
+								href={list + "/" + encodeURIComponent(preset.id) + filterQuery}
+							>
+								<span>
+									<strong>{preset.name}</strong>
+									{(preset.usedFrom || preset.usedUntil) && (
+										<small>{usagePeriodLabel(preset)}</small>
+									)}
+								</span>
+								<ChevronRight size={16} aria-hidden="true" />
+							</Link>
+						))}
+					</section>
+				);
+			})}
 			{!presets.length && (
 				<p className="boost-empty-small">
 					{selectedIds.length
