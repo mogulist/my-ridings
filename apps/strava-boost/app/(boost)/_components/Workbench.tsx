@@ -1,5 +1,5 @@
 "use client";
-import { Check, GripVertical, Pencil, Plus, X } from "lucide-react";
+import { Check, Copy, GripVertical, Pencil, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
 	type Configuration,
@@ -123,9 +123,13 @@ export function Workbench({
 		setMessage("");
 		if (preset) rememberPreset(bikeId, preset.id);
 	}
-	function createPreset() {
+	function createPreset(source?: Preset) {
 		if (!discardChanges()) return;
 		showPreset(undefined);
+		if (source) {
+			setPresetName(source.name);
+			setDraft({ ...source.parts });
+		}
 		setCreatingPreset(true);
 		setEditingPreset(true);
 	}
@@ -289,7 +293,7 @@ export function Workbench({
 		<>
 			<div className="boost-section-head boost-combination-toolbar">
 				<h2>{garage.bikes.find((bike) => bike.id === bikeId)?.name}</h2>
-				<button type="button" className="boost-secondary" disabled={busy} onClick={createPreset}>
+				<button type="button" className="boost-secondary" disabled={busy} onClick={() => createPreset()}>
 					<Plus size={16} /> 새 조합
 				</button>
 			</div>
@@ -474,19 +478,29 @@ export function Workbench({
 				<section className="boost-combination-overview" aria-label="선택한 조합">
 					<div className="boost-section-head">
 						<h2>{selectedPreset.name}</h2>
-						<button
-							type="button"
-							className="boost-secondary"
-							disabled={busy}
-							onClick={() => {
-								setDraft({ ...selectedPreset.parts });
-								setEditingOriginal(selectedPreset);
-								setPresetName(selectedPreset.name);
-								setEditingPreset(true);
-							}}
-						>
-							<Pencil size={15} /> 조합 수정
-						</button>
+						<div className="boost-toolbar">
+							<button
+								type="button"
+								className="boost-secondary"
+								disabled={busy}
+								onClick={() => {
+									setDraft({ ...selectedPreset.parts });
+									setEditingOriginal(selectedPreset);
+									setPresetName(selectedPreset.name);
+									setEditingPreset(true);
+								}}
+							>
+								<Pencil size={15} /> 조합 수정
+							</button>
+							<button
+								type="button"
+								className="boost-secondary"
+								disabled={busy}
+								onClick={() => createPreset(selectedPreset)}
+							>
+								<Copy size={15} /> 복제
+							</button>
+						</div>
 					</div>
 					<PresetUsage
 						garage={garage}
@@ -511,7 +525,7 @@ export function Workbench({
 			) : (
 				<section className="boost-empty">
 					<p>아직 저장된 조합이 없습니다.</p>
-					<button type="button" className="boost-primary" disabled={busy} onClick={createPreset}>
+					<button type="button" className="boost-primary" disabled={busy} onClick={() => createPreset()}>
 						첫 조합 만들기
 					</button>
 				</section>
