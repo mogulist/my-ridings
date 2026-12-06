@@ -2,13 +2,17 @@
 import { useWorkspace } from "./WorkspaceContext";
 import Link from "next/link";
 import { useRouter, usePathname, useSearchParams, useParams } from "next/navigation";
-import { Check } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { bikeChoices } from "@/lib/equipment";
-import { Workbench } from "./Workbench";
+import { CombinationBikeFilter } from "./CombinationBikeFilter";
+import { CombinationEditor } from "./CombinationEditor";
+import { ConfigurationSummary } from "./ConfigurationSummary";
+import { usagePeriodLabel } from "./PresetUsage";
+import { orderedBikePresets } from "../_lib/workbench-preset";
+import { localDateTime } from "../_lib/local-date-time";
 
 export function CombinationsPage() {
-	const { garage, activities, busy, save, editPart, selectBike, preferredBike, base, setDirty } =
-		useWorkspace();
+	const { garage, activities, busy, save, editPart, base, setDirty } = useWorkspace();
 	const router = useRouter();
 	const search = useSearchParams();
 	const path = usePathname();
@@ -18,15 +22,19 @@ export function CombinationsPage() {
 	const editing = path.endsWith("/edit");
 	const selected = garage.presets.find((p) => p.id === presetId);
 	const source = creating ? garage.presets.find((p) => p.id === search.get("copy")) : undefined;
-	const bikeId = selected?.bikeId ?? source?.bikeId ?? search.get("bike") ?? preferredBike;
 	const choices = bikeChoices(garage, activities);
-	const favorites = choices.current.filter((bike) => bike.favorite);
-	const quickBikes = favorites.length ? favorites : choices.current.slice(0, 3);
-	function selectCombinationBike(id: string) {
-		selectBike(id);
-		router.push(list + "?bike=" + encodeURIComponent(id));
-	}
-	if ((presetId && !selected) || (bikeId && !garage.bikes.some((b) => b.id === bikeId)))
+	const bikes = [...choices.current, ...choices.retired];
+	const bikeNames = new Map(bikes.map((bike) => [bike.id, bike.name]));
+	const selectedIds = [...new Set(search.getAll("bike"))].filter((id) => bikeNames.has(id));
+	const filterParams = new URLSearchParams(selectedIds.map((id) => ["bike", id]));
+	const filterQuery = filterParams.size ? "?" + filterParams.toString() : "";
+	const listHref = list + filterQuery;
+	const bikeId =
+		selected?.bikeId ??
+		source?.bikeId ??
+		search.get("target") ??
+		(selectedIds.length === 1 ? selectedIds[0] : undefined);
+	if (presetId && !selected)
 		return (
 			<>
 				<h1>조합을 찾을 수 없습니다.</h1>
@@ -34,97 +42,176 @@ export function CombinationsPage() {
 			</>
 		);
 
-	return (
-		<>
-			<div className="boost-page-title">
-				<h1>{creating ? "새 조합" : editing ? "조합 수정" : "조합"}</h1>
-				{(creating || editing) && (
+	const bike = garage.bikes.find((b) => b.id === bikeId);
+	const newHref = list + "/new" + filterQuery;
+
+	if (bike && (creating || editing))
+		return (
+			<>
+				<div className="boost-page-title">
+					<h1>{editing ? selected?.name + " 조합 수정" : "새 조합"}</h1>
 					<button className="boost-secondary" disabled={busy} onClick={() => editPart()}>
 						부품 등록
 					</button>
-				)}
-			</div>
-			{!garage.bikes.length ? (
-				<div className="boost-empty">
-					<h2>먼저 자전거를 등록하세요.</h2>
-					<Link href={base + "/equipment/bikes"}>자전거 관리</Link>
 				</div>
-			) : (
-				<>
-					{((!creating && !editing) || !bikeId) && (
-						<>
-							{quickBikes.length > 0 && (
-								<fieldset className="boost-quick-bikes" aria-label="자전거 빠른 선택">
-									{quickBikes.map((b) => (
-										<button
-											type="button"
-											key={b.id}
-											className="boost-bike-chip"
-											title={b.name}
-											aria-pressed={bikeId === b.id}
-											onClick={() => selectCombinationBike(b.id)}
-										>
-											{bikeId === b.id && <Check size={14} aria-hidden="true" />}
-											<span>{b.name}</span>
-										</button>
-									))}
-								</fieldset>
-							)}
-							<div className="boost-workbench-controls">
-								<label className="boost-field">
-									자전거
-									<select
-										value={bikeId}
-										onChange={(event) => selectCombinationBike(event.target.value)}
-									>
-										{!bikeId && (
-											<option value="" disabled>
-												자전거 선택
-											</option>
-										)}
-										<optgroup label="현재 사용 중">
-											{choices.current.map((b) => (
-												<option key={b.id} value={b.id}>
-													{b.favorite ? "★ " : ""}
-													{b.name}
-												</option>
-											))}
-										</optgroup>
-										{choices.retired.length > 0 && (
-											<optgroup label="사용 종료">
-												{choices.retired.map((b) => (
-													<option key={b.id} value={b.id}>
-														{b.name} · 사용 종료
-													</option>
-												))}
-											</optgroup>
-										)}
-									</select>
-								</label>
-							</div>
-						</>
-					)}
-					{bikeId && (
-						<Workbench
-							key={path + "?" + search.toString() + ":" + bikeId}
-							garage={garage}
-							activities={activities}
-							bikeId={bikeId}
-							busy={busy}
-							save={save}
-							editPart={editPart}
-							onDirty={setDirty}
-							list={list}
-							preset={selected}
-							copy={source}
-							creating={creating}
-							editing={editing}
-							onAssign={(preset) =>
-								router.push(base + "/rides/assignments?preset=" + encodeURIComponent(preset.id))
-							}
-						/>
-					)}
-				</>
+				<p className="boost-muted">{bike.name}</p>
+				<CombinationEditor
+					key={path + "?" + search.toString() + ":" + bikeId}
+					list={list}
+					filterQuery={filterQuery}
+					garage={garage}
+					activities={activities}
+					busy={busy}
+					save={save}
+					bikeId={bike.id}
+					preset={selected}
+					copy={source}
+					editPart={editPart}
+					onDirty={setDirty}
+				/>
+			</>
+		);
+
+	if (selected && bike) {
+		const detail = list + "/" + encodeURIComponent(selected.id);
+		return (
+			<>
+				<Link className="boost-text" href={listHref}>
+					← 조합 목록
+				</Link>
+				<div className="boost-page-title">
+					<h1>{selected.name}</h1>
+					<div className="boost-toolbar">
+						<Link className="boost-primary" href={detail + "/edit" + filterQuery}>
+							수정
+						</Link>
+						<Link
+							className="boost-secondary"
+							href={newHref + (filterQuery ? "&" : "?") + "copy=" + encodeURIComponent(selected.id)}
+						>
+							복제
+						</Link>
+					</div>
+				</div>
+				<p className="boost-muted">
+					{bike.name}
+					{(selected.usedFrom || selected.usedUntil) && " · " + usagePeriodLabel(selected)}
+				</p>
+				<section className="boost-combination-overview">
+					<h2>구성 부품</h2>
+					<ConfigurationSummary garage={garage} parts={selected.parts} />
+					{selected.note && <p className="whitespace-pre-wrap">{selected.note}</p>}
+					<div className="boost-combination-use">
+						<Link
+							className="boost-primary"
+							href={base + "/rides/assignments?preset=" + encodeURIComponent(selected.id)}
+						>
+							라이딩에 배정
+						</Link>
+					</div>
+				</section>
+				<Link
+					className="boost-text"
+					href={base + "/equipment/bikes/" + encodeURIComponent(bike.id)}
+				>
+					자전거 장착 상태·이력
+				</Link>
+			</>
+		);
+	}
+
+	if (!garage.bikes.length)
+		return (
+			<div className="boost-empty">
+				<h1>먼저 자전거를 등록하세요.</h1>
+				<Link className="boost-primary" href={base + "/equipment/bikes"}>
+					자전거 관리
+				</Link>
+			</div>
+		);
+
+	if (creating) {
+		return (
+			<>
+				<div className="boost-page-title">
+					<h1>새 조합</h1>
+				</div>
+				<label className="boost-field">
+					조합을 만들 자전거
+					<select
+						value=""
+						onChange={(e) => {
+							const params = new URLSearchParams(filterParams);
+							params.set("target", e.target.value);
+							router.replace(list + "/new?" + params.toString());
+						}}
+					>
+						<option value="" disabled>
+							자전거 선택
+						</option>
+						{bikes
+							.filter((bike) => !selectedIds.length || selectedIds.includes(bike.id))
+							.map((bike) => (
+								<option key={bike.id} value={bike.id}>
+									{bike.name}
+									{bike.usedUntil && " · 사용 종료"}
+								</option>
+							))}
+					</select>
+				</label>
+				<Link className="boost-text" href={listHref}>
+					← 조합 목록
+				</Link>
+			</>
+		);
+	}
+	const presets = orderedBikePresets(
+		garage.presets,
+		selectedIds,
+		localDateTime(new Date()).slice(0, 10),
+	);
+	return (
+		<>
+			<CombinationBikeFilter
+				bikes={bikes}
+				selectedIds={selectedIds}
+				onChange={(ids) => {
+					const params = new URLSearchParams(ids.map((id) => ["bike", id]));
+					window.history.replaceState(
+						null,
+						"",
+						params.size ? list + "?" + params.toString() : list,
+					);
+				}}
+			/>
+			<div className="boost-combination-results">
+				<h1 aria-live="polite">조합 {presets.length}개</h1>
+				<Link className="boost-primary" href={newHref}>
+					<Plus size={16} />새 조합
+				</Link>
+			</div>
+			{presets.map((preset) => (
+				<Link
+					key={preset.id}
+					className="boost-inventory-row boost-combination-row"
+					href={list + "/" + encodeURIComponent(preset.id) + filterQuery}
+				>
+					<span>
+						<strong>{preset.name}</strong>
+						<small>
+							{bikeNames.get(preset.bikeId)}
+							{(preset.usedFrom || preset.usedUntil) && " · " + usagePeriodLabel(preset)}
+						</small>
+					</span>
+					<ChevronRight size={16} aria-hidden="true" />
+				</Link>
+			))}
+			{!presets.length && (
+				<p className="boost-empty-small">
+					{selectedIds.length
+						? "선택한 자전거에 저장한 조합이 없습니다."
+						: "아직 저장한 조합이 없습니다."}
+				</p>
 			)}
 		</>
 	);

@@ -1112,3 +1112,16 @@
 	.boost-modal-actions .boost-modal-cancel { display: inline-flex; }
 	.boost-dialog:has(.boost-modal-actions) > .boost-dialog-head > .boost-dialog-close { display: none; }
 }
+
+.boost-combination-filter, .boost-combination-results {
+ display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;
+}
+.boost-combination-filter .boost-quick-bikes { flex:1 1 auto; margin:0; }
+.boost-bike-filter-select { margin-inline-start:auto; min-width:0; max-width:100%; }
+.boost-bike-filter-select button { max-width:100%; }
+.boost-bike-filter-select button span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.boost-bike-filter-options { z-index:10; width:max-content; max-width:min(320px,calc(100vw - 32px)); max-height:min(360px,var(--radix-popover-content-available-height)); overflow:auto; padding:8px; border:1px solid var(--boost-line); border-radius:8px; background:var(--boost-surface); box-shadow:0 6px 20px #1229421a; }
+.boost-bike-filter-options label { display:flex; align-items:center; gap:10px; padding:8px; cursor:pointer; }
+.boost-combination-results { margin:20px 0 8px; }
+.boost-combination-results h1 { margin:0; font-size:16px; font-weight:600; }
+.boost-combination-row strong { font-size:18px; }

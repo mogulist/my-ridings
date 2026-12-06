@@ -5,14 +5,7 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { SiteNavigation } from "@/app/_components/SiteNavigation";
 import { boostRequest, type CloudSession, cloudSession } from "@/app/(boost)/_lib/boost-client";
-import {
-	bikeChoices,
-	emptyGarage,
-	type Garage,
-	isRide,
-	preferredBikeId,
-	validateGarage,
-} from "@/lib/equipment";
+import { emptyGarage, type Garage, isRide, validateGarage } from "@/lib/equipment";
 import { getGearInfos } from "@/lib/gear-cache";
 import { dbUtils } from "@/lib/indexeddb";
 import { clearAuth, getAuthUrl } from "@/lib/strava-auth";
@@ -24,18 +17,6 @@ import { SaveErrorContext } from "./Modal";
 import "./boost.css";
 
 import { WorkspaceContext } from "./WorkspaceContext";
-
-function readFavoriteBikeId(owner: number | "demo") {
-	try {
-		return localStorage.getItem(favoriteBikeKey(owner));
-	} catch {
-		return null;
-	}
-}
-
-function favoriteBikeKey(owner: number | "demo") {
-	return `trace:equipment:${owner}:favorite-bike`;
-}
 
 export function BoostApp({
 	demo = false,
@@ -62,9 +43,6 @@ export function BoostApp({
 		: relative.startsWith("/equipment")
 			? "equipment"
 			: "maintenance";
-	const [bikeId, setBikeId] = useState(() =>
-		initialData ? preferredBikeId(initialData.garage, initialData.activities) : "",
-	);
 	const [error, setError] = useState("");
 	const [message, setMessage] = useState("");
 	const [loading, setLoading] = useState(!demo);
@@ -78,10 +56,6 @@ export function BoostApp({
 	const setDirty = useCallback((value: boolean) => {
 		dirty.current = value;
 	}, []);
-	const choices = bikeChoices(garage, activities);
-	const favoriteBikes = choices.current.filter((bike) => bike.favorite);
-	const favoriteBikeOwner = demo ? "demo" : session?.athleteId;
-
 	useEffect(() => {
 		if (area === "maintenance") dirty.current = false;
 	}, [area]);
@@ -98,7 +72,7 @@ export function BoostApp({
 		if (!s.athleteId) {
 			setGarage(emptyGarage());
 			setActivities([]);
-			setBikeId("");
+
 			return;
 		}
 		const [data, rides] = await Promise.all([
@@ -108,11 +82,6 @@ export function BoostApp({
 		setGarage(data.garage);
 		setRevision(data.revision);
 		setActivities(rides);
-		const rememberedId = readFavoriteBikeId(s.athleteId);
-		const rememberedFavorite = data.garage.bikes.find(
-			(bike) => bike.id === rememberedId && bike.favorite && !bike.usedUntil,
-		);
-		setBikeId((id) => preferredBikeId(data.garage, rides, id || rememberedFavorite?.id));
 	}, [demo]);
 	useEffect(() => {
 		if (new URL(window.location.href).searchParams.get("auth") === "failed")
@@ -190,7 +159,7 @@ export function BoostApp({
 					? "체험 화면에 반영했습니다. 실제 데이터는 변경하지 않습니다."
 					: "변경 사항을 저장했습니다.",
 			);
-			setBikeId((id) => preferredBikeId(next, activities, id));
+
 			return true;
 		} catch (e) {
 			setError(e instanceof Error ? e.message : "저장하지 못했습니다.");
@@ -257,18 +226,6 @@ export function BoostApp({
 			setSyncing(false);
 		}
 	}
-	function selectCombinationBike(id: string) {
-		// Explicit bike links use their URL. Keep the default on the last current favorite.
-		if (!favoriteBikes.length || favoriteBikes.some((bike) => bike.id === id)) setBikeId(id);
-
-		if (!favoriteBikeOwner || !favoriteBikes.some((bike) => bike.id === id)) return;
-		try {
-			localStorage.setItem(favoriteBikeKey(favoriteBikeOwner), id);
-		} catch {
-			/* Selecting a bike still works when browser storage is unavailable. */
-		}
-	}
-
 	async function logout() {
 		if (!demo) {
 			await clearAuth();
@@ -417,11 +374,6 @@ export function BoostApp({
 								busy: busy || syncing,
 								demo,
 								base,
-								preferredBike:
-									favoriteBikes.length && !favoriteBikes.some((bike) => bike.id === bikeId)
-										? favoriteBikes[0].id
-										: bikeId,
-								selectBike: selectCombinationBike,
 								sync,
 								editPart,
 								editBike: (id) => {

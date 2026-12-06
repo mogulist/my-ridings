@@ -13,8 +13,6 @@ type Workspace = {
 	sync: () => void;
 	editBike: (id?: string) => void;
 	editPart: (id?: string) => void;
-	preferredBike: string;
-	selectBike: (id: string) => void;
 	setDirty: (value: boolean) => void;
 };
 export const WorkspaceContext = createContext<Workspace | null>(null);
