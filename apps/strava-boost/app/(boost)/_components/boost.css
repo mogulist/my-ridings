@@ -1212,3 +1212,7 @@
 .boost-chain-entry > h3 {margin-bottom:8px;}
 .boost-chain-entry .boost-service-unset {border:0; padding:0; color:var(--boost-muted);}
 .boost-method-choice {display:inline-flex; align-items:center; gap:6px; min-height:44px; margin-right:20px;}
+.boost-service-remove {margin:-10px -10px -10px 0; flex-shrink:0;}
+.boost-service-remove:hover:not(:disabled) {color:#b3261e; background:#fdecea;}
+.boost-reading-header {justify-content:flex-start;}
+.boost-reading-header > strong {margin-right:auto;}

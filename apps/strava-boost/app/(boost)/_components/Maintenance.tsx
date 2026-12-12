@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Settings2 } from "lucide-react";
+import { Plus, Settings2, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { type ChainServiceType, type ServiceRule, serviceStatus } from "@/lib/equipment";
 import { PartForm } from "./EquipmentForms";
@@ -95,6 +95,7 @@ type MaintenanceCardProps = {
 	busy: boolean;
 	edit: () => void;
 	record: () => void;
+	remove: () => void;
 };
 
 function MaintenanceCard({
@@ -105,6 +106,7 @@ function MaintenanceCard({
 	busy,
 	edit,
 	record,
+	remove,
 }: MaintenanceCardProps) {
 	return (
 		<article className="boost-service">
@@ -136,6 +138,16 @@ function MaintenanceCard({
 						aria-label={`안내 기준 설정, ${targetName} ${rule.name}`}
 					>
 						<Settings2 size={15} aria-hidden /> 안내 기준 설정
+					</button>
+					<button
+						type="button"
+						className="boost-icon boost-service-remove"
+						disabled={busy}
+						onClick={remove}
+						aria-label={`정비 삭제, ${targetName} ${rule.name}`}
+						title="정비 삭제"
+					>
+						<Trash2 size={18} aria-hidden />
 					</button>
 				</div>
 				<ServiceMetric
@@ -178,6 +190,20 @@ export function Maintenance() {
 	const otherRules = sortedRules.filter((item) => !item.serviceType);
 	const closeDialog = () => setDialog(null);
 
+	function removeRule(rule: ServiceRule, targetName: string) {
+		if (
+			!window.confirm(
+				`${targetName} · ${rule.name} 정비를 삭제할까요? 이 정비의 기록도 함께 삭제되며, 부품은 삭제되지 않습니다.`,
+			)
+		)
+			return;
+		void save({
+			...garage,
+			rules: garage.rules.filter((item) => item.id !== rule.id),
+			services: garage.services.filter((item) => item.ruleId !== rule.id),
+		});
+	}
+
 	function renderCard(
 		{ rule, status, serviceType }: (typeof sortedRules)[number],
 		showRuleName: boolean,
@@ -192,6 +218,7 @@ export function Maintenance() {
 				busy={busy}
 				edit={() => setDialog({ kind: "edit", rule, serviceType })}
 				record={() => setDialog({ kind: "record", rule })}
+				remove={() => removeRule(rule, targetNames.get(rule.targetId) ?? "보관된 부품")}
 			/>
 		);
 	}
