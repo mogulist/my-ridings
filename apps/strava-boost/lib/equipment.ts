@@ -55,10 +55,17 @@ export type Preset = {
 	estimated?: boolean;
 	note?: string;
 };
+export const chainServiceNames = {
+	"chain-waxing": "체인 왁싱",
+	"chain-oiling": "체인 오일링",
+} as const;
+export type ChainServiceType = keyof typeof chainServiceNames;
+
 export type ServiceRule = {
 	id: string;
 	targetId: string;
 	name: string;
+	type?: ChainServiceType;
 	km: number | null;
 	days: number | null;
 };
@@ -452,15 +459,21 @@ export function validateGarage(value: unknown): asserts value is Garage {
 				throw new Error("사용 종료 전에 장착된 자전거에서 부품을 먼저 분리해 주세요.");
 		}
 	}
-	for (const r of g.rules)
+	for (const r of g.rules) {
+		const part = g.parts.find((p) => p.id === r.targetId);
 		if (
 			!text(r.name) ||
-			(!bikeIds.has(r.targetId) && !g.parts.some((p) => p.id === r.targetId)) ||
+			(!bikeIds.has(r.targetId) && !part) ||
+			(r.type !== undefined &&
+				(typeof r.type !== "string" ||
+					!Object.hasOwn(chainServiceNames, r.type) ||
+					part?.kind !== "chain")) ||
 			(r.km !== null && (!number(r.km) || r.km === 0)) ||
 			(r.days !== null && (!number(r.days) || r.days === 0)) ||
-			(!r.km && !r.days)
+			(!r.type && !r.km && !r.days)
 		)
 			throw new Error("정비 대상과 거리 또는 기간을 입력해 주세요.");
+	}
 	for (const s of g.services)
 		if (
 			!g.rules.some((r) => r.id === s.ruleId) ||

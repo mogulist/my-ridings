@@ -539,53 +539,93 @@
 	margin-bottom:34px;
 }
 
+.boost-service-section > .boost-section-head {
+	align-items:center;
+	border-bottom:1px solid var(--boost-line);
+	padding-bottom:8px;
+	margin-bottom:12px;
+}
+
+.boost-service-section h2 {
+	display:flex;
+	align-items:center;
+	gap:9px;
+	scroll-margin-top:12px;
+}
+
+.boost-service-section h2 svg {
+	flex-shrink:0;
+	color:var(--boost-blue);
+}
+
+.boost-service-section .boost-section-head button {
+	flex-shrink:0;
+}
+
+.boost-service-other {
+	margin-top:24px;
+}
+
+.boost-app .boost-service-empty,.boost-service-unset {
+	background:var(--boost-surface);
+	border:1px solid var(--boost-line);
+	border-radius:8px;
+	padding:12px 16px;
+}
+
+.boost-app .boost-service-empty {
+	color:var(--boost-muted);
+	padding-block:20px;
+}
+
+.boost-service-unset {
+	display:flex;
+	gap:12px;
+	align-items:center;
+	justify-content:space-between;
+}
+
+.boost-service-unset button {
+	flex-shrink:0;
+}
+
 .boost-service-list {
 	display:grid;
 	gap:10px;
 }
 
 .boost-service {
-	display:flex;
-	align-items:center;
-	justify-content:space-between;
-	gap:20px;
+	display:grid;
+	grid-template-columns:minmax(190px, 2fr) minmax(240px, 3fr);
+	gap:28px;
+	align-items:start;
 	background:var(--boost-surface);
-	padding:22px 24px;
-	border-radius:12px;
-	border-left:4px solid #b6c7d8;
+	padding:16px 0;
+}
+.boost-service + .boost-service {border-top:1px solid var(--boost-line);}
+.boost-service-summary p,.boost-service-metric small {color:var(--boost-muted); font-size:13px;}
+.boost-service-summary button {margin-top:16px;}
+.boost-service-readings {border-left:1px solid var(--boost-line); padding-left:28px;}
+.boost-reading-header,.boost-metric-line {display:flex; align-items:center; justify-content:space-between; gap:10px;}
+.boost-reading-header .boost-text {font-size:13px;}
+.boost-service-metric {margin-top:8px; font-variant-numeric:tabular-nums;}
+.boost-metric-line strong {font-size:16px;}
+.boost-service-metric progress {display:block; appearance:none; width:100%; height:7px; margin:5px 0; border:0; border-radius:8px; overflow:hidden; background:var(--boost-line); color:var(--boost-blue);}
+.boost-service-metric progress::-webkit-progress-bar {background:var(--boost-line);}
+.boost-service-metric progress::-webkit-progress-value {background:var(--bar-color,var(--boost-blue));}
+.boost-service-metric progress::-moz-progress-bar {background:var(--bar-color,var(--boost-blue));}
+.boost-service-metric progress[data-reached=true] {--bar-color:#a85c12;}
+
+.boost-service-date {
+	border:0;
+	padding:0;
+	margin:0;
+	min-inline-size:0;
 }
 
-.boost-service.is-due {
-	background:#fff2df;
-	border-left-color:#c5761c;
-}
-
-.boost-service.is-soon {
-	background:#fff8ec;
-	border-left-color:#d9a851;
-}
-
-.boost-service-state {
-	font-size:12px;
-	font-weight:600;
-	color:var(--boost-muted);
-}
-
-.boost-service.is-due .boost-service-state {
-	color:#885019;
-}
-
-.boost-service h3 {
-	margin:7px 0!important;
-}
-
-.boost-service p,.boost-service small {
-	color:var(--boost-muted);
-	font-size:13px;
-}
-
-.boost-service button {
-	flex-shrink:0;
+.boost-service-date legend {
+	padding:0;
+	margin-bottom:6px;
 }
 
 .boost-history {
@@ -927,14 +967,9 @@
 		align-items:start;
 		flex-direction:column;
 	}
-	.boost-service {
-		align-items:start;
-		flex-direction:column;
-		padding:20px;
-	}
-	.boost-service button {
-		align-self:start;
-	}
+	.boost-service {grid-template-columns:1fr; gap:12px;}
+	.boost-service-readings {padding-left:0; border-left:0; border-top:1px solid var(--boost-line);}
+
 	.boost-ride-row,.boost-inventory-row {
 		gap:10px;
 	}
@@ -1172,3 +1207,8 @@
 
 .boost-installed-part { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .boost-installed-part .boost-text { flex-shrink:0; margin:0; }
+
+.boost-chain-entry {background:var(--boost-surface); border:1px solid var(--boost-line); border-radius:12px; padding:16px;}
+.boost-chain-entry > h3 {margin-bottom:8px;}
+.boost-chain-entry .boost-service-unset {border:0; padding:0; color:var(--boost-muted);}
+.boost-method-choice {display:inline-flex; align-items:center; gap:6px; min-height:44px; margin-right:20px;}

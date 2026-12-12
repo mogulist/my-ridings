@@ -8,8 +8,8 @@ import {
 	type Garage,
 	partDistance,
 	partPeriods,
-	recordInstallation,
 	preferredBikeId,
+	recordInstallation,
 	serviceStatus,
 	validateConfiguration,
 	validateGarage,
@@ -301,6 +301,30 @@ test("no service baseline stays unknown and invalid rule references are rejected
 	g.rules = [{ ...r, targetId: "someone-elses-part" }];
 	expect(() => validateGarage(g)).toThrow("대상");
 });
+
+test("a chain can track waxing and oiling alongside an existing bike service rule", () => {
+	const garage = fixture();
+	garage.rules = [
+		{ id: "wax", type: "chain-waxing", targetId: "c1", name: "체인 왁싱", km: 300, days: null },
+		{ id: "oil", type: "chain-oiling", targetId: "c1", name: "체인 오일링", km: null, days: 14 },
+		{ id: "bleed", targetId: "a", name: "브레이크 블리딩", km: null, days: 180 },
+	];
+
+	expect(() => validateGarage(garage)).not.toThrow();
+});
+
+test.each([
+	["a tire", "t1"],
+	["a whole bike", "a"],
+])("a chain waxing schedule cannot target %s", (_, targetId) => {
+	const garage = fixture();
+	garage.rules = [
+		{ id: "wax", type: "chain-waxing", targetId, name: "체인 왁싱", km: 300, days: null },
+	];
+
+	expect(() => validateGarage(garage)).toThrow("정비 대상");
+});
+
 test("retirement excludes rides after removal and requires detaching first", () => {
 	const g = fixture();
 	g.parts[0].retiredAt = "2026-03-01T00:00:00Z";
