@@ -82,7 +82,7 @@ export function demoData(): { garage: Garage; activities: StravaActivity[] } {
 			parts: { ...parts, wheelset: "wheel-2", tire_front: "tire-3", chain: "chain-2" },
 		},
 	];
-	garage.rules = [{ id: "wax", targetId: "chain-1", name: "체인 왁싱", km: 300, days: null }];
+	garage.rules = [{ id: "wax", targetId: "chain-1", name: "체인 왁싱", km: 300, days: 30 }];
 	garage.services = [{ id: "service-1", ruleId: "wax", at: ago(18), note: "핫 왁싱" }];
 	const activities = [
 		{ id: 101, name: "양평 왕복", distance: 82400, date: ago(1) },

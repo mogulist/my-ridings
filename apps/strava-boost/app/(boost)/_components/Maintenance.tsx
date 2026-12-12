@@ -1,12 +1,8 @@
 "use client";
 
-import { Check, Plus } from "lucide-react";
+import { Plus, Settings2 } from "lucide-react";
 import { useState } from "react";
-import {
-	type ChainServiceType,
-	type ServiceRule,
-	serviceStatus,
-} from "@/lib/equipment";
+import { type ChainServiceType, type ServiceRule, serviceStatus } from "@/lib/equipment";
 import { PartForm } from "./EquipmentForms";
 import {
 	MaintenanceRecordForm,
@@ -41,12 +37,55 @@ function chainServiceTypeForRule(rule: ServiceRule): ChainServiceType | undefine
 	}
 }
 
-const serviceStatuses = {
-	due: "정비 기준 도달",
-	soon: "곧 정비",
-	ok: "여유 있음",
-	unknown: "이전 정비일 필요",
+const metricFormat = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 1 });
+
+type ServiceMetricProps = {
+	label: string;
+	unit: string;
+	value: number;
+	limit: number | null;
+	hasRecord: boolean;
 };
+
+function ServiceMetric({ label, unit, value, limit, hasRecord }: ServiceMetricProps) {
+	const current = metricFormat.format(value);
+	const difference = limit === null ? 0 : limit - value;
+	return (
+		<div className="boost-service-metric">
+			<div className="boost-metric-line">
+				<span>{label}</span>
+				<strong>
+					{hasRecord ? current + unit : "기록 대기"}
+					{limit !== null && (
+						<small>
+							{" "}
+							/ {metricFormat.format(limit)}
+							{unit}
+						</small>
+					)}
+				</strong>
+			</div>
+			{limit !== null && hasRecord && (
+				<>
+					<progress
+						aria-label={label}
+						aria-valuetext={current + unit + " / " + limit + unit}
+						value={Math.min(value, limit)}
+						max={limit}
+						data-reached={difference <= 0}
+					/>
+					<small>
+						{difference === 0
+							? "기준 도달"
+							: metricFormat.format(Math.abs(difference)) +
+								unit +
+								(difference > 0 ? " 남음" : " 초과")}
+					</small>
+				</>
+			)}
+		</div>
+	);
+}
 
 type MaintenanceCardProps = {
 	rule: ServiceRule;
@@ -68,47 +107,51 @@ function MaintenanceCard({
 	record,
 }: MaintenanceCardProps) {
 	return (
-		<article className={`boost-service is-${status.state}`}>
-			<div>
-				<span className="boost-service-state">
-					{status.last && !rule.km && !rule.days
-						? "주행 거리 추적 중"
-						: serviceStatuses[status.state]}
-				</span>
+		<article className="boost-service">
+			<div className="boost-service-summary">
 				<h3>{showRuleName ? `${targetName} · ${rule.name}` : rule.name}</h3>
 				<p>
 					{status.last
-						? `마지막 정비 ${new Date(status.last).toLocaleDateString("ko-KR")} · 이후 주행 ${status.km.toFixed(1)}km`
-						: "마지막 정비를 기록하면 주기 추적을 시작합니다."}
+						? `마지막 정비 · ${new Date(status.last).toLocaleDateString("ko-KR")}`
+						: "최근 정비 날짜를 기록하세요."}
 				</p>
-				{(rule.km || rule.days) && (
-					<small>
-						정비 기준 {rule.km ? `${rule.km.toLocaleString()}km` : ""}
-						{rule.km && rule.days ? " 또는 " : ""}
-						{rule.days ? `${rule.days}일` : ""}
-					</small>
-				)}
-			</div>
-			<div className="boost-service-actions">
 				<button
 					type="button"
-					className="boost-text"
-					aria-label={`주기 수정, ${targetName} ${rule.name}`}
-					disabled={busy}
-					onClick={edit}
-				>
-					주기 수정
-				</button>
-				<button
-					type="button"
-					className="boost-secondary"
-					aria-label={`정비 기록, ${targetName} ${rule.name}`}
+					className="boost-primary"
 					disabled={busy}
 					onClick={record}
+					aria-label={`정비 기록 추가, ${targetName} ${rule.name}`}
 				>
-					<Check size={16} aria-hidden />
-					정비 기록
+					<Plus size={16} aria-hidden /> 정비 기록 추가
 				</button>
+			</div>
+			<div className="boost-service-readings">
+				<div className="boost-reading-header">
+					<strong>마지막 정비 이후</strong>
+					<button
+						type="button"
+						className="boost-text"
+						disabled={busy}
+						onClick={edit}
+						aria-label={`안내 기준 설정, ${targetName} ${rule.name}`}
+					>
+						<Settings2 size={15} aria-hidden /> 안내 기준 설정
+					</button>
+				</div>
+				<ServiceMetric
+					label="주행 거리"
+					unit="km"
+					value={status.km}
+					limit={rule.km}
+					hasRecord={Boolean(status.last)}
+				/>
+				<ServiceMetric
+					label="경과 기간"
+					unit="일"
+					value={status.days}
+					limit={rule.days}
+					hasRecord={Boolean(status.last)}
+				/>
 			</div>
 		</article>
 	);

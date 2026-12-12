@@ -595,54 +595,26 @@
 }
 
 .boost-service {
-	display:flex;
-	align-items:center;
-	justify-content:space-between;
-	gap:14px;
+	display:grid;
+	grid-template-columns:minmax(190px, 2fr) minmax(240px, 3fr);
+	gap:28px;
+	align-items:start;
 	background:var(--boost-surface);
-	padding:16px;
-	border-radius:12px;
-	border-left:4px solid #b6c7d8;
+	padding:16px 0;
 }
-
-.boost-service.is-due {
-	background:#fff2df;
-	border-left-color:#c5761c;
-}
-
-.boost-service.is-soon {
-	background:#fff8ec;
-	border-left-color:#d9a851;
-}
-
-.boost-service-state {
-	font-size:12px;
-	font-weight:600;
-	color:var(--boost-muted);
-}
-
-.boost-service.is-due .boost-service-state {
-	color:#885019;
-}
-
-.boost-service h3 {
-	margin:7px 0!important;
-}
-
-.boost-service p,.boost-service small {
-	color:var(--boost-muted);
-	font-size:13px;
-}
-
-.boost-service-actions {
-	display:flex;
-	flex-wrap:wrap;
-	gap:4px;
-}
-
-.boost-service-actions button {
-	white-space:nowrap;
-}
+.boost-service + .boost-service {border-top:1px solid var(--boost-line);}
+.boost-service-summary p,.boost-service-metric small {color:var(--boost-muted); font-size:13px;}
+.boost-service-summary button {margin-top:16px;}
+.boost-service-readings {border-left:1px solid var(--boost-line); padding-left:28px;}
+.boost-reading-header,.boost-metric-line {display:flex; align-items:center; justify-content:space-between; gap:10px;}
+.boost-reading-header .boost-text {font-size:13px;}
+.boost-service-metric {margin-top:8px; font-variant-numeric:tabular-nums;}
+.boost-metric-line strong {font-size:16px;}
+.boost-service-metric progress {display:block; appearance:none; width:100%; height:7px; margin:5px 0; border:0; border-radius:8px; overflow:hidden; background:var(--boost-line); color:var(--boost-blue);}
+.boost-service-metric progress::-webkit-progress-bar {background:var(--boost-line);}
+.boost-service-metric progress::-webkit-progress-value {background:var(--bar-color,var(--boost-blue));}
+.boost-service-metric progress::-moz-progress-bar {background:var(--bar-color,var(--boost-blue));}
+.boost-service-metric progress[data-reached=true] {--bar-color:#a85c12;}
 
 .boost-service-date {
 	border:0;
@@ -995,11 +967,9 @@
 		align-items:start;
 		flex-direction:column;
 	}
-	.boost-service {
-		align-items:start;
-		flex-direction:column;
-		padding:20px;
-	}
+	.boost-service {grid-template-columns:1fr; gap:12px;}
+	.boost-service-readings {padding-left:0; border-left:0; border-top:1px solid var(--boost-line);}
+
 	.boost-ride-row,.boost-inventory-row {
 		gap:10px;
 	}
