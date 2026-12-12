@@ -3,8 +3,7 @@ import { Check, Droplets, Plus } from "lucide-react";
 import { useState } from "react";
 import { type Garage, type ServiceRule, serviceStatus } from "@/lib/equipment";
 import type { StravaActivity } from "@/types/strava";
-import { localDateTime } from "../_lib/local-date-time";
-import { DateInput } from "./DateInput";
+import { ServiceDatePicker, todayAtMidnight } from "./ServiceDatePicker";
 import { Modal, ModalActions } from "./Modal";
 export function Maintenance({
 	garage,
@@ -24,7 +23,8 @@ export function Maintenance({
 	const [target, setTarget] = useState("");
 	const [km, setKm] = useState("");
 	const [days, setDays] = useState("");
-	const [at, setAt] = useState(localDateTime(new Date()));
+	const [at, setAt] = useState<Date | undefined>(todayAtMidnight);
+	const [lastServiceDate, setLastServiceDate] = useState<Date>();
 	const [note, setNote] = useState("");
 	const targets = [...garage.parts.filter((p) => !p.retiredAt), ...garage.bikes];
 	const activeRules = garage.rules.filter(
@@ -47,6 +47,7 @@ export function Maintenance({
 					onClick={() => {
 						setAdding(true);
 						setEditingRule(null);
+						setLastServiceDate(undefined);
 						setName("");
 						setKm("");
 						setDays("");
@@ -114,7 +115,7 @@ export function Maintenance({
 								className="boost-secondary"
 								onClick={() => {
 									setRecording(rule);
-									setAt(localDateTime(new Date()));
+									setAt(todayAtMidnight());
 									setNote("");
 								}}
 							>
@@ -169,9 +170,22 @@ export function Maintenance({
 						className="boost-form"
 						onSubmit={async (e) => {
 							e.preventDefault();
+							const ruleId = editingRule ?? crypto.randomUUID();
 							if (
 								await save({
 									...garage,
+									services:
+										!editingRule && lastServiceDate
+											? [
+													...garage.services,
+													{
+														id: crypto.randomUUID(),
+														ruleId,
+														at: lastServiceDate.toISOString(),
+														note: "",
+													},
+												]
+											: garage.services,
 									rules: editingRule
 										? garage.rules.map((r) =>
 												r.id === editingRule
@@ -187,7 +201,7 @@ export function Maintenance({
 										: [
 												...garage.rules,
 												{
-													id: crypto.randomUUID(),
+													id: ruleId,
 													name: name.trim(),
 													targetId: target,
 													km: km ? Number(km) : null,
@@ -228,9 +242,16 @@ export function Maintenance({
 								placeholder="체인 왁싱, 브레이크 블리딩 등"
 							/>
 						</label>
+						{!editingRule && (
+							<fieldset>
+								<legend>마지막 정비 날짜 · 선택</legend>
+								<ServiceDatePicker value={lastServiceDate} onChange={setLastServiceDate} />
+							</fieldset>
+						)}
+						<p>다음 정비 안내 · 거리나 기간 중 먼저 도달한 기준을 정비 현황에 표시합니다.</p>
 						<div className="boost-form-grid">
 							<label className="boost-field">
-								거리 기준 · km
+								몇 km 주행 후
 								<input
 									type="number"
 									min="1"
@@ -240,7 +261,7 @@ export function Maintenance({
 								/>
 							</label>
 							<label className="boost-field">
-								기간 기준 · 일
+								며칠 후
 								<input
 									type="number"
 									min="1"
@@ -251,10 +272,18 @@ export function Maintenance({
 							</label>
 						</div>
 						<p className="boost-muted">
-							거리 또는 기간을 하나 이상 입력하세요. 주기는 직접 설정합니다.
+							체인은 안내 기준을 비워도 마지막 정비일부터 거리를 추적합니다.
 						</p>
 						<ModalActions busy={busy}>
-							<button className="boost-primary" disabled={busy || (!km && !days)}>
+							<button
+								className="boost-primary"
+								disabled={
+									busy ||
+									(!km &&
+										!days &&
+										!garage.parts.some((part) => part.id === target && part.kind === "chain"))
+								}
+							>
 								주기 저장
 							</button>
 						</ModalActions>
@@ -275,7 +304,7 @@ export function Maintenance({
 										{
 											id: crypto.randomUUID(),
 											ruleId: recording.id,
-											at: new Date(at).toISOString(),
+											at: at!.toISOString(),
 											note: note.trim(),
 										},
 									],
@@ -285,14 +314,8 @@ export function Maintenance({
 						}}
 					>
 						<label className="boost-field">
-							정비 일시
-							<DateInput
-								required
-								withTime
-								max={localDateTime(new Date())}
-								value={at}
-								onChange={setAt}
-							/>
+							정비 날짜
+							<ServiceDatePicker required value={at} onChange={setAt} />
 						</label>
 						<label className="boost-field">
 							메모 · 선택

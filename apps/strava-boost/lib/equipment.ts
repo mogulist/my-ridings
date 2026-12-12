@@ -458,7 +458,7 @@ export function validateGarage(value: unknown): asserts value is Garage {
 			(!bikeIds.has(r.targetId) && !g.parts.some((p) => p.id === r.targetId)) ||
 			(r.km !== null && (!number(r.km) || r.km === 0)) ||
 			(r.days !== null && (!number(r.days) || r.days === 0)) ||
-			(!r.km && !r.days)
+			(!r.km && !r.days && !g.parts.some((part) => part.id === r.targetId && part.kind === "chain"))
 		)
 			throw new Error("정비 대상과 거리 또는 기간을 입력해 주세요.");
 	for (const s of g.services)
