@@ -4,6 +4,7 @@ import { Plus, Settings2, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { type ChainServiceType, type ServiceRule, serviceStatus } from "@/lib/equipment";
 import { PartForm } from "./EquipmentForms";
+import { MaintenanceEmptyState } from "./MaintenanceEmptyState";
 import {
 	MaintenanceRecordForm,
 	MaintenanceRuleForm,
@@ -189,6 +190,7 @@ export function Maintenance() {
 		.sort((a, b) => b.status.ratio - a.status.ratio);
 	const otherRules = sortedRules.filter((item) => !item.serviceType);
 	const closeDialog = () => setDialog(null);
+	const isEmpty = !garage.rules.length;
 
 	function removeRule(rule: ServiceRule, targetName: string) {
 		if (
@@ -225,50 +227,68 @@ export function Maintenance() {
 
 	return (
 		<section className="boost-maintenance" aria-label="정비 주기">
-			<section className="boost-service-section" aria-labelledby="chain-maintenance">
-				<div className="boost-section-head">
-					<h2 id="chain-maintenance">체인 관리 · {chains.length}개</h2>
-					<button
-						type="button"
-						className="boost-secondary"
-						disabled={busy}
-						onClick={() => setDialog({ kind: "register" })}
-					>
-						<Plus size={16} aria-hidden />
-						체인 등록
-					</button>
-				</div>
-				{!chains.length && (
-					<p className="boost-service-empty">체인을 등록해 왁싱이나 오일링 기록을 시작하세요.</p>
-				)}
-				<div className="boost-service-list">
-					{chains.map((chain) => {
-						const rules = sortedRules.filter(
-							(item) => item.rule.targetId === chain.id && item.serviceType,
-						);
-						return (
-							<article key={chain.id} className="boost-chain-entry">
-								<h3>{chain.name}</h3>
-								{rules.length ? (
-									rules.map((item) => renderCard(item, false))
-								) : (
-									<div className="boost-service-unset">
-										<span>관리 미설정</span>
-										<button
-											type="button"
-											className="boost-secondary"
-											disabled={busy}
-											onClick={() => setDialog({ kind: "create", targetId: chain.id })}
-										>
-											관리 설정
-										</button>
-									</div>
-								)}
-							</article>
-						);
-					})}
-				</div>
-			</section>
+			{isEmpty && (
+				<MaintenanceEmptyState
+					busy={busy}
+					onChain={() =>
+						setDialog(
+							chains.length
+								? {
+										kind: "create",
+										targetId: chains[0].id,
+										choices: chains.length > 1 ? chains : undefined,
+									}
+								: { kind: "register" },
+						)
+					}
+				/>
+			)}
+			{!isEmpty && (
+				<section className="boost-service-section" aria-labelledby="chain-maintenance">
+					<div className="boost-section-head">
+						<h2 id="chain-maintenance">체인 관리 · {chains.length}개</h2>
+						<button
+							type="button"
+							className="boost-secondary"
+							disabled={busy}
+							onClick={() => setDialog({ kind: "register" })}
+						>
+							<Plus size={16} aria-hidden />
+							체인 등록
+						</button>
+					</div>
+					{!chains.length && (
+						<p className="boost-service-empty">체인을 등록해 왁싱이나 오일링 기록을 시작하세요.</p>
+					)}
+					<div className="boost-service-list">
+						{chains.map((chain) => {
+							const rules = sortedRules.filter(
+								(item) => item.rule.targetId === chain.id && item.serviceType,
+							);
+							return (
+								<article key={chain.id} className="boost-chain-entry">
+									<h3>{chain.name}</h3>
+									{rules.length ? (
+										rules.map((item) => renderCard(item, false))
+									) : (
+										<div className="boost-service-unset">
+											<span>관리 미설정</span>
+											<button
+												type="button"
+												className="boost-secondary"
+												disabled={busy}
+												onClick={() => setDialog({ kind: "create", targetId: chain.id })}
+											>
+												관리 설정
+											</button>
+										</div>
+									)}
+								</article>
+							);
+						})}
+					</div>
+				</section>
+			)}
 			{otherRules.length > 0 && (
 				<section
 					className="boost-service-section boost-service-other"
@@ -282,10 +302,12 @@ export function Maintenance() {
 					</div>
 				</section>
 			)}
-			<p className="boost-footnote">
-				거리와 기간 중 먼저 도달한 기준을 표시합니다. 정비 후 거리는 해당 부품을 사용한 라이딩으로
-				계산합니다.
-			</p>
+			{!isEmpty && (
+				<p className="boost-footnote">
+					거리와 기간 중 먼저 도달한 기준을 표시합니다. 정비 후 거리는 해당 부품을 사용한 라이딩으로
+					계산합니다.
+				</p>
+			)}
 			{garage.services.length > 0 && (
 				<details className="boost-history">
 					<summary>정비 이력 · {garage.services.length}건</summary>

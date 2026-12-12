@@ -7,7 +7,13 @@ import { ServiceDatePicker, todayAtMidnight } from "./ServiceDatePicker";
 import { useWorkspace } from "./WorkspaceContext";
 
 export type MaintenanceSetup =
-	| { kind: "create"; serviceType?: never; targetId: string }
+	| {
+			kind: "create";
+			serviceType?: never;
+			targetId: string;
+			/** When given, the form lets the user choose which target to set up. */
+			choices?: { id: string; name: string }[];
+	  }
 	| { kind: "edit"; rule: ServiceRule; serviceType?: ChainServiceType };
 
 type MaintenanceRuleFormProps = {
@@ -25,6 +31,7 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 	const [km, setKm] = useState(rule?.km ? String(rule.km) : "");
 	const [days, setDays] = useState(rule?.days ? String(rule.days) : "");
 	const [lastServiceAt, setLastServiceAt] = useState<Date>();
+	const [targetId, setTargetId] = useState(setup.kind === "create" ? setup.targetId : "");
 
 	return (
 		<Modal busy={busy} title={rule ? `${serviceName} 주기 수정` : "체인 관리 설정"} close={close}>
@@ -50,7 +57,7 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 								}
 							: {
 									id: crypto.randomUUID(),
-									targetId: setup.targetId,
+									targetId,
 									type: method,
 									name: chainServiceNames[method!],
 									...thresholds,
@@ -73,9 +80,22 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 					if (await save({ ...garage, rules, services })) close();
 				}}
 			>
-				<p>
-					<strong>{targetName}</strong>
-				</p>
+				{setup.kind === "create" && setup.choices ? (
+					<label className="boost-field">
+						체인 선택
+						<select value={targetId} onChange={(event) => setTargetId(event.target.value)}>
+							{setup.choices.map((choice) => (
+								<option key={choice.id} value={choice.id}>
+									{choice.name}
+								</option>
+							))}
+						</select>
+					</label>
+				) : (
+					<p>
+						<strong>{targetName}</strong>
+					</p>
+				)}
 				{setup.kind === "create" && (
 					<fieldset className="boost-service-date">
 						<legend>관리 방식</legend>
