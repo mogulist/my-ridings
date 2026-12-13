@@ -605,7 +605,7 @@
 .boost-add-text strong {font-size:14px;}
 .boost-add-text span {font-size:12px; color:var(--boost-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .boost-service-title h3 {word-break:keep-all;}
-.boost-service-meta {display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; margin:5px 0 0;}
+.boost-service-meta {display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; margin:9px 0 0;}
 .boost-service-chip {display:inline-flex; align-items:center; gap:4px; padding:1px 8px; border-radius:999px; font-size:12px; line-height:20px; white-space:nowrap;}
 .boost-service-chip[data-kind=subject] {color:#fff; background:var(--boost-blue); font-weight:600;}
 .boost-service-chip[data-kind=subject][data-subject=bike] {background:#0f7a6b;}
