@@ -56,7 +56,8 @@ export function NaverMap({
     }
 
     const script = document.createElement("script");
-    script.src = `https://openapi.map.naver.com/openapi/v3/maps.js?ncpClientId=${clientId}`;
+    // Keys issued by NCP Maps authenticate as ncpKeyId on oapi.map.naver.com.
+    script.src = `https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=${clientId}`;
     script.async = true;
     script.onload = () => initMap();
     script.onerror = () => {
