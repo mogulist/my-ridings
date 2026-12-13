@@ -1,6 +1,7 @@
 "use client";
 
-import { Plus, Settings2, Trash2 } from "lucide-react";
+import * as Popover from "@radix-ui/react-popover";
+import { Ellipsis, Plus, Settings2, Trash2 } from "lucide-react";
 import { useState } from "react";
 import {
 	type ChainServiceType,
@@ -9,6 +10,7 @@ import {
 	ruleTasks,
 	type ServiceRule,
 	serviceStatus,
+	type TaskStatus,
 } from "@/lib/equipment";
 import { PartForm } from "./EquipmentForms";
 import { MaintenanceEmptyState } from "./MaintenanceEmptyState";
@@ -46,64 +48,37 @@ function chainServiceTypeForRule(rule: ServiceRule): ChainServiceType | undefine
 }
 
 const metricFormat = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 1 });
+const shortDate = new Intl.DateTimeFormat("ko-KR", { month: "numeric", day: "numeric" });
 
-type ServiceMetricProps = {
-	label: string;
-	unit: string;
-	value: number;
-	limit: number | null;
-	hasRecord: boolean;
-};
+type Reading = { value: number; limit: number; unit: string };
 
-function ServiceMetric({ label, unit, value, limit, hasRecord }: ServiceMetricProps) {
-	const current = metricFormat.format(value);
-	const difference = limit === null ? 0 : limit - value;
-	return (
-		<div className="boost-service-metric">
-			<div className="boost-metric-line">
-				<span>{label}</span>
-				<strong>
-					{hasRecord ? current + unit : "기록 대기"}
-					{limit !== null && (
-						<small>
-							{" "}
-							/ {metricFormat.format(limit)}
-							{unit}
-						</small>
-					)}
-				</strong>
-			</div>
-			{limit !== null && hasRecord && (
-				<>
-					<progress
-						aria-label={label}
-						aria-valuetext={current + unit + " / " + limit + unit}
-						value={Math.min(value, limit)}
-						max={limit}
-						data-reached={difference <= 0}
-					/>
-					<small>
-						{difference === 0
-							? "기준 도달"
-							: metricFormat.format(Math.abs(difference)) +
-								unit +
-								(difference > 0 ? " 남음" : " 초과")}
-					</small>
-				</>
-			)}
-		</div>
-	);
+/** The reading closest to its limit leads the row; the other is shown beside it. */
+function readingsFor(status: TaskStatus) {
+	const readings: Reading[] = [];
+	if (status.task.km !== null)
+		readings.push({ value: status.km, limit: status.task.km, unit: "km" });
+	if (status.task.days !== null)
+		readings.push({ value: status.days, limit: status.task.days, unit: "일" });
+	return readings.sort((a, b) => b.value / b.limit - a.value / a.limit);
 }
+
+function remaining({ value, limit, unit }: Reading) {
+	const difference = limit - value;
+	if (difference === 0) return "기준 도달";
+	return `${metricFormat.format(Math.abs(difference))}${unit} ${difference > 0 ? "남음" : "초과"}`;
+}
+
+const fraction = ({ value, limit, unit }: Reading) =>
+	`${metricFormat.format(value)} / ${metricFormat.format(limit)}${unit}`;
 
 const stateLabels = { soon: "곧 정비", due: "정비할 때" } as const;
 
 type MaintenanceCardProps = {
 	rule: ServiceRule;
-	status: ReturnType<typeof serviceStatus>;
+	status: TaskStatus;
+	/** Shown before the rule name when the card is not under its target's heading. */
 	targetName: string;
-	/** Where the target part is now; undefined for bike-level rules. */
-	placement?: string;
-	showRuleName: boolean;
+	showTargetName: boolean;
 	busy: boolean;
 	edit: () => void;
 	record: () => void;
@@ -114,82 +89,106 @@ function MaintenanceCard({
 	rule,
 	status,
 	targetName,
-	placement,
-	showRuleName,
+	showTargetName,
 	busy,
 	edit,
 	record,
 	remove,
 }: MaintenanceCardProps) {
+	const [menuOpen, setMenuOpen] = useState(false);
 	const state = status.state === "soon" || status.state === "due" ? status.state : undefined;
+	const [lead, other] = readingsFor(status);
+	const title = showTargetName ? `${targetName} · ${rule.name}` : rule.name;
+	const since = status.last
+		? `${ruleTasks(rule).length > 1 ? status.task.name : "마지막 정비"} · ${shortDate.format(new Date(status.last))}`
+		: "정비 기록 없음";
 	return (
-		<article className="boost-service">
-			<div className="boost-service-summary">
-				<h3>
-					{showRuleName ? `${targetName} · ${rule.name}` : rule.name}
+		<article className="boost-service" data-state={status.state}>
+			<div className="boost-service-title">
+				<h4>
+					{title}
 					{state && (
 						<span className="boost-service-state" data-state={state}>
 							{stateLabels[state]}
 						</span>
 					)}
-				</h3>
-				{placement && <p className="boost-service-placement">{placement}</p>}
-				<p>
-					{status.last
-						? `마지막 정비 · ${new Date(status.last).toLocaleDateString("ko-KR")}`
-						: "최근 정비 날짜를 기록하세요."}
-				</p>
+				</h4>
+				<p>{since}</p>
+			</div>
+			<div className="boost-service-reading">
+				{status.last && lead ? (
+					<>
+						<p>
+							<strong>{remaining(lead)}</strong>
+							<small>
+								{fraction(lead)}
+								{other && ` · ${remaining(other)}`}
+							</small>
+						</p>
+						<progress
+							aria-label={`${status.task.name} 이후`}
+							aria-valuetext={fraction(lead)}
+							value={Math.min(lead.value, lead.limit)}
+							max={lead.limit}
+						/>
+					</>
+				) : (
+					<p>
+						<strong>기록 대기</strong>
+						<small>
+							{lead
+								? `${status.task.name} · ${metricFormat.format(lead.limit)}${lead.unit}마다`
+								: ""}
+						</small>
+					</p>
+				)}
+			</div>
+			<div className="boost-service-actions">
 				<button
 					type="button"
-					className="boost-primary"
+					className="boost-secondary"
 					disabled={busy}
 					onClick={record}
-					aria-label={`정비 기록 추가, ${targetName} ${rule.name}`}
+					aria-label={`정비 기록, ${targetName} ${rule.name}`}
 				>
-					<Plus size={16} aria-hidden /> 정비 기록 추가
+					<Plus size={15} aria-hidden /> 기록
 				</button>
-			</div>
-			<div className="boost-service-readings">
-				<div className="boost-reading-header">
-					<strong>
-						{status.last && ruleTasks(rule).length > 1
-							? `${status.task.name} 이후`
-							: "마지막 정비 이후"}
-					</strong>
-					<button
-						type="button"
-						className="boost-text"
-						disabled={busy}
-						onClick={edit}
-						aria-label={`안내 기준 설정, ${targetName} ${rule.name}`}
-					>
-						<Settings2 size={15} aria-hidden /> 안내 기준 설정
-					</button>
-					<button
-						type="button"
-						className="boost-icon boost-service-remove"
-						disabled={busy}
-						onClick={remove}
-						aria-label={`정비 삭제, ${targetName} ${rule.name}`}
-						title="정비 삭제"
-					>
-						<Trash2 size={18} aria-hidden />
-					</button>
-				</div>
-				<ServiceMetric
-					label="주행 거리"
-					unit="km"
-					value={status.km}
-					limit={status.task.km}
-					hasRecord={Boolean(status.last)}
-				/>
-				<ServiceMetric
-					label={status.daysBasis === "mounted" ? "장착 기간" : "경과 기간"}
-					unit="일"
-					value={status.days}
-					limit={status.task.days}
-					hasRecord={Boolean(status.last)}
-				/>
+				<Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
+					<Popover.Trigger asChild>
+						<button
+							type="button"
+							className="boost-icon"
+							disabled={busy}
+							aria-label={`더 보기, ${targetName} ${rule.name}`}
+							title="더 보기"
+						>
+							<Ellipsis size={18} aria-hidden />
+						</button>
+					</Popover.Trigger>
+					<Popover.Portal>
+						<Popover.Content className="boost-service-menu" align="end" sideOffset={4}>
+							<button
+								type="button"
+								onClick={() => {
+									setMenuOpen(false);
+									edit();
+								}}
+							>
+								<Settings2 size={15} aria-hidden /> 관리 설정
+							</button>
+							<button
+								type="button"
+								data-danger
+								onClick={() => {
+									setMenuOpen(false);
+									remove();
+								}}
+							>
+								<Trash2 size={15} aria-hidden /> 정비 삭제
+							</button>
+						</Popover.Content>
+					</Popover.Portal>
+				</Popover.Root>
 			</div>
 		</article>
 	);
@@ -225,7 +224,7 @@ export function Maintenance() {
 	function placementLabel(targetId: string) {
 		if (!garage.parts.some((part) => part.id === targetId)) return undefined;
 		const placement = currentPlacement(garage, targetId);
-		if (!placement) return "보관 중 · 장착하면 다시 거리를 셉니다";
+		if (!placement) return "보관 중";
 		const bike = garage.bikes.find((item) => item.id === placement.bikeId);
 		return `${bike?.name ?? "자전거"}에 장착 중`;
 	}
@@ -246,16 +245,15 @@ export function Maintenance() {
 
 	function renderCard(
 		{ rule, status, serviceType }: (typeof sortedRules)[number],
-		showRuleName: boolean,
+		showTargetName: boolean,
 	) {
 		return (
 			<MaintenanceCard
 				key={rule.id}
 				rule={rule}
 				status={status}
-				placement={placementLabel(rule.targetId)}
 				targetName={targetNames.get(rule.targetId) ?? "보관된 부품"}
-				showRuleName={showRuleName}
+				showTargetName={showTargetName}
 				busy={busy}
 				edit={() => setDialog({ kind: "edit", rule, serviceType })}
 				record={() => setDialog({ kind: "record", rule, taskId: status.task.id })}
@@ -306,7 +304,10 @@ export function Maintenance() {
 							);
 							return (
 								<article key={chain.id} className="boost-chain-entry">
-									<h3>{chain.name}</h3>
+									<header>
+										<h3>{chain.name}</h3>
+										<span>{placementLabel(chain.id)}</span>
+									</header>
 									{rules.length ? (
 										rules.map((item) => renderCard(item, false))
 									) : (
@@ -336,7 +337,7 @@ export function Maintenance() {
 					<div className="boost-section-head">
 						<h2 id="other-service">그 외 정비</h2>
 					</div>
-					<div className="boost-service-list">
+					<div className="boost-chain-entry">
 						{otherRules.map((item) => renderCard(item, true))}
 					</div>
 				</section>

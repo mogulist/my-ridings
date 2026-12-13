@@ -596,25 +596,32 @@
 
 .boost-service {
 	display:grid;
-	grid-template-columns:minmax(190px, 2fr) minmax(240px, 3fr);
-	gap:28px;
-	align-items:start;
-	background:var(--boost-surface);
-	padding:16px 0;
+	grid-template-columns:minmax(0, 1fr) minmax(180px, 260px) auto;
+	gap:20px;
+	align-items:center;
+	padding:10px 0;
 }
 .boost-service + .boost-service {border-top:1px solid var(--boost-line);}
-.boost-service-summary p,.boost-service-metric small {color:var(--boost-muted); font-size:13px;}
-.boost-service-summary button {margin-top:16px;}
-.boost-service-readings {border-left:1px solid var(--boost-line); padding-left:28px;}
-.boost-reading-header,.boost-metric-line {display:flex; align-items:center; justify-content:space-between; gap:10px;}
-.boost-reading-header .boost-text {font-size:13px;}
-.boost-service-metric {margin-top:8px; font-variant-numeric:tabular-nums;}
-.boost-metric-line strong {font-size:16px;}
-.boost-service-metric progress {display:block; appearance:none; width:100%; height:7px; margin:5px 0; border:0; border-radius:8px; overflow:hidden; background:var(--boost-line); color:var(--boost-blue);}
-.boost-service-metric progress::-webkit-progress-bar {background:var(--boost-line);}
-.boost-service-metric progress::-webkit-progress-value {background:var(--bar-color,var(--boost-blue));}
-.boost-service-metric progress::-moz-progress-bar {background:var(--bar-color,var(--boost-blue));}
-.boost-service-metric progress[data-reached=true] {--bar-color:#a85c12;}
+.boost-service-title h4 {display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:0; font-size:15px;}
+.boost-service-title p,.boost-service-reading small {margin:2px 0 0; color:var(--boost-muted); font-size:13px;}
+.boost-service-reading {font-variant-numeric:tabular-nums;}
+.boost-service-reading p {display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:2px 8px; margin:0;}
+.boost-service-reading strong {font-size:14px;}
+.boost-service[data-state=due] .boost-service-reading strong {color:#a85c12;}
+.boost-service-reading progress {display:block; appearance:none; width:100%; height:4px; margin-top:6px; border:0; border-radius:4px; overflow:hidden; background:var(--boost-line); color:var(--boost-blue);}
+.boost-service-reading progress::-webkit-progress-bar {background:var(--boost-line);}
+.boost-service-reading progress::-webkit-progress-value {background:var(--bar-color,var(--boost-blue));}
+.boost-service-reading progress::-moz-progress-bar {background:var(--bar-color,var(--boost-blue));}
+.boost-service[data-state=soon] progress {--bar-color:#d98a1c;}
+.boost-service[data-state=due] progress {--bar-color:#a85c12;}
+.boost-service-actions {display:flex; align-items:center; gap:2px;}
+.boost-service-actions .boost-secondary {min-height:36px; padding:6px 12px; font-size:14px;}
+.boost-service-actions .boost-icon {min-height:40px; min-width:40px; padding:8px;}
+.boost-service-menu {z-index:80; display:grid; min-width:150px; padding:6px; border:1px solid #d8e2eb; border-radius:10px; background:#fff; box-shadow:0 10px 30px #20394e26; font:14px/1.4 "Avenir Next","Apple SD Gothic Neo",sans-serif;}
+.boost-service-menu button {display:flex; align-items:center; gap:8px; min-height:40px; padding:8px 10px; border:0; border-radius:6px; background:none; color:#20394e; font:inherit; text-align:left; cursor:pointer;}
+.boost-service-menu button:hover,.boost-service-menu button:focus-visible {background:#eef3f8; outline:none;}
+.boost-service-menu button[data-danger] {color:#b3261e;}
+.boost-service-menu button[data-danger]:hover {background:#fdecea;}
 
 .boost-service-date {
 	border:0;
@@ -967,8 +974,8 @@
 		align-items:start;
 		flex-direction:column;
 	}
-	.boost-service {grid-template-columns:1fr; gap:12px;}
-	.boost-service-readings {padding-left:0; border-left:0; border-top:1px solid var(--boost-line);}
+	.boost-service {grid-template-columns:minmax(0, 1fr) auto; gap:8px 12px;}
+	.boost-service-reading {grid-column:1 / -1; grid-row:2;}
 
 	.boost-ride-row,.boost-inventory-row {
 		gap:10px;
@@ -1208,8 +1215,11 @@
 .boost-installed-part { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .boost-installed-part .boost-text { flex-shrink:0; margin:0; }
 
-.boost-chain-entry {background:var(--boost-surface); border:1px solid var(--boost-line); border-radius:12px; padding:16px;}
-.boost-chain-entry > h3 {margin-bottom:8px;}
+.boost-chain-entry {background:var(--boost-surface); border:1px solid var(--boost-line); border-radius:12px; padding:12px 16px 4px;}
+.boost-chain-entry > header {display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; padding-bottom:6px; border-bottom:1px solid var(--boost-line);}
+.boost-chain-entry > header h3 {margin:0;}
+.boost-chain-entry > header span {color:var(--boost-muted); font-size:13px;}
+.boost-chain-entry .boost-service-unset {padding:10px 0 8px;}
 .boost-chain-entry .boost-service-unset {border:0; padding:0; color:var(--boost-muted);}
 .boost-method-choice {display:inline-flex; align-items:center; gap:6px; min-height:44px; margin-right:20px;}
 
@@ -1303,10 +1313,6 @@
 	.boost-starter-chip {margin-top:0;}
 	.boost-starter-icon {width:46px; height:46px;}
 }
-.boost-service-remove {margin:-10px -10px -10px 0; flex-shrink:0;}
-.boost-service-remove:hover:not(:disabled) {color:#b3261e; background:#fdecea;}
-.boost-reading-header {justify-content:flex-start;}
-.boost-reading-header > strong {margin-right:auto;}
 .boost-maint-start + .boost-service-section {margin-top:28px;}
 
 /* Maintenance: setup form */
@@ -1323,9 +1329,7 @@
 .boost-check {display:flex; align-items:center; gap:8px; min-height:44px; margin-top:4px; font-size:14px;}
 .boost-task-interval + .boost-task-interval {margin-top:12px;}
 .boost-task-interval > strong {display:block; margin-bottom:6px; font-size:14px;}
-.boost-service-summary h3 {display:flex; flex-wrap:wrap; align-items:center; gap:8px;}
 .boost-service-state {padding:2px 8px; border-radius:999px; font-size:12px; font-weight:600; color:#7a4b00; background:#fdf0e0;}
 .boost-service-state[data-state=due] {color:#fff; background:#a85c12;}
-.boost-service-summary .boost-service-placement {margin-top:4px; color:var(--boost-ink);}
 .boost-chips {display:flex; flex-wrap:wrap; gap:6px;}
 .boost-chips .boost-chip {min-height:36px; font-size:13px;}
