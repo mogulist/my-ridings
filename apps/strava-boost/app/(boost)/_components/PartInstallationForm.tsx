@@ -104,6 +104,7 @@ export function PartInstallationForm({ bikeId, initialSlot, close }: PartInstall
 				<div className="boost-field">
 					변경 일시
 					<DateInput
+						label="변경 일시"
 						withTime
 						required
 						disabled={busy}

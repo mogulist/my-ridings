@@ -29,6 +29,8 @@ type ServiceDatePickerProps = {
 	required?: boolean;
 	/** Days before this cannot be picked. */
 	min?: Date;
+	/** Days after this cannot be picked; defaults to today. */
+	max?: Date;
 	disabled?: boolean;
 	/** Names the field for screen readers, such as "정비 날짜". */
 	label: string;
@@ -44,11 +46,13 @@ export function ServiceDatePicker({
 	onChange,
 	required,
 	min,
+	max,
 	disabled,
 	label,
 	placeholder = "날짜 선택",
 }: ServiceDatePickerProps) {
 	const today = todayAtMidnight();
+	const last = max && max < today ? max : today;
 	const [open, setOpen] = useState(false);
 	const [month, setMonth] = useState(value ?? today);
 	function pick(day: Date | undefined) {
@@ -92,18 +96,20 @@ export function ServiceDatePicker({
 						month={month}
 						onMonthChange={setMonth}
 						selected={value}
-						disabled={min ? [{ before: min }, { after: today }] : { after: today }}
+						disabled={min ? [{ before: min }, { after: last }] : { after: last }}
 						startMonth={min}
-						endMonth={today}
+						endMonth={last}
 						autoFocus
 						onSelect={(day) => {
 							if (day || !required) pick(day);
 						}}
 					/>
 					<div className="boost-date-popover-footer">
-						<button type="button" onClick={() => pick(today)}>
-							오늘
-						</button>
+						{last.getTime() === today.getTime() && (!min || min <= today) && (
+							<button type="button" onClick={() => pick(today)}>
+								오늘
+							</button>
+						)}
 						{!required && value && (
 							<button type="button" onClick={() => pick(undefined)}>
 								날짜 지우기
