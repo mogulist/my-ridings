@@ -63,7 +63,7 @@
 
 - **NaverMap 컴포넌트** (`gps-map-tracker/src/components/NaverMap.tsx`):
   - `polylines`: `[number, number][][]` — 경로별 좌표 배열. 각 경로는 `[lat, lng][]`.
-  - Naver Maps API: `https://openapi.map.naver.com/openapi/v3/maps.js?ncpClientId=${clientId}` 로드.
+  - Naver Maps API: `https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=${clientId}` 로드.
   - `maps.Polyline({ path: latlngs, map, strokeColor, strokeWeight })` 로 선 그리기.
   - 경로가 있으면 `fitBounds`로 전체 경로가 보이게 조정.
   - 줌 인/아웃 버튼 제공.
@@ -104,7 +104,7 @@ fondo-scope에서는 **GPX 업로드 → 좌표 추출 → [lat, lng][] 형태�
 - [Naver Cloud Platform](https://www.ncloud.com/) Maps 사용 설정 후 Client ID 발급.
 - fondo-scope에 `NEXT_PUBLIC_NAVER_MAP_CLIENT_ID` 환경 변수 설정.
 - 지도 페이지에서 gps-map-tracker와 동일하게 스크립트 로드:  
-  `https://openapi.map.naver.com/openapi/v3/maps.js?ncpClientId=${clientId}`
+  `https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=${clientId}`
 
 ### 2.7 GPX 파싱
 
