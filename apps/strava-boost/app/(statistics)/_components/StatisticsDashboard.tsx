@@ -1,28 +1,30 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { LogOut, RefreshCw } from "lucide-react";
+import { useEffect, useState } from "react";
 import { RideTabs, SiteHeader } from "@/app/_components/SiteHeader";
-import { ActivityFilters as ActivityFiltersComponent } from "@/app/(statistics)/_components/ActivityFilters";
 import { ActivityList } from "@/app/(statistics)/_components/ActivityList";
+import { ActivitySearch } from "@/app/(statistics)/_components/ActivitySearch";
 import { OverallStats } from "@/app/(statistics)/_components/OverallStats";
 import { YearlyStats } from "@/app/(statistics)/_components/YearlyStats";
 import { useAuth } from "@/app/(statistics)/_hooks/useAuth";
-import { type ActivityFilters, filterActivities } from "@/app/(statistics)/_lib/filters";
+import {
+	rideQueryKeys,
+	useGearNames,
+	useLastSyncTime,
+	useStoredActivities,
+} from "@/app/(statistics)/_hooks/useRideData";
+import { useRideSearchParams } from "@/app/(statistics)/_hooks/useRideSearchParams";
+import { matchesActivityQuery, parseActivityQuery } from "@/app/(statistics)/_lib/activity-query";
 import { calculateStats } from "@/app/(statistics)/_lib/stats";
 import { getStravaLocalYear } from "@/lib/strava-date";
 import type { SyncProgress } from "@/lib/sync";
-import {
-	ACTIVITY_CHANGED,
-	getLastSyncTime,
-	getStoredActivities,
-	syncActivities,
-	syncActivity,
-} from "@/lib/sync";
-import type { StravaActivity } from "@/types/strava";
+import { ACTIVITY_CHANGED, syncActivities, syncActivity } from "@/lib/sync";
 
 export default function Home() {
 	const { isAuthenticated, isLoading, login, logout } = useAuth();
+	const queryClient = useQueryClient();
 	const [syncProgress, setSyncProgress] = useState<SyncProgress>({
 		status: "idle",
 		current: 0,
@@ -31,42 +33,46 @@ export default function Home() {
 	});
 	const [resyncingId, setResyncingId] = useState<number | null>(null);
 	const isSyncBusy = syncProgress.status === "syncing" || resyncingId !== null;
-	const [lastSyncTime, setLastSyncTime] = useState<Date | null>(null);
-	const [activityCount, setActivityCount] = useState<number>(0);
-	const [allActivities, setAllActivities] = useState<StravaActivity[]>([]);
-	const [filters, setFilters] = useState<ActivityFilters>({});
+	const activitiesQuery = useStoredActivities(isAuthenticated);
+	const lastSyncQuery = useLastSyncTime(isAuthenticated);
+	const allActivities = activitiesQuery.data ?? [];
+	const lastSyncTime = lastSyncQuery.data ?? null;
+	const activityCount = allActivities.length;
+	const isSyncInfoLoaded = activitiesQuery.isSuccess && lastSyncQuery.isSuccess;
+	const loadError = activitiesQuery.error ?? lastSyncQuery.error;
+	const gearNames = useGearNames(allActivities);
+	const {
+		query,
+		setQuery,
+		years: selectedYears,
+		toggleYear,
+		clearYears,
+		sort,
+		setSort,
+	} = useRideSearchParams();
 	const [showSyncDialog, setShowSyncDialog] = useState(false);
-	const [selectedYears, setSelectedYears] = useState<string[]>([]);
 	const [showStickyNav, setShowStickyNav] = useState(false);
-	const [isSyncInfoLoaded, setIsSyncInfoLoaded] = useState(false);
 
-	const loadSyncInfo = async () => {
-		const syncTime = await getLastSyncTime();
-		setLastSyncTime((previous) =>
-			previous?.getTime() === syncTime?.getTime() ? previous : syncTime,
-		);
-		const activities = await getStoredActivities();
-		setAllActivities(activities);
-		setActivityCount(activities.length);
-		setIsSyncInfoLoaded(true);
-	};
+	const loadSyncInfo = () =>
+		Promise.all([
+			queryClient.invalidateQueries({ queryKey: rideQueryKeys.activities }),
+			queryClient.invalidateQueries({ queryKey: rideQueryKeys.lastSync }),
+		]);
 
 	useEffect(() => {
 		if (!isAuthenticated) return;
+		// Cached rides show at once; these refresh them in the background when something changed.
 		const reload = () => {
-			void loadSyncInfo().catch((error: unknown) => {
-				const message = error instanceof Error ? error.message : "활동을 불러오지 못했습니다.";
-				setSyncProgress({ status: "error", current: 0, total: null, message, error: message });
-			});
+			void queryClient.invalidateQueries({ queryKey: rideQueryKeys.activities });
+			void queryClient.invalidateQueries({ queryKey: rideQueryKeys.lastSync });
 		};
-		reload();
 		window.addEventListener(ACTIVITY_CHANGED, reload);
 		window.addEventListener("focus", reload);
 		return () => {
 			window.removeEventListener(ACTIVITY_CHANGED, reload);
 			window.removeEventListener("focus", reload);
 		};
-	}, [isAuthenticated]);
+	}, [isAuthenticated, queryClient]);
 
 	// 동기화 제안 (최초 또는 24시간 경과)
 	useEffect(() => {
@@ -146,18 +152,6 @@ export default function Home() {
 		}).format(date);
 	};
 
-	// 연도 선택 토글
-	const handleYearSelect = (year: string) => {
-		setSelectedYears((prev) =>
-			prev.includes(year) ? prev.filter((y) => y !== year) : [...prev, year],
-		);
-	};
-
-	// 연도 선택 해제
-	const handleClearYears = () => {
-		setSelectedYears([]);
-	};
-
 	// 섹션으로 스크롤
 	const scrollToSection = (sectionId: string) => {
 		const element = document.getElementById(sectionId);
@@ -169,23 +163,14 @@ export default function Home() {
 		}
 	};
 
-	// 필터링된 활동 및 통계 계산
-	const filteredActivities = useMemo(() => {
-		let activities = filterActivities(allActivities, filters);
-
-		// 선택된 연도가 있으면 추가 필터링
-		if (selectedYears.length > 0) {
-			activities = activities.filter((a) =>
-				selectedYears.includes(getStravaLocalYear(a.start_date_local)),
-			);
-		}
-
-		return activities;
-	}, [allActivities, filters, selectedYears]);
-
-	const stats = useMemo(() => {
-		return calculateStats(filteredActivities);
-	}, [filteredActivities]);
+	const parsedQuery = parseActivityQuery(query);
+	const filteredActivities = allActivities.filter(
+		(activity) =>
+			matchesActivityQuery(activity, parsedQuery, { gearNames }) &&
+			(selectedYears.length === 0 ||
+				selectedYears.includes(getStravaLocalYear(activity.start_date_local))),
+	);
+	const stats = calculateStats(filteredActivities);
 
 	if (isLoading) {
 		return (
@@ -413,12 +398,21 @@ export default function Home() {
 					</div>
 				)}
 
-				{/* 필터 */}
+				{loadError && (
+					<div role="alert" className="bg-red-50 border border-red-200 rounded p-3 mb-4">
+						<p className="text-sm text-red-800">
+							{loadError instanceof Error ? loadError.message : "활동을 불러오지 못했습니다."}
+						</p>
+					</div>
+				)}
+
+				{/* 검색 */}
 				<div id="filters" className="mb-4 sm:mb-6">
-					<ActivityFiltersComponent
+					<ActivitySearch
 						activities={allActivities}
-						filters={filters}
-						onFiltersChange={setFilters}
+						gearNames={gearNames}
+						query={query}
+						onQueryChange={setQuery}
 					/>
 				</div>
 
@@ -434,8 +428,8 @@ export default function Home() {
 						<YearlyStats
 							stats={stats}
 							selectedYears={selectedYears}
-							onYearSelect={handleYearSelect}
-							onClearSelection={handleClearYears}
+							onYearSelect={toggleYear}
+							onClearSelection={clearYears}
 						/>
 					</div>
 
@@ -443,6 +437,10 @@ export default function Home() {
 					<div className="lg:col-span-2">
 						<ActivityList
 							activities={filteredActivities}
+							loading={!isSyncInfoLoaded && !loadError}
+							gearNames={gearNames}
+							sortOrder={sort}
+							onSortChange={setSort}
 							onResync={handleActivityResync}
 							syncDisabled={isSyncBusy}
 						/>
