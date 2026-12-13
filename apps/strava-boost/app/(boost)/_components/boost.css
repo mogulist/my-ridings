@@ -80,40 +80,6 @@
 	font-variant-numeric:tabular-nums;
 }
 
-.boost-header {
-	display:flex;
-	align-items:center;
-	justify-content:space-between;
-	padding:22px max(24px,calc((100% - 1160px)/2));
-	gap:16px;
-	background:var(--boost-surface);
-}
-
-.boost-logo {
-	font-size:32px;
-	font-weight:800;
-	font-style:normal;
-	letter-spacing:-1.7px;
-	text-decoration:none;
-	color:#03b3fd;
-	line-height:1;
-}
-
-.boost-logo span {
-	font-size:12px;
-	letter-spacing:0;
-	font-style:normal;
-	margin-left:14px;
-	font-weight:500;
-	color:var(--boost-muted);
-}
-
-.boost-header-actions {
-	display:flex;
-	align-items:center;
-	gap:12px;
-}
-
 .boost-main {
 	max-width:1208px;
 	margin:auto;
@@ -582,15 +548,19 @@
 .boost-service-icon[data-subject=bike] {color:#0f7a6b; background:#def5f0;}
 .boost-service-icon[data-subject=part] {color:var(--boost-muted); background:var(--boost-choice);}
 .boost-service-title h3 {display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:0; font-size:15px;}
-.boost-service-counts {display:flex; gap:6px; margin:0;}
-.boost-service-counts span {padding:3px 10px; border-radius:999px; font-size:13px; font-weight:600; color:#7a4b00; background:#fdf0e0;}
-.boost-service-counts span[data-state=due] {color:#fff; background:#a85c12;}
 .boost-maint-add {margin-top:32px;}
 .boost-maint-add-head {display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:10px;}
 .boost-maint-add-head h2 {font-size:17px;}
-.boost-maint-unmanaged {display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:12px; color:var(--boost-muted); font-size:13px;}
-.boost-maint-unmanaged > span {margin-right:4px;}
-.boost-maint-unmanaged .boost-secondary {min-height:36px; padding:6px 12px; font-size:14px;}
+.boost-maint-add-head p {margin-top:2px;}
+.boost-maint-add-head {align-items:flex-end; flex-wrap:wrap;}
+.boost-maint-add-head .boost-text {white-space:nowrap; flex-wrap:nowrap;}
+.boost-add-text {word-break:keep-all;}
+.boost-maint-unmanaged {display:flex; align-items:flex-start; gap:12px; margin-top:24px; padding:16px; border:1px solid #c9dcf3; border-radius:12px; background:var(--boost-soft);}
+.boost-maint-unmanaged .boost-starter-icon {flex-shrink:0; width:36px; height:36px; color:var(--boost-blue); background:var(--boost-surface);}
+.boost-maint-unmanaged h2 {font-size:15px; letter-spacing:-.2px;}
+.boost-maint-unmanaged p {margin-top:2px; color:var(--boost-muted); font-size:13px;}
+.boost-maint-unmanaged-actions {display:flex; flex-wrap:wrap; gap:8px; margin-top:12px;}
+.boost-maint-unmanaged .boost-secondary {min-height:36px; padding:6px 12px; font-size:14px; background:var(--boost-surface);}
 .boost-add-list {display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin:0; padding:0; list-style:none;}
 .boost-add-item {--tone:var(--boost-blue); --tone-soft:var(--boost-soft); display:flex; align-items:center; gap:10px; width:100%; height:100%; padding:10px 12px; border:1px solid var(--boost-line); border-radius:10px; background:var(--boost-surface); color:var(--boost-ink); font:inherit; text-align:left;}
 .boost-add-item .boost-starter-icon {width:34px; height:34px; flex-shrink:0;}
@@ -965,9 +935,6 @@
 	.boost-main {
 		padding:26px 16px 60px;
 	}
-	.boost-header {
-		padding:21px 16px;
-	}
 	.boost-page-title {
 		align-items:start;
 		flex-direction:column;
@@ -1013,9 +980,6 @@
 	}
 	.boost-inventory-row b {
 		font-size:12px;
-	}
-	.boost-logo span {
-		display:none;
 	}
 	.boost-welcome {
 		padding-top:28px;
@@ -1409,3 +1373,5 @@
 	.boost-dialog:not(.boost-picker) .boost-modal-actions {padding-top:4px;}
 	.boost-dialog:not(.boost-picker) .boost-modal-actions > :not(.boost-modal-cancel) {flex:1;}
 }
+
+.boost-visually-hidden {position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;}
