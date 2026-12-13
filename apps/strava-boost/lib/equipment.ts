@@ -399,6 +399,16 @@ export function serviceStatus(
 	return { task, last, km, days: used.days, daysBasis: used.basis, ratio, state: stateFor(ratio) };
 }
 
+const urgencyOrder: Record<ServiceState, number> = { due: 0, soon: 1, ok: 2, unknown: 3 };
+
+/**
+ * Sort order for the maintenance list: due, then soon, then fine, then never recorded;
+ * within a state, the one closest to its limit first. Part kinds are mixed on purpose.
+ */
+export function compareServiceUrgency(a: TaskStatus, b: TaskStatus) {
+	return urgencyOrder[a.state] - urgencyOrder[b.state] || b.ratio - a.ratio;
+}
+
 /** Products the user typed before, most recent first, optionally for one task name. */
 export function serviceProducts(garage: Garage, taskName?: string) {
 	const rules = new Map(garage.rules.map((rule) => [rule.id, rule]));

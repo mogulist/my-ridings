@@ -3,10 +3,12 @@ import type { StravaActivity } from "@/types/strava";
 import {
 	assignmentFor,
 	bikeChoices,
+	compareServiceUrgency,
 	configurationAt,
 	currentPlacement,
 	emptyGarage,
 	type Garage,
+	type TaskStatus,
 	onlySlotFor,
 	partDistance,
 	partPeriods,
@@ -588,4 +590,33 @@ test("current placement follows the latest installation and is empty in storage"
 	expect(currentPlacement(g, "c1", now)).toBeNull();
 	expect(onlySlotFor("chain")).toBe("chain");
 	expect(onlySlotFor("tire")).toBeUndefined();
+});
+test("the maintenance list puts due work first, mixing part kinds, and never-recorded rules last", () => {
+	const task = { id: "t", name: "작업", km: 100, days: null };
+	const status = (state: TaskStatus["state"], ratio: number): TaskStatus => ({
+		task,
+		last: state === "unknown" ? null : "2026-01-01T00:00:00Z",
+		km: ratio * 100,
+		days: 0,
+		daysBasis: "mounted",
+		ratio,
+		state,
+	});
+	const list = [
+		{ name: "브레이크 패드 · 기록 없음", status: status("unknown", 0) },
+		{ name: "체인 01 · 여유", status: status("ok", 0.3) },
+		{ name: "체인 02 · 곧 정비", status: status("soon", 0.85) },
+		{ name: "체인 03 · 여유지만 더 가까움", status: status("ok", 0.6) },
+		{ name: "브레이크 패드 · 정비할 때", status: status("due", 1.2) },
+	];
+
+	const sorted = [...list].sort((a, b) => compareServiceUrgency(a.status, b.status));
+
+	expect(sorted.map((item) => item.name)).toEqual([
+		"브레이크 패드 · 정비할 때",
+		"체인 02 · 곧 정비",
+		"체인 03 · 여유지만 더 가까움",
+		"체인 01 · 여유",
+		"브레이크 패드 · 기록 없음",
+	]);
 });

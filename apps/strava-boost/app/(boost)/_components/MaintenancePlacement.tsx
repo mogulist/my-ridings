@@ -11,7 +11,7 @@ import {
 } from "@/lib/equipment";
 import type { StravaActivity } from "@/types/strava";
 import { localDateTime } from "../_lib/local-date-time";
-import { ServiceDatePicker } from "./ServiceDatePicker";
+import { DatePickerField } from "./DatePickerField";
 
 export type MountChoice = { bikeId: string; date: string };
 
@@ -108,7 +108,7 @@ export function MaintenancePlacement({
 			{mount.bikeId && (
 				<div className="boost-field">
 					장착한 날짜
-					<ServiceDatePicker
+					<DatePickerField
 						label="장착한 날짜"
 						required
 						disabled={busy}

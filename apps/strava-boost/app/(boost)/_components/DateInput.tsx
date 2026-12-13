@@ -1,7 +1,7 @@
 "use client";
 
 import { localDateTime } from "../_lib/local-date-time";
-import { ServiceDatePicker } from "./ServiceDatePicker";
+import { DatePickerField } from "./DatePickerField";
 
 const toDay = (value?: string) => (value ? new Date(`${value.slice(0, 10)}T00:00`) : undefined);
 
@@ -39,7 +39,7 @@ export function DateInput({
 	}
 	return (
 		<span className="boost-date-input">
-			<ServiceDatePicker
+			<DatePickerField
 				label={label}
 				required={required}
 				disabled={disabled}

@@ -5,6 +5,7 @@ import { Bike, Cog, Ellipsis, Link2, Plus, Settings2, Trash2 } from "lucide-reac
 import { useState } from "react";
 import {
 	type ChainServiceType,
+	compareServiceUrgency,
 	currentPlacement,
 	kindLabels,
 	eventTask,
@@ -14,7 +15,7 @@ import {
 	type TaskStatus,
 } from "@/lib/equipment";
 import { PartForm } from "./EquipmentForms";
-import { MaintenanceAddStrip, MaintenanceEmptyState } from "./MaintenanceEmptyState";
+import { MaintenanceAddStrip, MaintenanceEmptyState } from "./MaintenanceStarters";
 import {
 	MaintenanceRecordForm,
 	MaintenanceRuleForm,
@@ -75,7 +76,7 @@ const fraction = ({ value, limit, unit }: Reading) =>
 const stateLabels = { soon: "곧 정비", due: "정비할 때" } as const;
 
 /** What the card is about, at a glance: the part kind, or the bike for bike-level rules. */
-export type ServiceSubject = "chain" | "bike" | "part";
+type ServiceSubject = "chain" | "bike" | "part";
 
 const subjectIcons = { chain: Link2, bike: Bike, part: Cog } as const;
 
@@ -263,7 +264,6 @@ export function Maintenance() {
 	const targetNames = new Map(
 		[...garage.parts, ...garage.bikes].map((target) => [target.id, target.name]),
 	);
-	const stateOrder = { due: 0, soon: 1, ok: 2, unknown: 3 } as const;
 	const items = garage.rules
 		.filter((rule) => !retiredIds.has(rule.targetId))
 		.map((rule) => {
@@ -276,10 +276,7 @@ export function Maintenance() {
 			};
 		})
 		// Most urgent first, whatever the part: a chain and a brake pad can sit side by side.
-		.sort(
-			(a, b) =>
-				stateOrder[a.status.state] - stateOrder[b.status.state] || b.status.ratio - a.status.ratio,
-		);
+		.sort((a, b) => compareServiceUrgency(a.status, b.status));
 	const managed = new Set(garage.rules.map((rule) => rule.targetId));
 	const unmanagedChains = chains.filter((chain) => !managed.has(chain.id));
 	const dueCount = items.filter((item) => item.status.state === "due").length;

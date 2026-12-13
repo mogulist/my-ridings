@@ -22,7 +22,7 @@ import {
 	MaintenancePlacement,
 	type MountChoice,
 } from "./MaintenancePlacement";
-import { ServiceDatePicker, todayAtMidnight } from "./ServiceDatePicker";
+import { DatePickerField, todayAtMidnight } from "./DatePickerField";
 import { useWorkspace } from "./WorkspaceContext";
 
 export type MaintenanceSetup =
@@ -43,11 +43,17 @@ type MaintenanceRuleFormProps = {
 
 type Interval = { km: string; days: string };
 
-/** "400km 유지", "60일 유지" or both, for choosing between tasks. */
-function lifetime(task: ServiceTask) {
-	const parts = [task.km && `${task.km}km`, task.days && `${task.days}일`].filter(Boolean);
-	return parts.length ? `${parts.join(" · ")} 유지` : "유효 거리 미설정";
+/** "400km", "60일" or "400km / 60일"; empty when the task has no lifetime yet. */
+function intervalText(task: ServiceTask) {
+	return [task.km && `${task.km}km`, task.days && `${task.days}일`].filter(Boolean).join(" / ");
 }
+
+/** For choosing between tasks: "400km 유지". */
+function lifetime(task: ServiceTask) {
+	const text = intervalText(task);
+	return text ? `${text} 유지` : "유효 거리 미설정";
+}
+
 const toInput = (value: number | null) => (value ? String(value) : "");
 const toNumber = (value: string) => (value ? Number(value) : null);
 
@@ -295,12 +301,7 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 							<div className="boost-interval-summary">
 								<span>
 									{[...tasks, ...cleaning]
-										.map((task) => {
-											const km = intervals[task.id]?.km ?? toInput(task.km);
-											const days = intervals[task.id]?.days ?? toInput(task.days);
-											const parts = [km && `${km}km`, days && `${days}일`].filter(Boolean);
-											return `${task.name} ${parts.join(" / ")}`;
-										})
+										.map((task) => `${task.name} ${intervalText(task)}`)
 										.join(" · ")}
 								</span>
 								<button type="button" className="boost-text" onClick={() => setShowIntervals(true)}>
@@ -314,7 +315,7 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 					<fieldset className="boost-field boost-service-date">
 						<legend>마지막 정비 · 선택</legend>
 						<div className="boost-last-service">
-							<ServiceDatePicker
+							<DatePickerField
 								label="마지막 정비 날짜"
 								placeholder="날짜 선택 안 함"
 								value={lastServiceAt}
@@ -445,7 +446,7 @@ export function MaintenanceRecordForm({
 				)}
 				<fieldset className="boost-field boost-service-date">
 					<legend>정비 날짜</legend>
-					<ServiceDatePicker label="정비 날짜" required value={at} onChange={setAt} />
+					<DatePickerField label="정비 날짜" required value={at} onChange={setAt} />
 				</fieldset>
 				<div className="boost-field">
 					<label htmlFor="boost-service-product">사용한 제품 · 선택</label>

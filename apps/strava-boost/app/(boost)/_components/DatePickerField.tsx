@@ -23,7 +23,7 @@ const dateFormat = new Intl.DateTimeFormat("ko-KR", {
 	weekday: "short",
 });
 
-type ServiceDatePickerProps = {
+type DatePickerFieldProps = {
 	value: Date | undefined;
 	onChange: (day: Date | undefined) => void;
 	required?: boolean;
@@ -41,7 +41,7 @@ type ServiceDatePickerProps = {
  * One date field that opens a calendar, so a date never takes three selects
  * and the calendar never sits open inside the form.
  */
-export function ServiceDatePicker({
+export function DatePickerField({
 	value,
 	onChange,
 	required,
@@ -50,7 +50,7 @@ export function ServiceDatePicker({
 	disabled,
 	label,
 	placeholder = "날짜 선택",
-}: ServiceDatePickerProps) {
+}: DatePickerFieldProps) {
 	const today = todayAtMidnight();
 	const last = max && max < today ? max : today;
 	const [open, setOpen] = useState(false);
