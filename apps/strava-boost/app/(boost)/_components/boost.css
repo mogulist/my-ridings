@@ -578,7 +578,7 @@
 	border-radius:12px;
 }
 .boost-service[data-state=due] {border-color:#e8c9a4;}
-.boost-service-icon {display:grid; place-items:center; width:40px; height:40px; border-radius:50%; color:var(--boost-blue); background:var(--boost-soft);}
+.boost-service-icon {display:grid; place-items:center; width:38px; height:38px; border-radius:50%; color:var(--boost-blue); background:var(--boost-soft);}
 .boost-service-icon[data-subject=bike] {color:#0f7a6b; background:#def5f0;}
 .boost-service-icon[data-subject=part] {color:var(--boost-muted); background:var(--boost-choice);}
 .boost-service-title h3 {display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:0; font-size:15px;}
@@ -604,8 +604,17 @@
 .boost-add-text {display:grid; gap:1px; min-width:0;}
 .boost-add-text strong {font-size:14px;}
 .boost-add-text span {font-size:12px; color:var(--boost-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
-.boost-service-title p {word-break:keep-all;}
-.boost-service-title p,.boost-service-reading small {margin:2px 0 0; color:var(--boost-muted); font-size:13px;}
+.boost-service-title h3 {word-break:keep-all;}
+.boost-service-meta {display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; margin:5px 0 0;}
+.boost-service-chip {display:inline-flex; align-items:center; gap:4px; padding:1px 8px; border-radius:999px; font-size:12px; line-height:20px; white-space:nowrap;}
+.boost-service-chip[data-kind=subject] {color:#fff; background:var(--boost-blue); font-weight:600;}
+.boost-service-chip[data-kind=subject][data-subject=bike] {background:#0f7a6b;}
+.boost-service-chip[data-kind=subject][data-subject=part] {background:#5b6b7a;}
+.boost-service-chip[data-kind=method] {color:#164f97; background:var(--boost-soft); font-weight:600;}
+.boost-service-chip[data-kind=place] {color:var(--boost-ink); border:1px solid var(--boost-line); line-height:18px;}
+.boost-service-chip[data-stored=true] {color:var(--boost-muted); border-style:dashed;}
+.boost-service-since {color:var(--boost-muted); font-size:12px; white-space:nowrap;}
+.boost-service-reading small {margin:2px 0 0; color:var(--boost-muted); font-size:13px;}
 .boost-service-reading {font-variant-numeric:tabular-nums;}
 .boost-service-reading p {display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:2px 8px; margin:0;}
 .boost-service-reading strong {font-size:14px;}
@@ -979,12 +988,21 @@
 		align-items:start;
 		flex-direction:column;
 	}
-	.boost-service {grid-template-columns:auto minmax(0, 1fr) auto; gap:8px 10px;}
-	.boost-service-reading {grid-column:2 / -1; grid-row:2;}
+	/* Icon, part name and actions share the first line; chips and the reading get the full width. */
+	.boost-service {grid-template-columns:auto minmax(0, 1fr) auto; gap:8px 10px; padding:12px;}
+	.boost-service-title {display:contents;}
+	.boost-service-icon {grid-column:1; grid-row:1; width:30px; height:30px;}
+	.boost-service-title h3 {grid-column:2; grid-row:1;}
+	.boost-service-actions {grid-column:3; grid-row:1;}
+	.boost-service-meta {grid-column:1 / -1; grid-row:2; margin:0;}
+	.boost-service-reading {grid-column:1 / -1; grid-row:3;}
 	.boost-service-actions {gap:0;}
 	.boost-app .boost-service-wide {display:none;}
 	.boost-app .boost-service-narrow {display:inline-flex;}
-	.boost-service-actions .boost-service-record {width:36px; padding:0;}
+	/* Both icon actions go borderless; the blue + still reads as the main one. */
+	.boost-service-actions .boost-service-record {width:36px; padding:0; border-color:transparent; background:transparent;}
+	.boost-service-actions .boost-service-record:hover:not(:disabled) {background:var(--boost-soft);}
+	.boost-service-record svg {width:20px; height:20px;}
 	.boost-service-record > span {position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap;}
 
 	.boost-ride-row,.boost-inventory-row {

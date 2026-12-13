@@ -6,6 +6,7 @@ import { useState } from "react";
 import {
 	type ChainServiceType,
 	currentPlacement,
+	kindLabels,
 	eventTask,
 	ruleTasks,
 	type ServiceRule,
@@ -82,9 +83,11 @@ type MaintenanceCardProps = {
 	rule: ServiceRule;
 	status: TaskStatus;
 	subject: ServiceSubject;
+	/** Spelled-out kind ("체인", "자전거"), so the icon is not the only clue. */
+	kindLabel: string;
 	targetName: string;
 	/** Where the target part is now; undefined for bike-level rules. */
-	placement?: string;
+	placement?: { bikeName?: string };
 	busy: boolean;
 	edit: () => void;
 	record: () => void;
@@ -95,6 +98,7 @@ function MaintenanceCard({
 	rule,
 	status,
 	subject,
+	kindLabel,
 	targetName,
 	placement,
 	busy,
@@ -112,18 +116,42 @@ function MaintenanceCard({
 	return (
 		<article className="boost-service" data-state={status.state}>
 			<span className="boost-service-icon" data-subject={subject} aria-hidden>
-				<Icon size={20} strokeWidth={1.9} />
+				<Icon size={18} strokeWidth={1.9} />
 			</span>
+			{/* The part is what tells cards apart; how it is maintained and where it sits are chips. */}
 			<div className="boost-service-title">
 				<h3>
-					{rule.name}
+					{targetName}
 					{state && (
 						<span className="boost-service-state" data-state={state}>
 							{stateLabels[state]}
 						</span>
 					)}
 				</h3>
-				<p>{[targetName, placement, since].filter(Boolean).join(" · ")}</p>
+				<p className="boost-service-meta">
+					<span className="boost-service-chip" data-kind="subject" data-subject={subject}>
+						{kindLabel}
+					</span>
+					<span className="boost-service-chip" data-kind="method">
+						{rule.name}
+					</span>
+					{placement && (
+						<span
+							className="boost-service-chip"
+							data-kind="place"
+							data-stored={!placement.bikeName}
+						>
+							{placement.bikeName ? (
+								<>
+									<Bike size={13} aria-hidden /> {placement.bikeName}
+								</>
+							) : (
+								"보관 중"
+							)}
+						</span>
+					)}
+					<span className="boost-service-since">{since}</span>
+				</p>
 			</div>
 			<div className="boost-service-reading">
 				{status.last && lead ? (
@@ -259,10 +287,12 @@ export function Maintenance() {
 	const closeDialog = () => setDialog(null);
 	const isEmpty = !items.length;
 
-	function placementLabel(targetId: string) {
+	function placementOf(targetId: string) {
 		const placement = currentPlacement(garage, targetId);
-		if (!placement) return "보관 중";
-		return garage.bikes.find((item) => item.id === placement.bikeId)?.name ?? "자전거";
+		if (!placement) return {};
+		return {
+			bikeName: garage.bikes.find((item) => item.id === placement.bikeId)?.name ?? "자전거",
+		};
 	}
 
 	function startChain() {
@@ -314,8 +344,9 @@ export function Maintenance() {
 									rule={rule}
 									status={status}
 									subject={part ? (part.kind === "chain" ? "chain" : "part") : "bike"}
+									kindLabel={part ? kindLabels[part.kind] : "자전거"}
 									targetName={targetName}
-									placement={part ? placementLabel(part.id) : undefined}
+									placement={part ? placementOf(part.id) : undefined}
 									busy={busy}
 									edit={() => setDialog({ kind: "edit", rule, serviceType })}
 									record={() => setDialog({ kind: "record", rule, taskId: status.task.id })}
