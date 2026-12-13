@@ -3,7 +3,7 @@ import { Bike as BikeIcon, LogOut, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { SiteNavigation } from "@/app/_components/SiteNavigation";
+import { RideTabs, SiteHeader } from "@/app/_components/SiteHeader";
 import { boostRequest, type CloudSession, cloudSession } from "@/app/(boost)/_lib/boost-client";
 import { emptyGarage, type Garage, isRide, validateGarage } from "@/lib/equipment";
 import { getGearInfos } from "@/lib/gear-cache";
@@ -240,58 +240,42 @@ export function BoostApp({
 	return (
 		<SaveErrorContext.Provider value={error}>
 			<div className="boost-app">
-				<header className="boost-header">
-					<Link
-						href="/"
-						onClick={(event) => {
-							if (
-								dirty.current &&
-								!window.confirm("저장하지 않은 변경 사항을 버리고 홈으로 돌아갈까요?")
-							)
-								event.preventDefault();
-						}}
-						className="boost-logo"
-						aria-label="Trace 홈"
-					>
-						Trace<span>스트라바 활동 통계</span>
-					</Link>
-					<div className="boost-header-actions">
-						{demo ? (
-							<Link href="/" className="boost-text">
+				<SiteHeader
+					active={area}
+					base={base}
+					onNavigate={() => !dirty.current || window.confirm("저장하지 않은 변경 사항을 버릴까요?")}
+					actions={
+						demo ? (
+							<Link href="/" className="trace-header-text">
 								체험 종료
 							</Link>
 						) : session?.athleteId ? (
 							<>
 								<button
 									type="button"
-									className="boost-icon"
+									className="trace-header-icon"
 									onClick={sync}
 									disabled={syncing || busy}
 									aria-label="Strava 동기화"
+									title="Strava 동기화"
 								>
-									<RefreshCw size={19} className={syncing ? "boost-spinning" : ""} />
+									<RefreshCw size={18} className={syncing ? "boost-spinning" : ""} />
 								</button>
 								<button
 									type="button"
-									className="boost-icon"
+									className="trace-header-icon"
 									aria-label="로그아웃"
+									title="로그아웃"
 									onClick={() => void logout().catch((e) => setError(e.message))}
 								>
 									<LogOut size={18} />
 								</button>
 							</>
-						) : (
-							<span className="boost-muted">라이딩과 장비의 기록</span>
-						)}
-					</div>
-				</header>
-				<SiteNavigation
-					ridePage="assignments"
-					active={area}
-					base={base}
-					onNavigate={() => !dirty.current || window.confirm("저장하지 않은 변경 사항을 버릴까요?")}
+						) : null
+					}
 				/>
 				<main className="boost-main">
+					{area === "statistics" && <RideTabs base={base} current="assignments" />}
 					{demo && (
 						<div className="boost-demo-label">
 							체험용 데이터 · 변경은 실제 기록에 반영되지 않습니다.

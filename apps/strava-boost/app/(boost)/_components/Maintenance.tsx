@@ -15,7 +15,7 @@ import {
 	type TaskStatus,
 } from "@/lib/equipment";
 import { PartForm } from "./EquipmentForms";
-import { MaintenanceAddStrip, MaintenanceEmptyState } from "./MaintenanceStarters";
+import { MaintenanceAddStrip, MaintenanceEmptyState, UnmanagedChains } from "./MaintenanceStarters";
 import {
 	MaintenanceRecordForm,
 	MaintenanceRuleForm,
@@ -279,8 +279,6 @@ export function Maintenance() {
 		.sort((a, b) => compareServiceUrgency(a.status, b.status));
 	const managed = new Set(garage.rules.map((rule) => rule.targetId));
 	const unmanagedChains = chains.filter((chain) => !managed.has(chain.id));
-	const dueCount = items.filter((item) => item.status.state === "due").length;
-	const soonCount = items.filter((item) => item.status.state === "soon").length;
 	const closeDialog = () => setDialog(null);
 	const isEmpty = !items.length;
 
@@ -322,16 +320,7 @@ export function Maintenance() {
 			{isEmpty ? (
 				<MaintenanceEmptyState busy={busy} onChain={startChain} />
 			) : (
-				<section className="boost-service-section" aria-labelledby="service-list">
-					<div className="boost-section-head">
-						<h2 id="service-list">정비 목록 · {items.length}개</h2>
-						{(dueCount > 0 || soonCount > 0) && (
-							<p className="boost-service-counts">
-								{dueCount > 0 && <span data-state="due">정비할 때 {dueCount}</span>}
-								{soonCount > 0 && <span data-state="soon">곧 정비 {soonCount}</span>}
-							</p>
-						)}
-					</div>
+				<section className="boost-service-section" aria-label={`정비 ${items.length}개`}>
 					<div className="boost-service-list">
 						{items.map(({ rule, part, status, serviceType }) => {
 							const targetName = targetNames.get(rule.targetId) ?? "보관된 부품";
@@ -359,12 +348,17 @@ export function Maintenance() {
 					</p>
 				</section>
 			)}
+			{!isEmpty && unmanagedChains.length > 0 && (
+				<UnmanagedChains
+					busy={busy}
+					chains={unmanagedChains}
+					onSetup={(targetId) => setDialog({ kind: "create", targetId })}
+				/>
+			)}
 			{!isEmpty && (
 				<MaintenanceAddStrip
 					busy={busy}
 					onChain={startChain}
-					unmanagedChains={unmanagedChains}
-					onSetup={(targetId) => setDialog({ kind: "create", targetId })}
 					onRegister={() => setDialog({ kind: "register" })}
 				/>
 			)}

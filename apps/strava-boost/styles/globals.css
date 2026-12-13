@@ -17,10 +17,151 @@
 	}
 }
 
-.trace-primary-nav { display:flex; gap:24px; border-bottom:1px solid #d8e2eb; margin-bottom:20px; }
-.trace-primary-nav a,.trace-primary-nav button { padding:12px 2px; color:#526b80; text-decoration:none; font-size:14px; font-weight:600; }
-.trace-primary-nav button { border:0; background:transparent; }
-.trace-primary-nav :is(a,button)[aria-current] { color:#175bb4; font-weight:700; }
-.trace-primary-nav :is(a,button):focus-visible { outline:3px solid #4387de; outline-offset:3px; }
-.boost-app > .trace-primary-nav { padding:0 max(24px,calc((100% - 1160px)/2)); margin:0; background:#fff; }
-@media(max-width:720px) { .boost-app > .trace-primary-nav { padding:0 16px; } }
+/* Shared header: one sticky bar on every Trace page. */
+.trace-header {
+	--trace-header-height:56px;
+	position:sticky;
+	top:0;
+	z-index:40;
+	background:rgb(255 255 255 / .92);
+	backdrop-filter:saturate(1.6) blur(10px);
+	border-bottom:1px solid #d8e2eb;
+	font-family:"Avenir Next","Apple SD Gothic Neo",Pretendard,sans-serif;
+}
+.trace-header-bar {
+	display:flex;
+	align-items:center;
+	gap:32px;
+	max-width:1208px;
+	height:var(--trace-header-height);
+	margin:0 auto;
+	padding:0 24px;
+}
+.trace-logo {
+	display:inline-flex;
+	align-items:center;
+	gap:9px;
+	color:#0f2536;
+	font-size:20px;
+	font-weight:800;
+	letter-spacing:-.6px;
+	text-decoration:none;
+}
+.trace-logo-mark {
+	display:grid;
+	place-items:center;
+	width:24px;
+	height:24px;
+	border-radius:7px;
+	color:#fff;
+	background:linear-gradient(135deg,#03b3fd 0%,#175bb4 100%);
+	box-shadow:0 1px 2px rgb(23 91 180 / .3);
+}
+.trace-header-nav {
+	display:flex;
+	align-self:stretch;
+	gap:4px;
+}
+.trace-header-nav a {
+	position:relative;
+	display:flex;
+	align-items:center;
+	padding:0 12px;
+	color:#526b80;
+	font-size:14.5px;
+	font-weight:600;
+	text-decoration:none;
+	transition:color .15s;
+}
+.trace-header-nav a:hover { color:#0f2536; }
+.trace-header-nav a[aria-current] { color:#0f2536; }
+.trace-header-nav a[aria-current]::after {
+	content:"";
+	position:absolute;
+	left:12px;
+	right:12px;
+	bottom:-1px;
+	height:2px;
+	border-radius:2px 2px 0 0;
+	background:#175bb4;
+}
+.trace-header-actions {
+	display:flex;
+	align-items:center;
+	gap:4px;
+	margin-left:auto;
+}
+.trace-header-icon {
+	display:inline-grid;
+	place-items:center;
+	width:38px;
+	height:38px;
+	padding:0;
+	border:0;
+	border-radius:9px;
+	background:transparent;
+	color:#526b80;
+	text-decoration:none;
+	cursor:pointer;
+}
+.trace-header-icon:hover:not(:disabled) { color:#0f2536; background:#eef3f7; }
+.trace-header-icon:disabled { opacity:.45; cursor:default; }
+.trace-header-text {
+	padding:8px 12px;
+	border-radius:9px;
+	color:#175bb4;
+	font-size:14px;
+	font-weight:600;
+	text-decoration:none;
+}
+.trace-header-text:hover { background:#e8f1fc; }
+.trace-header :focus-visible { outline:3px solid #4387de; outline-offset:2px; }
+.trace-menu-button, .trace-mobile-menu, .trace-menu-backdrop { display:none; }
+
+/* Pages inside an area, such as ride statistics and bulk assignment. */
+.trace-subnav { display:flex; gap:24px; border-bottom:1px solid #d8e2eb; margin-bottom:20px; }
+.trace-subnav a { padding:12px 2px; color:#526b80; text-decoration:none; font-size:14px; font-weight:600; }
+.trace-subnav a[aria-current] { color:#175bb4; font-weight:700; box-shadow:inset 0 -2px #175bb4; }
+.trace-subnav a:focus-visible { outline:3px solid #4387de; outline-offset:3px; }
+
+@media(max-width:720px) {
+	.trace-header-bar { gap:12px; padding:0 8px 0 16px; }
+	.trace-header-nav { display:none; }
+	.trace-menu-button { display:inline-grid; }
+	.trace-mobile-menu {
+		position:absolute;
+		top:100%;
+		left:0;
+		right:0;
+		z-index:1;
+		display:grid;
+		padding:6px 8px 10px;
+		background:#fff;
+		border-bottom:1px solid #d8e2eb;
+		box-shadow:0 12px 24px rgb(15 37 54 / .12);
+	}
+	.trace-mobile-menu a {
+		display:flex;
+		align-items:center;
+		min-height:48px;
+		padding:0 12px;
+		border-radius:10px;
+		color:#20394e;
+		font-size:16px;
+		font-weight:600;
+		text-decoration:none;
+	}
+	.trace-mobile-menu a[aria-current] { color:#175bb4; background:#e8f1fc; }
+	/* Absolute, not fixed: the header's backdrop-filter would contain a fixed child. */
+	.trace-menu-backdrop {
+		display:block;
+		position:absolute;
+		top:100%;
+		left:0;
+		right:0;
+		height:100dvh;
+		border:0;
+		background:rgb(15 37 54 / .25);
+		cursor:default;
+	}
+}

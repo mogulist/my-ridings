@@ -101,35 +101,26 @@ export function MaintenanceEmptyState({ busy, onChain }: MaintenanceEmptyStatePr
 	);
 }
 
-type MaintenanceAddStripProps = {
+type UnmanagedChainsProps = {
 	busy: boolean;
-	onChain: () => void;
-	/** Chains without any maintenance yet, offered as one-click setups. */
-	unmanagedChains: { id: string; name: string }[];
+	chains: { id: string; name: string }[];
 	onSetup: (targetId: string) => void;
-	onRegister: () => void;
 };
 
-/** Stays below the list so another kind of maintenance can be added at any time. */
-export function MaintenanceAddStrip({
-	busy,
-	onChain,
-	unmanagedChains,
-	onSetup,
-	onRegister,
-}: MaintenanceAddStripProps) {
+/** Chains the user owns but has not set up yet, set apart so they read as a to-do, not a menu. */
+export function UnmanagedChains({ busy, chains, onSetup }: UnmanagedChainsProps) {
 	return (
-		<section className="boost-maint-add" aria-labelledby="maintenance-add-title">
-			<div className="boost-maint-add-head">
-				<h2 id="maintenance-add-title">정비 추가</h2>
-				<button type="button" className="boost-text" disabled={busy} onClick={onRegister}>
-					<Plus size={15} aria-hidden /> 새 체인 등록
-				</button>
-			</div>
-			{unmanagedChains.length > 0 && (
-				<div className="boost-maint-unmanaged">
-					<span>정비를 설정하지 않은 체인</span>
-					{unmanagedChains.map((chain) => (
+		<section className="boost-maint-unmanaged" aria-labelledby="maintenance-unmanaged-title">
+			<span className="boost-starter-icon" aria-hidden>
+				<Link2 size={18} strokeWidth={1.9} />
+			</span>
+			<div>
+				<h2 id="maintenance-unmanaged-title">
+					아직 정비를 설정하지 않은 체인이 {chains.length}개 있어요
+				</h2>
+				<p>함께 챙기면 체인마다 다음 정비 시점을 알려드려요.</p>
+				<div className="boost-maint-unmanaged-actions">
+					{chains.map((chain) => (
 						<button
 							key={chain.id}
 							type="button"
@@ -137,11 +128,34 @@ export function MaintenanceAddStrip({
 							disabled={busy}
 							onClick={() => onSetup(chain.id)}
 						>
-							<Link2 size={15} aria-hidden /> {chain.name}
+							<Plus size={15} aria-hidden /> {chain.name}
 						</button>
 					))}
 				</div>
-			)}
+			</div>
+		</section>
+	);
+}
+
+type MaintenanceAddStripProps = {
+	busy: boolean;
+	onChain: () => void;
+	onRegister: () => void;
+};
+
+/** Stays below the list so another kind of maintenance can be added at any time. */
+export function MaintenanceAddStrip({ busy, onChain, onRegister }: MaintenanceAddStripProps) {
+	return (
+		<section className="boost-maint-add" aria-labelledby="maintenance-add-title">
+			<div className="boost-maint-add-head">
+				<div>
+					<h2 id="maintenance-add-title">또 어떤 정비를 챙겨볼까요?</h2>
+					<p className="boost-muted">부품을 고르면 정비 방식과 주기를 정할 수 있어요.</p>
+				</div>
+				<button type="button" className="boost-text" disabled={busy} onClick={onRegister}>
+					<Plus size={15} aria-hidden /> 새 체인 등록
+				</button>
+			</div>
 			<ul className="boost-add-list">
 				{starters.map(({ id, title, action, Icon, tone, ready }) => (
 					<li key={id}>
