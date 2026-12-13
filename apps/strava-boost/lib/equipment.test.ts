@@ -3,10 +3,13 @@ import type { StravaActivity } from "@/types/strava";
 import {
 	assignmentFor,
 	bikeChoices,
+	bikeStart,
 	compareServiceUrgency,
 	configurationAt,
 	currentPlacement,
 	emptyGarage,
+	installedSince,
+	installSince,
 	type Garage,
 	type TaskStatus,
 	onlySlotFor,
@@ -619,4 +622,58 @@ test("the maintenance list puts due work first, mixing part kinds, and never-rec
 		"체인 01 · 여유",
 		"브레이크 패드 · 기록 없음",
 	]);
+});
+
+test("a bike starts on its saved date, otherwise its first ride or installation, else unknown", () => {
+	const g = fixture();
+	g.installations = [];
+	const activities = [
+		ride(1, "2026-03-05T09:30:00Z", 1000, "b1"),
+		ride(2, "2026-01-20T09:30:00Z", 1000, "b1"),
+	];
+	const firstDay = new Date("2026-01-20T09:30:00Z");
+	firstDay.setHours(0, 0, 0, 0);
+	expect(bikeStart(g, activities, "a")).toEqual({
+		at: firstDay.toISOString(),
+		source: "firstRide",
+	});
+	expect(bikeStart(g, activities, "b")).toBeNull();
+	g.installations = fixture().installations;
+	g.installations[0].at = "2026-01-10T08:00:00Z";
+	expect(bikeStart(g, activities, "a")).toEqual({
+		at: "2026-01-10T08:00:00.000Z",
+		source: "firstInstall",
+	});
+	g.bikes[0].usedFrom = "2025-12-24";
+	expect(bikeStart(g, activities, "a")).toEqual({
+		at: new Date("2025-12-24T00:00").toISOString(),
+		source: "saved",
+	});
+});
+
+test("a part that came with the bike is installed from the bike's start and its start date moves back", () => {
+	const g = fixture();
+	g.parts.push({
+		id: "w1",
+		name: "순정 휠셋",
+		kind: "wheelset",
+		startedAt: "2026-11-01T00:00:00Z",
+		initialKm: 0,
+		retiredAt: null,
+	});
+	const now = Date.parse("2026-11-10T00:00:00Z");
+
+	const next = installSince(g, "a", "2026-01-15T00:00:00Z", "wheelset", "w1");
+
+	expect(next.parts.find((part) => part.id === "w1")?.startedAt).toBe("2026-01-15T00:00:00Z");
+	expect(installedSince(next, "a", "wheelset", now)).toBe(Date.parse("2026-01-15T00:00:00Z"));
+	// The later full record keeps the wheelset too, so the tires and chain are unchanged.
+	expect(configurationAt(next, "a", "2026-11-01T00:00:00Z")).toEqual({
+		tire_front: "t1",
+		tire_rear: "t2",
+		chain: "c1",
+		wheelset: "w1",
+	});
+	expect(installedSince(next, "a", "chain", now)).toBe(Date.parse("2026-02-01T00:00:00Z"));
+	expect(installedSince(next, "a", "handlebar", now)).toBeNull();
 });

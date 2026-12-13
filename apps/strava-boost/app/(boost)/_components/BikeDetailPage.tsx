@@ -1,15 +1,16 @@
 "use client";
 import { useState, useRef, useCallback } from "react";
-import { slots } from "@/lib/equipment";
+import { bikeStart, slots } from "@/lib/equipment";
 import { BikeForm } from "./EquipmentForms";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useWorkspace } from "./WorkspaceContext";
 import { BikeInstalledParts } from "./BikeInstalledParts";
 import { ConfigurationSummary } from "./ConfigurationSummary";
+import { localDateTime } from "../_lib/local-date-time";
 
 export function BikeDetailPage() {
-	const { garage, busy, save, base, setDirty } = useWorkspace();
+	const { garage, activities, busy, save, base, setDirty } = useWorkspace();
 	const { bikeId: id } = useParams<{ bikeId: string }>();
 	const bike = garage.bikes.find((b) => b.id === id);
 	const [editingId, setEditingId] = useState<string | null>(null);
@@ -28,6 +29,7 @@ export function BikeDetailPage() {
 				<Link href={base + "/equipment/bikes"}>자전거 목록</Link>
 			</>
 		);
+	const start = bikeStart(garage, activities, bike.id);
 	const records = garage.installations
 		.filter((i) => i.bikeId === id)
 		.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
@@ -76,9 +78,42 @@ export function BikeDetailPage() {
 						<div>
 							<dt>사용 기간</dt>
 							<dd>
-								{bike.usedFrom || bike.usedUntil
-									? (bike.usedFrom || "시작일 미상") + " ~ " + (bike.usedUntil || "현재")
-									: "미입력"}
+								{bike.usedFrom ? (
+									`${bike.usedFrom} ~ ${bike.usedUntil || "현재"}`
+								) : start ? (
+									// Strava has no purchase date, so the first ride is the best guess.
+									<span className="boost-start-suggestion">
+										<span>
+											{start.source === "firstRide" ? "첫 라이딩" : "첫 장착 기록"}{" "}
+											{new Date(start.at).toLocaleDateString("ko-KR")}부터
+											{bike.usedUntil ? ` ~ ${bike.usedUntil}` : " · 시작일 미입력"}
+										</span>
+										<button
+											type="button"
+											className="boost-text"
+											disabled={busy}
+											onClick={() =>
+												void save({
+													...garage,
+													bikes: garage.bikes.map((item) =>
+														item.id === bike.id
+															? {
+																	...item,
+																	usedFrom: localDateTime(new Date(start.at)).slice(0, 10),
+																}
+															: item,
+													),
+												})
+											}
+										>
+											이날을 시작일로 저장
+										</button>
+									</span>
+								) : bike.usedUntil ? (
+									`시작일 미상 ~ ${bike.usedUntil}`
+								) : (
+									"미입력"
+								)}
 							</dd>
 						</div>
 						<div>
