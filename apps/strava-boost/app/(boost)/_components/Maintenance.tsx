@@ -1,7 +1,7 @@
 "use client";
 
 import * as Popover from "@radix-ui/react-popover";
-import { Ellipsis, Plus, Settings2, Trash2 } from "lucide-react";
+import { Bike, Cog, Ellipsis, Link2, Plus, Settings2, Trash2 } from "lucide-react";
 import { useState } from "react";
 import {
 	type ChainServiceType,
@@ -13,7 +13,7 @@ import {
 	type TaskStatus,
 } from "@/lib/equipment";
 import { PartForm } from "./EquipmentForms";
-import { MaintenanceEmptyState } from "./MaintenanceEmptyState";
+import { MaintenanceAddStrip, MaintenanceEmptyState } from "./MaintenanceEmptyState";
 import {
 	MaintenanceRecordForm,
 	MaintenanceRuleForm,
@@ -73,12 +73,18 @@ const fraction = ({ value, limit, unit }: Reading) =>
 
 const stateLabels = { soon: "곧 정비", due: "정비할 때" } as const;
 
+/** What the card is about, at a glance: the part kind, or the bike for bike-level rules. */
+export type ServiceSubject = "chain" | "bike" | "part";
+
+const subjectIcons = { chain: Link2, bike: Bike, part: Cog } as const;
+
 type MaintenanceCardProps = {
 	rule: ServiceRule;
 	status: TaskStatus;
-	/** Shown before the rule name when the card is not under its target's heading. */
+	subject: ServiceSubject;
 	targetName: string;
-	showTargetName: boolean;
+	/** Where the target part is now; undefined for bike-level rules. */
+	placement?: string;
 	busy: boolean;
 	edit: () => void;
 	record: () => void;
@@ -88,8 +94,9 @@ type MaintenanceCardProps = {
 function MaintenanceCard({
 	rule,
 	status,
+	subject,
 	targetName,
-	showTargetName,
+	placement,
 	busy,
 	edit,
 	record,
@@ -98,22 +105,25 @@ function MaintenanceCard({
 	const [menuOpen, setMenuOpen] = useState(false);
 	const state = status.state === "soon" || status.state === "due" ? status.state : undefined;
 	const [lead, other] = readingsFor(status);
-	const title = showTargetName ? `${targetName} · ${rule.name}` : rule.name;
 	const since = status.last
-		? `${ruleTasks(rule).length > 1 ? status.task.name : "마지막 정비"} · ${shortDate.format(new Date(status.last))}`
-		: "정비 기록 없음";
+		? `${ruleTasks(rule).length > 1 ? status.task.name : "마지막 정비"} ${shortDate.format(new Date(status.last))}`
+		: "기록 없음";
+	const Icon = subjectIcons[subject];
 	return (
 		<article className="boost-service" data-state={status.state}>
+			<span className="boost-service-icon" data-subject={subject} aria-hidden>
+				<Icon size={20} strokeWidth={1.9} />
+			</span>
 			<div className="boost-service-title">
-				<h4>
-					{title}
+				<h3>
+					{rule.name}
 					{state && (
 						<span className="boost-service-state" data-state={state}>
 							{stateLabels[state]}
 						</span>
 					)}
-				</h4>
-				<p>{since}</p>
+				</h3>
+				<p>{[targetName, placement, since].filter(Boolean).join(" · ")}</p>
 			</div>
 			<div className="boost-service-reading">
 				{status.last && lead ? (
@@ -199,34 +209,49 @@ export function Maintenance() {
 	const [dialog, setDialog] = useState<MaintenanceDialog | null>(null);
 
 	const chains = garage.parts.filter((part) => part.kind === "chain" && !part.retiredAt);
-	const chainIds = new Set(chains.map((part) => part.id));
 	const retiredIds = new Set(garage.parts.filter((part) => part.retiredAt).map((part) => part.id));
 	const targetNames = new Map(
 		[...garage.parts, ...garage.bikes].map((target) => [target.id, target.name]),
 	);
-	const sortedRules = garage.rules
+	const stateOrder = { due: 0, soon: 1, ok: 2, unknown: 3 } as const;
+	const items = garage.rules
 		.filter((rule) => !retiredIds.has(rule.targetId))
-		.map((rule) => ({
-			rule,
-			status: serviceStatus(garage, activities, rule),
-			serviceType: chainIds.has(rule.targetId) ? chainServiceTypeForRule(rule) : undefined,
-		}))
-		.map((item) => ({
-			...item,
-			// Method-based rules on a chain, such as a separate deep clean, sit with that chain.
-			onChain: chainIds.has(item.rule.targetId) && Boolean(item.rule.method || item.serviceType),
-		}))
-		.sort((a, b) => b.status.ratio - a.status.ratio);
-	const otherRules = sortedRules.filter((item) => !item.onChain);
+		.map((rule) => {
+			const part = garage.parts.find((item) => item.id === rule.targetId);
+			return {
+				rule,
+				part,
+				status: serviceStatus(garage, activities, rule),
+				serviceType: part?.kind === "chain" ? chainServiceTypeForRule(rule) : undefined,
+			};
+		})
+		// Most urgent first, whatever the part: a chain and a brake pad can sit side by side.
+		.sort(
+			(a, b) =>
+				stateOrder[a.status.state] - stateOrder[b.status.state] || b.status.ratio - a.status.ratio,
+		);
+	const managed = new Set(garage.rules.map((rule) => rule.targetId));
+	const unmanagedChains = chains.filter((chain) => !managed.has(chain.id));
+	const dueCount = items.filter((item) => item.status.state === "due").length;
+	const soonCount = items.filter((item) => item.status.state === "soon").length;
 	const closeDialog = () => setDialog(null);
-	const isEmpty = !garage.rules.length;
+	const isEmpty = !items.length;
 
 	function placementLabel(targetId: string) {
-		if (!garage.parts.some((part) => part.id === targetId)) return undefined;
 		const placement = currentPlacement(garage, targetId);
 		if (!placement) return "보관 중";
-		const bike = garage.bikes.find((item) => item.id === placement.bikeId);
-		return `${bike?.name ?? "자전거"}에 장착 중`;
+		return garage.bikes.find((item) => item.id === placement.bikeId)?.name ?? "자전거";
+	}
+
+	function startChain() {
+		if (!chains.length) return setDialog({ kind: "register" });
+		const first = unmanagedChains[0] ?? chains[0];
+		setDialog({
+			kind: "create",
+			targetId: first.id,
+			choices:
+				chains.length > 1 ? [first, ...chains.filter((chain) => chain !== first)] : undefined,
+		});
 	}
 
 	function removeRule(rule: ServiceRule, targetName: string) {
@@ -243,110 +268,55 @@ export function Maintenance() {
 		});
 	}
 
-	function renderCard(
-		{ rule, status, serviceType }: (typeof sortedRules)[number],
-		showTargetName: boolean,
-	) {
-		return (
-			<MaintenanceCard
-				key={rule.id}
-				rule={rule}
-				status={status}
-				targetName={targetNames.get(rule.targetId) ?? "보관된 부품"}
-				showTargetName={showTargetName}
-				busy={busy}
-				edit={() => setDialog({ kind: "edit", rule, serviceType })}
-				record={() => setDialog({ kind: "record", rule, taskId: status.task.id })}
-				remove={() => removeRule(rule, targetNames.get(rule.targetId) ?? "보관된 부품")}
-			/>
-		);
-	}
-
 	return (
 		<section className="boost-maintenance" aria-label="정비 주기">
-			{isEmpty && (
-				<MaintenanceEmptyState
-					busy={busy}
-					onChain={() =>
-						setDialog(
-							chains.length
-								? {
-										kind: "create",
-										targetId: chains[0].id,
-										choices: chains.length > 1 ? chains : undefined,
-									}
-								: { kind: "register" },
-						)
-					}
-				/>
-			)}
-			{!isEmpty && (
-				<section className="boost-service-section" aria-labelledby="chain-maintenance">
+			{isEmpty ? (
+				<MaintenanceEmptyState busy={busy} onChain={startChain} />
+			) : (
+				<section className="boost-service-section" aria-labelledby="service-list">
 					<div className="boost-section-head">
-						<h2 id="chain-maintenance">체인 관리 · {chains.length}개</h2>
-						<button
-							type="button"
-							className="boost-secondary"
-							disabled={busy}
-							onClick={() => setDialog({ kind: "register" })}
-						>
-							<Plus size={16} aria-hidden />
-							체인 등록
-						</button>
+						<h2 id="service-list">정비 목록 · {items.length}개</h2>
+						{(dueCount > 0 || soonCount > 0) && (
+							<p className="boost-service-counts">
+								{dueCount > 0 && <span data-state="due">정비할 때 {dueCount}</span>}
+								{soonCount > 0 && <span data-state="soon">곧 정비 {soonCount}</span>}
+							</p>
+						)}
 					</div>
-					{!chains.length && (
-						<p className="boost-service-empty">체인을 등록해 왁싱이나 오일링 기록을 시작하세요.</p>
-					)}
 					<div className="boost-service-list">
-						{chains.map((chain) => {
-							const rules = sortedRules.filter(
-								(item) => item.rule.targetId === chain.id && item.onChain,
-							);
+						{items.map(({ rule, part, status, serviceType }) => {
+							const targetName = targetNames.get(rule.targetId) ?? "보관된 부품";
 							return (
-								<article key={chain.id} className="boost-chain-entry">
-									<header>
-										<h3>{chain.name}</h3>
-										<span>{placementLabel(chain.id)}</span>
-									</header>
-									{rules.length ? (
-										rules.map((item) => renderCard(item, false))
-									) : (
-										<div className="boost-service-unset">
-											<span>관리 미설정</span>
-											<button
-												type="button"
-												className="boost-secondary"
-												disabled={busy}
-												onClick={() => setDialog({ kind: "create", targetId: chain.id })}
-											>
-												관리 설정
-											</button>
-										</div>
-									)}
-								</article>
+								<MaintenanceCard
+									key={rule.id}
+									rule={rule}
+									status={status}
+									subject={part ? (part.kind === "chain" ? "chain" : "part") : "bike"}
+									targetName={targetName}
+									placement={part ? placementLabel(part.id) : undefined}
+									busy={busy}
+									edit={() => setDialog({ kind: "edit", rule, serviceType })}
+									record={() => setDialog({ kind: "record", rule, taskId: status.task.id })}
+									remove={() => removeRule(rule, targetName)}
+								/>
 							);
 						})}
 					</div>
-				</section>
-			)}
-			{otherRules.length > 0 && (
-				<section
-					className="boost-service-section boost-service-other"
-					aria-labelledby="other-service"
-				>
-					<div className="boost-section-head">
-						<h2 id="other-service">그 외 정비</h2>
-					</div>
-					<div className="boost-chain-entry">
-						{otherRules.map((item) => renderCard(item, true))}
-					</div>
+					<p className="boost-footnote">
+						위에서부터 정비가 임박한 순서입니다. 거리와 기간 중 기준에 더 가까운 쪽을 표시하며, 정비
+						후 거리는 해당 부품을 사용한 라이딩으로, 장착 기간은 자전거에 장착되어 있던 날만
+						계산합니다.
+					</p>
 				</section>
 			)}
 			{!isEmpty && (
-				<p className="boost-footnote">
-					거리와 기간 중 먼저 도달한 기준을 표시합니다. 정비 후 거리는 해당 부품을 사용한
-					라이딩으로, 장착 기간은 자전거에 장착되어 있던 날만 계산합니다.
-				</p>
+				<MaintenanceAddStrip
+					busy={busy}
+					onChain={startChain}
+					unmanagedChains={unmanagedChains}
+					onSetup={(targetId) => setDialog({ kind: "create", targetId })}
+					onRegister={() => setDialog({ kind: "register" })}
+				/>
 			)}
 			{garage.services.length > 0 && (
 				<details className="boost-history">

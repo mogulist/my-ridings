@@ -100,3 +100,69 @@ export function MaintenanceEmptyState({ busy, onChain }: MaintenanceEmptyStatePr
 		</section>
 	);
 }
+
+type MaintenanceAddStripProps = {
+	busy: boolean;
+	onChain: () => void;
+	/** Chains without any maintenance yet, offered as one-click setups. */
+	unmanagedChains: { id: string; name: string }[];
+	onSetup: (targetId: string) => void;
+	onRegister: () => void;
+};
+
+/** Stays below the list so another kind of maintenance can be added at any time. */
+export function MaintenanceAddStrip({
+	busy,
+	onChain,
+	unmanagedChains,
+	onSetup,
+	onRegister,
+}: MaintenanceAddStripProps) {
+	return (
+		<section className="boost-maint-add" aria-labelledby="maintenance-add-title">
+			<div className="boost-maint-add-head">
+				<h2 id="maintenance-add-title">정비 추가</h2>
+				<button type="button" className="boost-text" disabled={busy} onClick={onRegister}>
+					<Plus size={15} aria-hidden /> 새 체인 등록
+				</button>
+			</div>
+			{unmanagedChains.length > 0 && (
+				<div className="boost-maint-unmanaged">
+					<span>정비를 설정하지 않은 체인</span>
+					{unmanagedChains.map((chain) => (
+						<button
+							key={chain.id}
+							type="button"
+							className="boost-secondary"
+							disabled={busy}
+							onClick={() => onSetup(chain.id)}
+						>
+							<Link2 size={15} aria-hidden /> {chain.name}
+						</button>
+					))}
+				</div>
+			)}
+			<ul className="boost-add-list">
+				{starters.map(({ id, title, action, Icon, tone, ready }) => (
+					<li key={id}>
+						<button
+							type="button"
+							className="boost-add-item"
+							data-tone={tone}
+							disabled={busy || !ready}
+							onClick={id === "chain" ? onChain : undefined}
+						>
+							<span className="boost-starter-icon" aria-hidden>
+								<Icon size={18} strokeWidth={1.9} />
+							</span>
+							<span className="boost-add-text">
+								<strong>{title}</strong>
+								<span>{ready ? action : "준비 중"}</span>
+							</span>
+						</button>
+					</li>
+				))}
+			</ul>
+		</section>
+	);
+}
