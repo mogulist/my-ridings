@@ -604,6 +604,7 @@
 .boost-add-text {display:grid; gap:1px; min-width:0;}
 .boost-add-text strong {font-size:14px;}
 .boost-add-text span {font-size:12px; color:var(--boost-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.boost-service-title p {word-break:keep-all;}
 .boost-service-title p,.boost-service-reading small {margin:2px 0 0; color:var(--boost-muted); font-size:13px;}
 .boost-service-reading {font-variant-numeric:tabular-nums;}
 .boost-service-reading p {display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:2px 8px; margin:0;}
@@ -615,9 +616,12 @@
 .boost-service-reading progress::-moz-progress-bar {background:var(--bar-color,var(--boost-blue));}
 .boost-service[data-state=soon] progress {--bar-color:#d98a1c;}
 .boost-service[data-state=due] progress {--bar-color:#a85c12;}
-.boost-service-actions {display:flex; align-items:center; gap:2px;}
-.boost-service-actions .boost-secondary {min-height:36px; padding:6px 12px; font-size:14px;}
-.boost-service-actions .boost-icon {min-height:40px; min-width:40px; padding:8px;}
+.boost-service-actions {display:flex; align-items:center; gap:6px;}
+.boost-service-actions .boost-secondary {gap:5px; min-height:36px; padding:6px 12px; font-size:14px;}
+.boost-service-actions .boost-icon {min-height:36px; min-width:36px; padding:8px;}
+.boost-service-record {color:var(--boost-blue);}
+.boost-service-remove:hover:not(:disabled) {color:#b3261e; background:#fdecea;}
+.boost-service-narrow {display:none;}
 .boost-service-menu {z-index:80; display:grid; min-width:150px; padding:6px; border:1px solid #d8e2eb; border-radius:10px; background:#fff; box-shadow:0 10px 30px #20394e26; font:14px/1.4 "Avenir Next","Apple SD Gothic Neo",sans-serif;}
 .boost-service-menu button {display:flex; align-items:center; gap:8px; min-height:40px; padding:8px 10px; border:0; border-radius:6px; background:none; color:#20394e; font:inherit; text-align:left; cursor:pointer;}
 .boost-service-menu button:hover,.boost-service-menu button:focus-visible {background:#eef3f8; outline:none;}
@@ -975,8 +979,13 @@
 		align-items:start;
 		flex-direction:column;
 	}
-	.boost-service {grid-template-columns:auto minmax(0, 1fr) auto; gap:8px 12px;}
+	.boost-service {grid-template-columns:auto minmax(0, 1fr) auto; gap:8px 10px;}
 	.boost-service-reading {grid-column:2 / -1; grid-row:2;}
+	.boost-service-actions {gap:0;}
+	.boost-app .boost-service-wide {display:none;}
+	.boost-app .boost-service-narrow {display:inline-flex;}
+	.boost-service-actions .boost-service-record {width:36px; padding:0;}
+	.boost-service-record > span {position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap;}
 
 	.boost-ride-row,.boost-inventory-row {
 		gap:10px;

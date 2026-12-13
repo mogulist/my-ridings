@@ -156,18 +156,40 @@ function MaintenanceCard({
 			<div className="boost-service-actions">
 				<button
 					type="button"
-					className="boost-secondary"
+					className="boost-secondary boost-service-record"
 					disabled={busy}
 					onClick={record}
 					aria-label={`정비 기록, ${targetName} ${rule.name}`}
+					title="정비 기록"
 				>
-					<Plus size={15} aria-hidden /> 기록
+					<Plus size={16} aria-hidden />
+					<span>기록</span>
+				</button>
+				{/* Wide screens show every action; narrow ones fold the rarer two into a menu. */}
+				<button
+					type="button"
+					className="boost-secondary boost-service-wide"
+					disabled={busy}
+					onClick={edit}
+					aria-label={`관리 설정, ${targetName} ${rule.name}`}
+				>
+					<Settings2 size={15} aria-hidden /> 설정
+				</button>
+				<button
+					type="button"
+					className="boost-icon boost-service-wide boost-service-remove"
+					disabled={busy}
+					onClick={remove}
+					aria-label={`정비 삭제, ${targetName} ${rule.name}`}
+					title="정비 삭제"
+				>
+					<Trash2 size={17} aria-hidden />
 				</button>
 				<Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
 					<Popover.Trigger asChild>
 						<button
 							type="button"
-							className="boost-icon"
+							className="boost-icon boost-service-narrow"
 							disabled={busy}
 							aria-label={`더 보기, ${targetName} ${rule.name}`}
 							title="더 보기"
