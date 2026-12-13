@@ -1308,3 +1308,18 @@
 .boost-reading-header {justify-content:flex-start;}
 .boost-reading-header > strong {margin-right:auto;}
 .boost-maint-start + .boost-service-section {margin-top:28px;}
+
+/* Maintenance: setup form */
+.boost-placement {padding:10px 12px; border-radius:8px; background:var(--boost-soft); font-size:14px;}
+.boost-placement-form > select {min-height:44px;}
+.boost-method-list {display:grid; gap:8px;}
+.boost-method-option {display:flex; align-items:flex-start; gap:10px; padding:12px; border:1px solid var(--boost-line); border-radius:10px; background:var(--boost-surface); cursor:pointer;}
+.boost-method-option:has(input:checked) {border-color:var(--boost-blue); background:var(--boost-soft);}
+.boost-method-option:has(input:focus-visible) {outline:2px solid var(--boost-blue); outline-offset:2px;}
+.boost-method-option input {margin-top:3px; flex-shrink:0;}
+.boost-method-option span {display:flex; flex-direction:column; gap:2px;}
+.boost-method-option strong {font-size:15px;}
+.boost-method-option small {color:var(--boost-muted); font-size:13px; font-weight:400;}
+.boost-check {display:flex; align-items:center; gap:8px; min-height:44px; margin-top:4px; font-size:14px;}
+.boost-task-interval + .boost-task-interval {margin-top:12px;}
+.boost-task-interval > strong {display:block; margin-bottom:6px; font-size:14px;}

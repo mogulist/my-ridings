@@ -197,6 +197,18 @@ export function partPeriods(garage: Garage, partId: string, now = Date.now()) {
 	return periods.sort((a, b) => b.start - a.start);
 }
 
+/** Where a part is mounted now, or null while it is off every bike. */
+export function currentPlacement(garage: Garage, partId: string, now = Date.now()) {
+	const period = partPeriods(garage, partId, now).find((item) => item.current);
+	return period ? { bikeId: period.bikeId, since: period.start } : null;
+}
+
+/** The single slot a part kind fits, or undefined when the user must pick (front or rear tire). */
+export function onlySlotFor(kind: PartKind) {
+	const matches = (Object.keys(slots) as Slot[]).filter((slot) => slots[slot].kind === kind);
+	return matches.length === 1 ? matches[0] : undefined;
+}
+
 export function configurationAt(garage: Garage, bikeId: string, at: string): Configuration {
 	return (
 		garage.installations
@@ -390,7 +402,13 @@ export function serviceStatus(
 	});
 	const known = tasks.filter((status) => status.state !== "unknown");
 	const next = known.length
-		? known.reduce((top, status) => (status.ratio > top.ratio ? status : top))
+		? known.reduce((top, status) =>
+				// On a tie the more frequent, lower-level task comes due first.
+				status.ratio > top.ratio ||
+				(status.ratio === top.ratio && status.task.level < top.task.level)
+					? status
+					: top,
+			)
 		: tasks.reduce((top, status) => (status.task.level > top.task.level ? status : top));
 	return { ...next, tasks };
 }

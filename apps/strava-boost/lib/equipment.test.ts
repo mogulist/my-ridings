@@ -4,8 +4,10 @@ import {
 	assignmentFor,
 	bikeChoices,
 	configurationAt,
+	currentPlacement,
 	emptyGarage,
 	type Garage,
+	onlySlotFor,
 	partDistance,
 	partPeriods,
 	preferredBikeId,
@@ -559,4 +561,37 @@ test("catalog tasks are copies and the optional deep clean sits above lubricatio
 	expect(dry.tasks[0].km).toBe(150);
 	expect(methodTasks(serviceMethods.chain![0], { deepClean: true })).toHaveLength(2);
 	expect(findServiceMethod("wet-oil")?.legacyType).toBe("chain-oiling");
+});
+
+test("current placement follows the latest installation and is empty in storage", () => {
+	const g = fixture();
+	const now = Date.parse("2026-02-25T00:00:00Z");
+	expect(currentPlacement(g, "c1", now)).toEqual({
+		bikeId: "a",
+		since: Date.parse("2026-02-01T00:00:00Z"),
+	});
+	g.installations.push({ id: "off", bikeId: "a", at: "2026-02-10T00:00:00Z", parts: {} });
+	expect(currentPlacement(g, "c1", now)).toBeNull();
+	expect(onlySlotFor("chain")).toBe("chain");
+	expect(onlySlotFor("tire")).toBeUndefined();
+});
+
+test("with no distance yet the more frequent lower-level task leads", () => {
+	const g = fixture();
+	const rule = {
+		id: "wax",
+		targetId: "c1",
+		name: "핫 왁싱 + 드립 보충",
+		km: null,
+		days: null,
+		tasks: [
+			{ id: "hot-wax", name: "핫 왁싱", level: 2, km: 800, days: null },
+			{ id: "drip-wax", name: "드립 왁스 보충", level: 1, km: 150, days: null },
+		],
+	};
+	g.rules = [rule];
+	g.services = [
+		{ id: "s1", ruleId: "wax", taskId: "hot-wax", at: "2026-02-05T00:00:00Z", note: "" },
+	];
+	expect(serviceStatus(g, [], rule, Date.parse("2026-02-05T00:00:00Z")).task.id).toBe("drip-wax");
 });
