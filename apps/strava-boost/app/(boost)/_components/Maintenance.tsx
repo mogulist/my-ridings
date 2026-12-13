@@ -113,6 +113,7 @@ function MaintenanceCard({
 		<article className="boost-service">
 			<div className="boost-service-summary">
 				<h3>{showRuleName ? `${targetName} · ${rule.name}` : rule.name}</h3>
+				{status.tasks.length > 1 && <p className="boost-muted">다음 작업 · {status.task.name}</p>}
 				<p>
 					{status.last
 						? `마지막 정비 · ${new Date(status.last).toLocaleDateString("ko-KR")}`
@@ -155,14 +156,14 @@ function MaintenanceCard({
 					label="주행 거리"
 					unit="km"
 					value={status.km}
-					limit={rule.km}
+					limit={status.task.km}
 					hasRecord={Boolean(status.last)}
 				/>
 				<ServiceMetric
-					label="경과 기간"
+					label={status.daysBasis === "mounted" ? "장착 기간" : "경과 기간"}
 					unit="일"
 					value={status.days}
-					limit={rule.days}
+					limit={status.task.days}
 					hasRecord={Boolean(status.last)}
 				/>
 			</div>
@@ -304,8 +305,8 @@ export function Maintenance() {
 			)}
 			{!isEmpty && (
 				<p className="boost-footnote">
-					거리와 기간 중 먼저 도달한 기준을 표시합니다. 정비 후 거리는 해당 부품을 사용한 라이딩으로
-					계산합니다.
+					거리와 기간 중 먼저 도달한 기준을 표시합니다. 정비 후 거리는 해당 부품을 사용한
+					라이딩으로, 장착 기간은 자전거에 장착되어 있던 날만 계산합니다.
 				</p>
 			)}
 			{garage.services.length > 0 && (
