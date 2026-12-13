@@ -61,15 +61,49 @@ export const chainServiceNames = {
 } as const;
 export type ChainServiceType = keyof typeof chainServiceNames;
 
+/**
+ * One action the user can record for a rule, such as a hot wax or a drip-wax top-up.
+ * `km` and `days` say how long the action lasts: the latest action sets the next service.
+ */
+export type ServiceTask = {
+	id: string;
+	name: string;
+	/** Distance the action lasts (유효 거리). */
+	km: number | null;
+	/** Days on a bike the action lasts (유효 기간). */
+	days: number | null;
+	/** Count calendar days even while the part is off the bike, e.g. drying tire sealant. */
+	calendarDays?: boolean;
+};
+
+/**
+ * One counter of maintenance for one target. Its tasks are interchangeable actions with
+ * different lifetimes; something that accumulates separately, like a periodic deep clean,
+ * is its own rule. Rules without `tasks` were stored before tasks existed: their own name,
+ * km and days describe the only task.
+ */
 export type ServiceRule = {
 	id: string;
 	targetId: string;
 	name: string;
+	/** Older clients read this to accept chain rules; it no longer drives behaviour. */
 	type?: ChainServiceType;
+	/** Catalog method the tasks were created from, kept for display and later defaults. */
+	method?: string;
+	tasks?: ServiceTask[];
 	km: number | null;
 	days: number | null;
 };
-export type ServiceEvent = { id: string; ruleId: string; at: string; note: string };
+export type ServiceEvent = {
+	id: string;
+	ruleId: string;
+	/** Missing on records made before tasks existed: they count as the rule's first task. */
+	taskId?: string;
+	at: string;
+	note: string;
+	/** Product as the user typed it, reused as a suggestion for later records. */
+	product?: string;
+};
 export type Garage = {
 	bikes: Bike[];
 	parts: Part[];
@@ -166,6 +200,18 @@ export function partPeriods(garage: Garage, partId: string, now = Date.now()) {
 		}
 	}
 	return periods.sort((a, b) => b.start - a.start);
+}
+
+/** Where a part is mounted now, or null while it is off every bike. */
+export function currentPlacement(garage: Garage, partId: string, now = Date.now()) {
+	const period = partPeriods(garage, partId, now).find((item) => item.current);
+	return period ? { bikeId: period.bikeId, since: period.start } : null;
+}
+
+/** The single slot a part kind fits, or undefined when the user must pick (front or rear tire). */
+export function onlySlotFor(kind: PartKind) {
+	const matches = (Object.keys(slots) as Slot[]).filter((slot) => slots[slot].kind === kind);
+	return matches.length === 1 ? matches[0] : undefined;
 }
 
 export function configurationAt(garage: Garage, bikeId: string, at: string): Configuration {
@@ -265,34 +311,115 @@ export function partDistance(
 	return meters / 1000 + (since ? 0 : part.initialKm);
 }
 
+/** Every rule as tasks: a rule stored before methods existed becomes one task with its own id. */
+export function ruleTasks(rule: ServiceRule): ServiceTask[] {
+	if (rule.tasks?.length) return rule.tasks;
+	return [{ id: rule.id, name: rule.name, km: rule.km, days: rule.days }];
+}
+
+/** The task an event recorded; records without a known task count as the rule's first task. */
+export function eventTask(rule: ServiceRule, event: ServiceEvent): ServiceTask {
+	const tasks = ruleTasks(rule);
+	return tasks.find((task) => task.id === event.taskId) ?? tasks[0];
+}
+
+const DAY = 86400000;
+
+/** Days since `since`, counting only time on a bike unless the task follows the calendar. */
+function usageDays(
+	garage: Garage,
+	part: Part | undefined,
+	since: number,
+	now: number,
+	calendarDays = false,
+) {
+	const calendar = {
+		days: Math.max(0, Math.floor((now - since) / DAY)),
+		basis: "calendar" as const,
+	};
+	if (!part || calendarDays) return calendar;
+	const periods = partPeriods(garage, part.id, now);
+	// Parts tracked only through ride assignments have no installation history to follow.
+	if (!periods.length) return calendar;
+	const mounted = periods.reduce(
+		(sum, period) => sum + Math.max(0, period.end - Math.max(period.start, since)),
+		0,
+	);
+	return { days: Math.floor(mounted / DAY), basis: "mounted" as const };
+}
+
+export type ServiceState = "unknown" | "ok" | "soon" | "due";
+export type TaskStatus = {
+	/** The latest recorded task, whose lifetime sets the next service; the first task before any record. */
+	task: ServiceTask;
+	last: string | null;
+	km: number;
+	days: number;
+	/** "mounted" skips days the part spent off every bike. */
+	daysBasis: "mounted" | "calendar";
+	ratio: number;
+	state: ServiceState;
+};
+
+const stateFor = (ratio: number): ServiceState =>
+	ratio >= 1 ? "due" : ratio >= 0.8 ? "soon" : "ok";
+
+/** Distance and time since the latest record, measured against that record's task lifetime. */
 export function serviceStatus(
 	garage: Garage,
 	activities: StravaActivity[],
 	rule: ServiceRule,
 	now = Date.now(),
-) {
+): TaskStatus {
 	const part = garage.parts.find((p) => p.id === rule.targetId);
-	const events = garage.services
+	const event = garage.services
 		.filter((e) => e.ruleId === rule.id && Date.parse(e.at) <= now)
-		.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-	const last = events[0]?.at;
+		.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
 	// Existing mileage does not establish a last service date. Ask for a baseline.
-	if (!last) return { last: null, km: 0, days: 0, ratio: 0, state: "unknown" as const };
+	if (!event)
+		return {
+			task: ruleTasks(rule)[0],
+			last: null,
+			km: 0,
+			days: 0,
+			daysBasis: "calendar",
+			ratio: 0,
+			state: "unknown",
+		};
+	const task = eventTask(rule, event);
+	const last = event.at;
 	const km = part
 		? partDistance(garage, activities, part.id, last)
 		: activities.reduce((sum, a) => {
 				if (activityTime(a) < Date.parse(last) || isIndoorRide(a)) return sum;
 				return sum + (assignmentFor(garage, a)?.bikeId === rule.targetId ? a.distance / 1000 : 0);
 			}, 0);
-	const days = Math.max(0, Math.floor((now - Date.parse(last)) / 86400000));
-	const ratio = Math.max(rule.km ? km / rule.km : 0, rule.days ? days / rule.days : 0);
-	return {
-		last,
-		km,
-		days,
-		ratio,
-		state: ratio >= 1 ? ("due" as const) : ratio >= 0.8 ? ("soon" as const) : ("ok" as const),
-	};
+	const used = usageDays(garage, part, Date.parse(last), now, task.calendarDays);
+	const ratio = Math.max(task.km ? km / task.km : 0, task.days ? used.days / task.days : 0);
+	return { task, last, km, days: used.days, daysBasis: used.basis, ratio, state: stateFor(ratio) };
+}
+
+const urgencyOrder: Record<ServiceState, number> = { due: 0, soon: 1, ok: 2, unknown: 3 };
+
+/**
+ * Sort order for the maintenance list: due, then soon, then fine, then never recorded;
+ * within a state, the one closest to its limit first. Part kinds are mixed on purpose.
+ */
+export function compareServiceUrgency(a: TaskStatus, b: TaskStatus) {
+	return urgencyOrder[a.state] - urgencyOrder[b.state] || b.ratio - a.ratio;
+}
+
+/** Products the user typed before, most recent first, optionally for one task name. */
+export function serviceProducts(garage: Garage, taskName?: string) {
+	const rules = new Map(garage.rules.map((rule) => [rule.id, rule]));
+	const products: string[] = [];
+	for (const event of [...garage.services].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))) {
+		const rule = rules.get(event.ruleId);
+		if (!event.product || !rule) continue;
+		if (taskName && eventTask(rule, event).name !== taskName) continue;
+		if (!products.includes(event.product)) products.push(event.product);
+	}
+	return products;
 }
 
 export function validateConfiguration(garage: Garage, config: Configuration, at?: string): void {
@@ -355,6 +482,7 @@ export function validateGarage(value: unknown): asserts value is Garage {
 		typeof v === "string" && v.trim().length > 0 && v.length <= max;
 	const date = (v: unknown): v is string => typeof v === "string" && Number.isFinite(Date.parse(v));
 	const number = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
+	const interval = (v: unknown) => v === null || (number(v) && v > 0);
 	for (const key of arrays) {
 		if (
 			!Array.isArray(g[key]) ||
@@ -468,19 +596,43 @@ export function validateGarage(value: unknown): asserts value is Garage {
 				(typeof r.type !== "string" ||
 					!Object.hasOwn(chainServiceNames, r.type) ||
 					part?.kind !== "chain")) ||
-			(r.km !== null && (!number(r.km) || r.km === 0)) ||
-			(r.days !== null && (!number(r.days) || r.days === 0)) ||
-			(!r.type && !r.km && !r.days)
+			!interval(r.km) ||
+			!interval(r.days) ||
+			(r.method !== undefined && !text(r.method, 60)) ||
+			(r.tasks === undefined && !r.type && !r.km && !r.days)
 		)
 			throw new Error("정비 대상과 거리 또는 기간을 입력해 주세요.");
+		if (r.tasks !== undefined) {
+			if (!Array.isArray(r.tasks) || !r.tasks.length || r.tasks.length > 6)
+				throw new Error("정비 작업을 확인해 주세요.");
+			for (const t of r.tasks)
+				if (
+					!t ||
+					typeof t !== "object" ||
+					!text(t.id, 100) ||
+					!text(t.name, 60) ||
+					!interval(t.km) ||
+					!interval(t.days) ||
+					(!t.km && !t.days) ||
+					(t.calendarDays !== undefined && typeof t.calendarDays !== "boolean")
+				)
+					throw new Error("정비 작업의 이름과 거리 또는 기간을 확인해 주세요.");
+			if (new Set(r.tasks.map((t) => t.id)).size !== r.tasks.length)
+				throw new Error("정비 작업이 중복됩니다.");
+		}
 	}
-	for (const s of g.services)
+	const rules = new Map(g.rules.map((r) => [r.id, r]));
+	for (const s of g.services) {
+		const rule = rules.get(s.ruleId);
 		if (
-			!g.rules.some((r) => r.id === s.ruleId) ||
+			!rule ||
 			!date(s.at) ||
 			Date.parse(s.at) > Date.now() ||
 			typeof s.note !== "string" ||
-			s.note.length > 2000
+			s.note.length > 2000 ||
+			(s.taskId !== undefined && !ruleTasks(rule).some((t) => t.id === s.taskId)) ||
+			(s.product !== undefined && !text(s.product, 80))
 		)
 			throw new Error("정비 기록을 확인해 주세요.");
+	}
 }

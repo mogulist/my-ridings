@@ -102,6 +102,7 @@ export function BikeForm({ garage, save, close, busy, bike, onDirty }: BikeFormP
 			<div className="boost-field">
 				<span>사용 시작일 · 선택</span>
 				<DateInput
+					label="사용 시작일"
 					disabled={busy}
 					value={usedFrom}
 					onChange={setUsedFrom}
@@ -111,6 +112,7 @@ export function BikeForm({ garage, save, close, busy, bike, onDirty }: BikeFormP
 			<div className="boost-field">
 				<span>사용 종료일 · 선택</span>
 				<DateInput
+					label="사용 종료일"
 					disabled={busy}
 					value={usedUntil}
 					onChange={setUsedUntil}
@@ -326,15 +328,16 @@ export function PartForm({
 						))}
 					</select>
 				</label>
-				<label className="boost-field">
+				<div className="boost-field">
 					추적 시작일
 					<DateInput
+						label="추적 시작일"
 						value={started}
 						onChange={setStarted}
 						max={localDateTime(new Date()).slice(0, 10)}
 						required
 					/>
-				</label>
+				</div>
 				<label className="boost-field">
 					추적 시작 전 사용 거리 · km
 					<input
@@ -361,9 +364,10 @@ export function PartForm({
 					/>
 				</label>
 				{editing && (
-					<label className="boost-field">
+					<div className="boost-field">
 						사용 종료 일시 · 선택
 						<DateInput
+							label="사용 종료 일시"
 							withTime
 							value={retired}
 							min={`${started}T00:00`}
@@ -375,7 +379,7 @@ export function PartForm({
 								? "장착된 부품은 자전거 상세에서 먼저 분리하고 종료해 주세요."
 								: "보관 중인 부품은 종료하지 않아도 됩니다."}
 						</span>
-					</label>
+					</div>
 				)}
 
 				{editing && (

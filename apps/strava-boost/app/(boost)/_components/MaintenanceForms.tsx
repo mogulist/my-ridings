@@ -1,13 +1,38 @@
 "use client";
 
 import { useState } from "react";
-import { type ChainServiceType, chainServiceNames, type ServiceRule } from "@/lib/equipment";
+import {
+	type ChainServiceType,
+	type ServiceRule,
+	type ServiceTask,
+	ruleTasks,
+	serviceProducts,
+	validateGarage,
+} from "@/lib/equipment";
+import {
+	deepCleanMethod,
+	findServiceMethod,
+	methodTasks,
+	serviceMethods,
+} from "@/lib/maintenance-methods";
 import { Modal, ModalActions } from "./Modal";
-import { ServiceDatePicker, todayAtMidnight } from "./ServiceDatePicker";
+import {
+	applyMount,
+	defaultMount,
+	MaintenancePlacement,
+	type MountChoice,
+} from "./MaintenancePlacement";
+import { DatePickerField, todayAtMidnight } from "./DatePickerField";
 import { useWorkspace } from "./WorkspaceContext";
 
 export type MaintenanceSetup =
-	| { kind: "create"; serviceType?: never; targetId: string }
+	| {
+			kind: "create";
+			serviceType?: never;
+			targetId: string;
+			/** When given, the form lets the user choose which target to set up. */
+			choices?: { id: string; name: string }[];
+	  }
 	| { kind: "edit"; rule: ServiceRule; serviceType?: ChainServiceType };
 
 type MaintenanceRuleFormProps = {
@@ -16,81 +41,202 @@ type MaintenanceRuleFormProps = {
 	close: () => void;
 };
 
+type Interval = { km: string; days: string };
+
+/** "400km", "60일" or "400km / 60일"; empty when the task has no lifetime yet. */
+function intervalText(task: ServiceTask) {
+	return [task.km && `${task.km}km`, task.days && `${task.days}일`].filter(Boolean).join(" / ");
+}
+
+/** For choosing between tasks: "400km 유지". */
+function lifetime(task: ServiceTask) {
+	const text = intervalText(task);
+	return text ? `${text} 유지` : "유효 거리 미설정";
+}
+
+const toInput = (value: number | null) => (value ? String(value) : "");
+const toNumber = (value: string) => (value ? Number(value) : null);
+
 export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRuleFormProps) {
-	const { garage, busy, save } = useWorkspace();
+	const { garage, activities, busy, save } = useWorkspace();
 	const rule = setup.kind === "edit" ? setup.rule : null;
-	const [method, setMethod] = useState<ChainServiceType>();
-	const serviceName = setup.kind === "edit" ? setup.rule.name : "체인 관리";
-	const [name, setName] = useState(serviceName);
-	const [km, setKm] = useState(rule?.km ? String(rule.km) : "");
-	const [days, setDays] = useState(rule?.days ? String(rule.days) : "");
+	const [targetId, setTargetId] = useState(
+		setup.kind === "create" ? setup.targetId : setup.rule.targetId,
+	);
+	const part = garage.parts.find((item) => item.id === targetId);
+	const methods = (part && serviceMethods[part.kind]) ?? [];
+	const [methodId, setMethodId] = useState<string>();
+	const method = findServiceMethod(methodId);
+	const [deepClean, setDeepClean] = useState(false);
+	const [name, setName] = useState(rule?.name ?? "");
+	const [intervals, setIntervals] = useState<Record<string, Interval>>({});
+	// New setups usually keep the defaults; editing an existing rule is mostly about these numbers.
+	const [showIntervals, setShowIntervals] = useState(Boolean(rule));
 	const [lastServiceAt, setLastServiceAt] = useState<Date>();
+	const [lastTaskId, setLastTaskId] = useState<string>();
+	const [mount, setMount] = useState<MountChoice | null>(() =>
+		part ? defaultMount(garage, activities, part) : null,
+	);
+	const [error, setError] = useState("");
 
-	return (
-		<Modal busy={busy} title={rule ? `${serviceName} 주기 수정` : "체인 관리 설정"} close={close}>
-			<form
-				className="boost-form"
-				onSubmit={async (event) => {
-					event.preventDefault();
-					if (
-						busy ||
-						!name.trim() ||
-						(setup.kind === "create" ? !method : !setup.serviceType && !km && !days)
-					)
-						return;
+	const baseTasks: ServiceTask[] = rule ? ruleTasks(rule) : method ? methodTasks(method) : [];
+	const withIntervals = (task: ServiceTask) => {
+		const value = intervals[task.id];
+		return value ? { ...task, km: toNumber(value.km), days: toNumber(value.days) } : task;
+	};
+	const tasks = baseTasks.map(withIntervals);
+	// A periodic deep clean builds up regardless of lubrication, so it becomes a rule of its own.
+	const cleaning =
+		!rule && method?.allowsDeepClean && deepClean
+			? methodTasks(deepCleanMethod).map(withIntervals)
+			: [];
+	const lastTask = tasks.find((task) => task.id === lastTaskId) ?? tasks[0];
+	// Rules stored before methods could rely on their chain type without thresholds.
+	const intervalsOptional = Boolean(rule && !rule.tasks && rule.type);
+	const ready =
+		Boolean(tasks.length) &&
+		(rule ? Boolean(name.trim()) : Boolean(method)) &&
+		(intervalsOptional || [...tasks, ...cleaning].every((task) => task.km || task.days));
 
-					const thresholds = { km: km ? Number(km) : null, days: days ? Number(days) : null };
-					const next: ServiceRule =
-						setup.kind === "edit"
-							? {
-									...setup.rule,
-									...thresholds,
-									name: name.trim(),
-									...(setup.serviceType && { type: setup.serviceType }),
-								}
-							: {
-									id: crypto.randomUUID(),
-									targetId: setup.targetId,
-									type: method,
-									name: chainServiceNames[method!],
-									...thresholds,
-								};
-					const rules = rule
-						? garage.rules.map((item) => (item.id === rule.id ? next : item))
-						: [...garage.rules, next];
-					const services = lastServiceAt
+	function changeTarget(id: string) {
+		setTargetId(id);
+		const next = garage.parts.find((item) => item.id === id);
+		setMount(next ? defaultMount(garage, activities, next) : null);
+		setError("");
+	}
+
+	function buildRule(): ServiceRule {
+		if (rule) {
+			const updated = { ...rule, name: name.trim() };
+			if (rule.tasks) return { ...updated, tasks };
+			return { ...updated, km: tasks[0].km, days: tasks[0].days };
+		}
+		return {
+			id: crypto.randomUUID(),
+			targetId,
+			name: method!.name,
+			method: method!.id,
+			...(method!.legacyType && { type: method!.legacyType }),
+			tasks,
+			km: null,
+			days: null,
+		};
+	}
+
+	async function submit() {
+		if (busy || !ready) return;
+		try {
+			const next = buildRule();
+			const extra: ServiceRule[] = cleaning.length
+				? [
+						{
+							id: crypto.randomUUID(),
+							targetId,
+							name: deepCleanMethod.name,
+							method: deepCleanMethod.id,
+							tasks: cleaning,
+							km: null,
+							days: null,
+						},
+					]
+				: [];
+			const mounted = part ? applyMount(garage, part, mount) : garage;
+			const changed = {
+				...mounted,
+				rules: rule
+					? garage.rules.map((item) => (item.id === rule.id ? next : item))
+					: [...garage.rules, next, ...extra],
+				services:
+					lastServiceAt && lastTask
 						? [
 								...garage.services,
 								{
 									id: crypto.randomUUID(),
 									ruleId: next.id,
+									taskId: next.tasks ? lastTask.id : undefined,
 									at: lastServiceAt.toISOString(),
 									note: "",
 								},
 							]
-						: garage.services;
+						: garage.services,
+			};
+			validateGarage(changed);
+			if (await save(changed)) close();
+		} catch (cause) {
+			setError(cause instanceof Error ? cause.message : "정비 설정을 저장하지 못했습니다.");
+		}
+	}
 
-					if (await save({ ...garage, rules, services })) close();
+	return (
+		<Modal busy={busy} title={rule ? `${rule.name} 설정` : "체인 관리 설정"} close={close}>
+			<form
+				className="boost-form"
+				onSubmit={(event) => {
+					event.preventDefault();
+					void submit();
 				}}
 			>
-				<p>
-					<strong>{targetName}</strong>
-				</p>
-				{setup.kind === "create" && (
+				{setup.kind === "create" && setup.choices ? (
+					<label className="boost-field">
+						체인 선택
+						<select value={targetId} onChange={(event) => changeTarget(event.target.value)}>
+							{setup.choices.map((choice) => (
+								<option key={choice.id} value={choice.id}>
+									{choice.name}
+								</option>
+							))}
+						</select>
+					</label>
+				) : (
+					<p>
+						<strong>{targetName}</strong>
+					</p>
+				)}
+				{part && (
+					<MaintenancePlacement
+						garage={garage}
+						activities={activities}
+						part={part}
+						mount={mount}
+						onChange={(value) => {
+							setMount(value);
+							setError("");
+						}}
+						busy={busy}
+					/>
+				)}
+				{!rule && (
 					<fieldset className="boost-service-date">
 						<legend>관리 방식</legend>
-						{(["chain-waxing", "chain-oiling"] as const).map((type) => (
-							<label className="boost-method-choice" key={type}>
+						<div className="boost-method-list" data-compact>
+							{methods.map((item) => (
+								<label className="boost-method-option" key={item.id}>
+									<input
+										type="radio"
+										name="method"
+										required
+										checked={methodId === item.id}
+										onChange={() => {
+											setMethodId(item.id);
+											setIntervals({});
+										}}
+									/>
+									<strong>{item.name}</strong>
+								</label>
+							))}
+						</div>
+						{/* Only the chosen method's description, so five cards don't stack up. */}
+						{method && <p className="boost-muted boost-method-note">{method.description}</p>}
+						{method?.allowsDeepClean && (
+							<label className="boost-check">
 								<input
-									type="radio"
-									name="method"
-									required
-									checked={method === type}
-									onChange={() => setMethod(type)}
+									type="checkbox"
+									checked={deepClean}
+									onChange={(event) => setDeepClean(event.target.checked)}
 								/>
-								{chainServiceNames[type]}
+								주기적으로 완전 세척하기 · 윤활과 따로 셉니다
 							</label>
-						))}
+						)}
 					</fieldset>
 				)}
 				{rule && (
@@ -104,55 +250,106 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 						/>
 					</label>
 				)}
-				{!rule && (
+				{tasks.length > 0 && (
 					<fieldset className="boost-field boost-service-date">
-						<legend>마지막 정비 날짜 · 선택</legend>
-						<ServiceDatePicker value={lastServiceAt} onChange={setLastServiceAt} />
+						<legend>유효 거리·기간</legend>
+						{showIntervals ? (
+							<>
+								<div className="boost-interval-table">
+									{[...tasks, ...cleaning].map((task) => {
+										const value = {
+											km: intervals[task.id]?.km ?? toInput(task.km),
+											days: intervals[task.id]?.days ?? toInput(task.days),
+										};
+										const set = (next: Partial<Interval>) =>
+											setIntervals((current) => ({ ...current, [task.id]: { ...value, ...next } }));
+										return (
+											<div className="boost-interval-row" key={task.id}>
+												<span>{task.name}</span>
+												<label>
+													<input
+														type="number"
+														min="1"
+														step="1"
+														aria-label={`${task.name} 유효 거리`}
+														value={value.km}
+														onChange={(event) => set({ km: event.target.value })}
+													/>
+													km
+												</label>
+												<label>
+													<input
+														type="number"
+														min="1"
+														step="1"
+														aria-label={`${task.name} 유효 기간`}
+														value={value.days}
+														onChange={(event) => set({ days: event.target.value })}
+													/>
+													일
+												</label>
+											</div>
+										);
+									})}
+								</div>
+								<p className="boost-muted">
+									마지막에 한 작업의 거리나 기간에 도달하면 안내합니다. 둘 다 적으면 먼저 도달한
+									쪽을 따르고, 기간은 {part ? "자전거에 장착된 날만" : "날짜로"} 셉니다.
+								</p>
+							</>
+						) : (
+							<div className="boost-interval-summary">
+								<span>
+									{[...tasks, ...cleaning]
+										.map((task) => `${task.name} ${intervalText(task)}`)
+										.join(" · ")}
+								</span>
+								<button type="button" className="boost-text" onClick={() => setShowIntervals(true)}>
+									변경
+								</button>
+							</div>
+						)}
+					</fieldset>
+				)}
+				{!rule && lastTask && (
+					<fieldset className="boost-field boost-service-date">
+						<legend>마지막 정비 · 선택</legend>
+						<div className="boost-last-service">
+							<DatePickerField
+								label="마지막 정비 날짜"
+								placeholder="날짜 선택 안 함"
+								value={lastServiceAt}
+								onChange={setLastServiceAt}
+							/>
+							{/* Which task was done only matters once there is a date to count from. */}
+							{lastServiceAt && tasks.length > 1 && (
+								<select
+									aria-label="그때 한 작업"
+									value={lastTask.id}
+									onChange={(event) => setLastTaskId(event.target.value)}
+								>
+									{tasks.map((task) => (
+										<option key={task.id} value={task.id}>
+											{task.name}
+										</option>
+									))}
+								</select>
+							)}
+						</div>
 						<span className="boost-muted">
-							선택한 날짜의 라이딩부터 해당 체인의 주행 거리를 집계합니다.
+							{lastServiceAt
+								? "이날 한 작업의 유효 거리로, 이날 라이딩부터 다시 셉니다."
+								: "비워 두면 첫 정비를 기록할 때부터 셉니다."}
 						</span>
 					</fieldset>
 				)}
-				<fieldset className="boost-field boost-service-date">
-					<legend>
-						다음 정비 안내{setup.kind === "create" || setup.serviceType ? " · 선택" : ""}
-					</legend>
-					<p className="boost-muted">
-						마지막 정비 이후 입력한 거리나 기간에 도달하면 정비 현황에 표시합니다. 둘 다 입력하면
-						먼저 도달한 기준을 적용합니다.
+				{error && (
+					<p role="alert" className="boost-error">
+						{error}
 					</p>
-					<div className="boost-form-grid">
-						<label className="boost-field">
-							몇 km 주행 후
-							<input
-								type="number"
-								min="1"
-								step="1"
-								value={km}
-								onChange={(event) => setKm(event.target.value)}
-							/>
-						</label>
-						<label className="boost-field">
-							며칠 후
-							<input
-								type="number"
-								min="1"
-								step="1"
-								value={days}
-								onChange={(event) => setDays(event.target.value)}
-							/>
-						</label>
-					</div>
-				</fieldset>
+				)}
 				<ModalActions busy={busy}>
-					<button
-						className="boost-primary"
-						disabled={
-							busy ||
-							!name.trim() ||
-							(setup.kind === "create" ? !method : !setup.serviceType && !km && !days)
-						}
-					>
+					<button className="boost-primary" disabled={busy || !ready}>
 						설정 저장
 					</button>
 				</ModalActions>
@@ -163,17 +360,35 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 
 type MaintenanceRecordFormProps = {
 	rule: ServiceRule;
+	/** The task to preselect, normally the one recorded last time. */
+	taskId?: string;
 	targetName: string;
 	close: () => void;
 };
 
-export function MaintenanceRecordForm({ rule, targetName, close }: MaintenanceRecordFormProps) {
+export function MaintenanceRecordForm({
+	rule,
+	taskId: initialTaskId,
+	targetName,
+	close,
+}: MaintenanceRecordFormProps) {
 	const { garage, busy, save } = useWorkspace();
+	const tasks = ruleTasks(rule);
+	const [taskId, setTaskId] = useState(
+		tasks.some((task) => task.id === initialTaskId) ? initialTaskId! : tasks[0].id,
+	);
+	const task = tasks.find((item) => item.id === taskId) ?? tasks[0];
 	const [at, setAt] = useState<Date | undefined>(todayAtMidnight);
+	const [product, setProduct] = useState("");
 	const [note, setNote] = useState("");
+	const sameTask = serviceProducts(garage, task.name);
+	const suggestions = [
+		...sameTask,
+		...serviceProducts(garage).filter((item) => !sameTask.includes(item)),
+	];
 
 	return (
-		<Modal busy={busy} title={`${rule.name} 기록`} close={close}>
+		<Modal busy={busy} title={tasks.length > 1 ? "정비 기록" : `${rule.name} 기록`} close={close}>
 			<form
 				className="boost-form"
 				onSubmit={async (event) => {
@@ -188,8 +403,10 @@ export function MaintenanceRecordForm({ rule, targetName, close }: MaintenanceRe
 								{
 									id: crypto.randomUUID(),
 									ruleId: rule.id,
+									...(rule.tasks && { taskId: task.id }),
 									at: at.toISOString(),
 									note: note.trim(),
+									...(product.trim() && { product: product.trim() }),
 								},
 							],
 						})
@@ -200,11 +417,68 @@ export function MaintenanceRecordForm({ rule, targetName, close }: MaintenanceRe
 			>
 				<p>
 					<strong>{targetName}</strong>
+					{tasks.length > 1 && <span className="boost-muted"> · {rule.name}</span>}
 				</p>
+				{tasks.length > 1 && (
+					<fieldset className="boost-service-date">
+						<legend>어떤 작업을 했나요?</legend>
+						<div className="boost-method-list">
+							{tasks.map((item) => (
+								<label className="boost-method-option" key={item.id}>
+									<input
+										type="radio"
+										name="task"
+										checked={item.id === task.id}
+										onChange={() => setTaskId(item.id)}
+									/>
+									<span>
+										<strong>{item.name}</strong>
+										<small>
+											{lifetime(item)}
+											{item.id === initialTaskId && " · 지난번에 한 작업"}
+										</small>
+									</span>
+								</label>
+							))}
+						</div>
+						<p className="boost-muted">고른 작업의 유효 거리·기간으로 다음 정비를 다시 셉니다.</p>
+					</fieldset>
+				)}
 				<fieldset className="boost-field boost-service-date">
 					<legend>정비 날짜</legend>
-					<ServiceDatePicker required value={at} onChange={setAt} />
+					<DatePickerField label="정비 날짜" required value={at} onChange={setAt} />
 				</fieldset>
+				<div className="boost-field">
+					<label htmlFor="boost-service-product">사용한 제품 · 선택</label>
+					<input
+						id="boost-service-product"
+						list="boost-service-products"
+						maxLength={80}
+						placeholder="예: 사용한 왁스나 오일 이름"
+						value={product}
+						onChange={(event) => setProduct(event.target.value)}
+					/>
+					<datalist id="boost-service-products">
+						{suggestions.map((item) => (
+							<option key={item} value={item} />
+						))}
+					</datalist>
+					{sameTask.length > 0 && (
+						<span className="boost-chips">
+							{sameTask.slice(0, 4).map((item) => (
+								<button
+									type="button"
+									key={item}
+									className="boost-chip"
+									aria-pressed={product === item}
+									onClick={() => setProduct(item)}
+								>
+									{item}
+								</button>
+							))}
+						</span>
+					)}
+				</div>
 				<label className="boost-field">
 					메모 · 선택
 					<textarea

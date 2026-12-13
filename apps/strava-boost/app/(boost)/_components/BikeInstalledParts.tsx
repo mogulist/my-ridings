@@ -133,9 +133,10 @@ export function BikeInstalledParts({ garage, bikeId, busy, save }: BikeInstalled
 						{detachAll && (
 							<p>이 시점부터 장착된 부품이 없는 상태로 기록합니다. 과거 사용 기록은 유지됩니다.</p>
 						)}
-						<label className="boost-field">
+						<div className="boost-field">
 							장착 변경 일시
 							<DateInput
+								label="장착 변경 일시"
 								withTime
 								required
 								disabled={busy}
@@ -146,7 +147,7 @@ export function BikeInstalledParts({ garage, bikeId, busy, save }: BikeInstalled
 									setEditedTime(true);
 								}}
 							/>
-						</label>
+						</div>
 						{error && (
 							<p role="alert" className="boost-error">
 								{error}
