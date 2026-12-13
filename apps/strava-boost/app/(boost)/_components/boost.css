@@ -1355,3 +1355,27 @@
 .boost-service-state[data-state=due] {color:#fff; background:#a85c12;}
 .boost-chips {display:flex; flex-wrap:wrap; gap:6px;}
 .boost-chips .boost-chip {min-height:36px; font-size:13px;}
+
+/* One date field that opens a calendar popover. */
+.boost-date-field {display:inline-flex; justify-self:start; align-self:start;}
+.boost-date-trigger {display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:8px 14px; border:1px solid var(--boost-line); border-radius:7px; background:var(--boost-surface); color:var(--boost-ink); font:inherit; cursor:pointer; font-variant-numeric:tabular-nums;}
+.boost-date-trigger svg {color:var(--boost-blue);}
+.boost-date-trigger[data-empty=true] {color:var(--boost-muted);}
+.boost-date-trigger:hover:not(:disabled) {border-color:var(--boost-blue);}
+.boost-last-service {display:flex; flex-wrap:wrap; gap:8px;}
+.boost-last-service select {min-height:44px; flex:1; min-width:140px;}
+.boost-method-list[data-compact] {grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px;}
+.boost-method-list[data-compact] .boost-method-option {align-items:center; gap:8px; padding:9px 12px; border-radius:8px;}
+.boost-method-list[data-compact] .boost-method-option input {margin-top:0;}
+.boost-method-list[data-compact] .boost-method-option strong {font-size:14px;}
+.boost-method-note {margin:6px 0 0; font-size:13px;}
+.boost-interval-summary {display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 8px 8px 12px; border-radius:8px; background:var(--boost-soft); font-size:14px;}
+.boost-interval-summary .boost-text {flex-shrink:0; min-height:36px;}
+.boost-interval-table {display:grid; gap:6px;}
+.boost-interval-row {display:grid; grid-template-columns:minmax(0, 1fr) 112px 104px; align-items:center; gap:8px;}
+.boost-interval-row > span {font-size:14px; font-weight:600;}
+.boost-interval-row label {display:flex; align-items:center; gap:6px; white-space:nowrap; color:var(--boost-muted); font-size:13px;}
+.boost-interval-row input {width:100%; min-width:0; min-height:40px;}
+@media (max-width:420px) {.boost-interval-row {grid-template-columns:minmax(0, 1fr) 92px 84px;}}
+/* Korean wraps between words, not inside them; long Latin names still break when they must. */
+.boost-dialog {word-break:keep-all; overflow-wrap:break-word;}

@@ -64,6 +64,8 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 	const [deepClean, setDeepClean] = useState(false);
 	const [name, setName] = useState(rule?.name ?? "");
 	const [intervals, setIntervals] = useState<Record<string, Interval>>({});
+	// New setups usually keep the defaults; editing an existing rule is mostly about these numbers.
+	const [showIntervals, setShowIntervals] = useState(Boolean(rule));
 	const [lastServiceAt, setLastServiceAt] = useState<Date>();
 	const [lastTaskId, setLastTaskId] = useState<string>();
 	const [mount, setMount] = useState<MountChoice | null>(() =>
@@ -200,7 +202,7 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 				{!rule && (
 					<fieldset className="boost-service-date">
 						<legend>관리 방식</legend>
-						<div className="boost-method-list">
+						<div className="boost-method-list" data-compact>
 							{methods.map((item) => (
 								<label className="boost-method-option" key={item.id}>
 									<input
@@ -213,13 +215,12 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 											setIntervals({});
 										}}
 									/>
-									<span>
-										<strong>{item.name}</strong>
-										<small>{item.description}</small>
-									</span>
+									<strong>{item.name}</strong>
 								</label>
 							))}
 						</div>
+						{/* Only the chosen method's description, so five cards don't stack up. */}
+						{method && <p className="boost-muted boost-method-note">{method.description}</p>}
 						{method?.allowsDeepClean && (
 							<label className="boost-check">
 								<input
@@ -246,73 +247,98 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 				{tasks.length > 0 && (
 					<fieldset className="boost-field boost-service-date">
 						<legend>유효 거리·기간</legend>
-						<p className="boost-muted">
-							작업마다 얼마나 유지되는지 정합니다. 가장 최근에 한 작업의 유효 거리나 기간에 도달하면
-							다음 정비를 안내하고, 둘 다 입력하면 먼저 도달한 기준을 적용합니다.
-						</p>
-						{[...tasks, ...cleaning].map((task) => (
-							<div className="boost-task-interval" key={task.id}>
-								{tasks.length + cleaning.length > 1 && <strong>{task.name}</strong>}
-								<div className="boost-form-grid">
-									<label className="boost-field">
-										유효 거리 (km)
-										<input
-											type="number"
-											min="1"
-											step="1"
-											value={intervals[task.id]?.km ?? toInput(task.km)}
-											onChange={(event) =>
-												setIntervals((current) => ({
-													...current,
-													[task.id]: {
-														km: event.target.value,
-														days: current[task.id]?.days ?? toInput(task.days),
-													},
-												}))
-											}
-										/>
-									</label>
-									<label className="boost-field">
-										{part && !task.calendarDays ? "유효 기간 (장착 일수)" : "유효 기간 (일)"}
-										<input
-											type="number"
-											min="1"
-											step="1"
-											value={intervals[task.id]?.days ?? toInput(task.days)}
-											onChange={(event) =>
-												setIntervals((current) => ({
-													...current,
-													[task.id]: {
-														km: current[task.id]?.km ?? toInput(task.km),
-														days: event.target.value,
-													},
-												}))
-											}
-										/>
-									</label>
+						{showIntervals ? (
+							<>
+								<div className="boost-interval-table">
+									{[...tasks, ...cleaning].map((task) => {
+										const value = {
+											km: intervals[task.id]?.km ?? toInput(task.km),
+											days: intervals[task.id]?.days ?? toInput(task.days),
+										};
+										const set = (next: Partial<Interval>) =>
+											setIntervals((current) => ({ ...current, [task.id]: { ...value, ...next } }));
+										return (
+											<div className="boost-interval-row" key={task.id}>
+												<span>{task.name}</span>
+												<label>
+													<input
+														type="number"
+														min="1"
+														step="1"
+														aria-label={`${task.name} 유효 거리`}
+														value={value.km}
+														onChange={(event) => set({ km: event.target.value })}
+													/>
+													km
+												</label>
+												<label>
+													<input
+														type="number"
+														min="1"
+														step="1"
+														aria-label={`${task.name} 유효 기간`}
+														value={value.days}
+														onChange={(event) => set({ days: event.target.value })}
+													/>
+													일
+												</label>
+											</div>
+										);
+									})}
 								</div>
+								<p className="boost-muted">
+									마지막에 한 작업의 거리나 기간에 도달하면 안내합니다. 둘 다 적으면 먼저 도달한
+									쪽을 따르고, 기간은 {part ? "자전거에 장착된 날만" : "날짜로"} 셉니다.
+								</p>
+							</>
+						) : (
+							<div className="boost-interval-summary">
+								<span>
+									{[...tasks, ...cleaning]
+										.map((task) => {
+											const km = intervals[task.id]?.km ?? toInput(task.km);
+											const days = intervals[task.id]?.days ?? toInput(task.days);
+											const parts = [km && `${km}km`, days && `${days}일`].filter(Boolean);
+											return `${task.name} ${parts.join(" / ")}`;
+										})
+										.join(" · ")}
+								</span>
+								<button type="button" className="boost-text" onClick={() => setShowIntervals(true)}>
+									변경
+								</button>
 							</div>
-						))}
+						)}
 					</fieldset>
 				)}
 				{!rule && lastTask && (
 					<fieldset className="boost-field boost-service-date">
-						<legend>마지막 정비 날짜 · 선택</legend>
-						{tasks.length > 1 && (
-							<label className="boost-field">
-								그때 한 작업
-								<select value={lastTask.id} onChange={(event) => setLastTaskId(event.target.value)}>
+						<legend>마지막 정비 · 선택</legend>
+						<div className="boost-last-service">
+							<ServiceDatePicker
+								label="마지막 정비 날짜"
+								placeholder="날짜 선택 안 함"
+								value={lastServiceAt}
+								onChange={setLastServiceAt}
+							/>
+							{/* Which task was done only matters once there is a date to count from. */}
+							{lastServiceAt && tasks.length > 1 && (
+								<select
+									aria-label="그때 한 작업"
+									value={lastTask.id}
+									onChange={(event) => setLastTaskId(event.target.value)}
+								>
 									{tasks.map((task) => (
 										<option key={task.id} value={task.id}>
 											{task.name}
 										</option>
 									))}
 								</select>
-							</label>
-						)}
-						<ServiceDatePicker value={lastServiceAt} onChange={setLastServiceAt} />
+							)}
+						</div>
 						<span className="boost-muted">
-							선택한 날짜의 라이딩부터 다시 셉니다. 비워 두면 첫 정비를 기록할 때부터 셉니다.
+							{lastServiceAt
+								? "이날 한 작업의 유효 거리로, 이날 라이딩부터 다시 셉니다."
+								: "비워 두면 첫 정비를 기록할 때부터 셉니다."}
 						</span>
 					</fieldset>
 				)}
@@ -419,7 +445,7 @@ export function MaintenanceRecordForm({
 				)}
 				<fieldset className="boost-field boost-service-date">
 					<legend>정비 날짜</legend>
-					<ServiceDatePicker required value={at} onChange={setAt} />
+					<ServiceDatePicker label="정비 날짜" required value={at} onChange={setAt} />
 				</fieldset>
 				<div className="boost-field">
 					<label htmlFor="boost-service-product">사용한 제품 · 선택</label>

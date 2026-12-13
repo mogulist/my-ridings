@@ -11,7 +11,7 @@ import {
 } from "@/lib/equipment";
 import type { StravaActivity } from "@/types/strava";
 import { localDateTime } from "../_lib/local-date-time";
-import { DateInput } from "./DateInput";
+import { ServiceDatePicker } from "./ServiceDatePicker";
 
 export type MountChoice = { bikeId: string; date: string };
 
@@ -108,13 +108,13 @@ export function MaintenancePlacement({
 			{mount.bikeId && (
 				<div className="boost-field">
 					장착한 날짜
-					<DateInput
+					<ServiceDatePicker
+						label="장착한 날짜"
 						required
 						disabled={busy}
-						value={mount.date}
-						min={started < today ? started : today}
-						max={today}
-						onChange={(date) => onChange({ ...mount, date })}
+						value={new Date(`${mount.date}T00:00`)}
+						min={new Date(`${started < today ? started : today}T00:00`)}
+						onChange={(day) => day && onChange({ ...mount, date: localDateTime(day).slice(0, 10) })}
 					/>
 					{replaced && (
 						<span className="boost-muted">
