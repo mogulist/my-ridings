@@ -1116,7 +1116,6 @@
 .boost-installation-history { margin-top:24px; padding-top:18px; border-top:1px solid var(--boost-line); }
 .boost-installation-history summary { cursor:pointer; color:var(--boost-muted); }
 .boost-installation-history > p { margin-top:12px; }
-.boost-installation-history .boost-text { margin-top:12px; }
 .boost-editor-back { margin:4px 0 18px; }
 .boost-combination-name { margin-bottom:24px; }
 .boost-combination-savebar { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-top:24px; padding-top:24px; border-top:1px solid var(--boost-line); }
@@ -1203,8 +1202,31 @@
 	line-height:1;
 }
 
-.boost-installed-part { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.boost-installed-part .boost-text { flex-shrink:0; margin:0; }
+/* Bike detail: one row per slot with its own action. */
+.boost-slot-list { margin:0 0 32px; padding:0; list-style:none; border:1px solid var(--boost-line); border-radius:12px; background:var(--boost-surface); overflow:hidden; }
+.boost-slot-row { display:grid; grid-template-columns:110px minmax(0,1fr) auto; align-items:center; gap:12px; min-height:56px; padding:8px 12px 8px 16px; }
+.boost-slot-row + .boost-slot-row { border-top:1px solid var(--boost-line); }
+.boost-slot-label { color:var(--boost-muted); font-size:13px; }
+.boost-slot-part { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 10px; min-width:0; }
+.boost-slot-part strong { overflow-wrap:anywhere; }
+.boost-slot-part small { color:var(--boost-muted); font-size:12px; }
+.boost-slot-actions { display:flex; align-items:center; gap:4px; }
+.boost-slot-actions .boost-secondary, .boost-slot-actions .boost-text { min-height:36px; padding:6px 12px; font-size:13px; }
+.boost-installation-history .boost-section-head { align-items:flex-start; flex-wrap:wrap; }
+.boost-installation-history .boost-section-head p { margin-top:4px; }
+.boost-installation-history .boost-toolbar .boost-secondary, .boost-installation-history .boost-toolbar .boost-text { min-height:38px; padding:7px 12px; }
+.boost-inline-field { display:flex; gap:8px; }
+.boost-inline-field select { flex:1; min-width:0; }
+.boost-start-suggestion { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; }
+.boost-start-suggestion .boost-text { min-height:32px; padding:4px 8px; }
+@media(max-width:720px) {
+	.boost-slot-row { grid-template-columns:minmax(0,1fr) auto; gap:2px 8px; padding:10px 8px 10px 14px; }
+	.boost-slot-label { grid-column:1; }
+	.boost-slot-part { grid-column:1; grid-row:2; }
+	.boost-slot-actions { grid-column:2; grid-row:1 / span 2; }
+	.boost-inline-field { flex-direction:column; }
+	.boost-install-time .boost-method-list[data-compact] { grid-template-columns:1fr; }
+}
 
 .boost-method-choice {display:inline-flex; align-items:center; gap:6px; min-height:44px; margin-right:20px;}
 

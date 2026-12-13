@@ -277,6 +277,83 @@ export function recordInstallation(
 	return { ...garage, installations };
 }
 
+/**
+ * When a bike started being ridden: its saved start date, otherwise the day of its first ride or
+ * first installation record, whichever is earlier. Parts that came with the bike start here.
+ */
+export function bikeStart(garage: Garage, activities: StravaActivity[], bikeId: string) {
+	const bike = garage.bikes.find((item) => item.id === bikeId);
+	if (!bike) return null;
+	if (bike.usedFrom)
+		return { at: new Date(`${bike.usedFrom}T00:00`).toISOString(), source: "saved" as const };
+	let firstRide = Number.POSITIVE_INFINITY;
+	for (const activity of activities)
+		if (assignmentFor(garage, activity)?.bikeId === bikeId)
+			firstRide = Math.min(firstRide, activityTime(activity));
+	const firstInstall = Math.min(
+		...garage.installations
+			.filter((record) => record.bikeId === bikeId)
+			.map((record) => Date.parse(record.at)),
+	);
+	if (!Number.isFinite(firstRide) && !Number.isFinite(firstInstall)) return null;
+	if (firstInstall <= firstRide)
+		return { at: new Date(firstInstall).toISOString(), source: "firstInstall" as const };
+	const day = new Date(firstRide);
+	day.setHours(0, 0, 0, 0);
+	return { at: day.toISOString(), source: "firstRide" as const };
+}
+
+/** Since when the part now in a slot has been there, or null when the slot is empty. */
+export function installedSince(garage: Garage, bikeId: string, slot: Slot, now = Date.now()) {
+	const history = garage.installations
+		.filter((record) => record.bikeId === bikeId && Date.parse(record.at) <= now)
+		.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+	let current: string | undefined;
+	let since: number | null = null;
+	for (const record of history) {
+		const partId = record.parts[slot];
+		if (partId === current) continue;
+		current = partId;
+		since = partId ? Date.parse(record.at) : null;
+	}
+	return since;
+}
+
+/**
+ * Installs a part as having been on the bike since `at`, such as a part that came with the bike.
+ * A part registered later has its start date moved back so its distance counts from then.
+ */
+export function installSince(
+	garage: Garage,
+	bikeId: string,
+	at: string,
+	slot: Slot,
+	partId: string,
+) {
+	const parts = garage.parts.map((part) =>
+		part.id === partId && Date.parse(part.startedAt) > Date.parse(at)
+			? { ...part, startedAt: at }
+			: part,
+	);
+	const installed = recordInstallation({ ...garage, parts }, bikeId, at, { [slot]: partId });
+	// Older full records would otherwise drop it: keep it until the slot is next set or cleared.
+	const later = installed.installations
+		.filter((record) => record.bikeId === bikeId && Date.parse(record.at) > Date.parse(at))
+		.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+	const carried = new Set<string>();
+	for (const record of later) {
+		const cleared = !record.changedSlots && !Object.keys(record.parts).length;
+		if (cleared || record.changedSlots?.includes(slot) || record.parts[slot]) break;
+		carried.add(record.id);
+	}
+	return {
+		...installed,
+		installations: installed.installations.map((record) =>
+			carried.has(record.id) ? { ...record, parts: { ...record.parts, [slot]: partId } } : record,
+		),
+	};
+}
+
 export function assignmentFor(garage: Garage, activity: StravaActivity): Assignment | null {
 	if (!isRide(activity)) return null;
 	const explicit = garage.assignments.find((a) => a.activityId === activity.id);

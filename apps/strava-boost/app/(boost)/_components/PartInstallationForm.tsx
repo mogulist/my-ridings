@@ -1,42 +1,66 @@
 "use client";
 
 import { useState } from "react";
-import { configurationAt, recordInstallation, slots, type Slot } from "@/lib/equipment";
+import {
+	bikeStart,
+	configurationAt,
+	installSince,
+	recordInstallation,
+	type Slot,
+	slots,
+} from "@/lib/equipment";
 import { localDateTime } from "../_lib/local-date-time";
-import { DateInput } from "./DateInput";
 import { PartForm } from "./EquipmentForms";
+import { type InstallTime, InstallTimeChoice, installTimeAt } from "./InstallTimeChoice";
 import { Modal, ModalActions } from "./Modal";
 import { useWorkspace } from "./WorkspaceContext";
 
-type PartInstallationFormProps = { bikeId: string; initialSlot?: Slot; close: () => void };
+type PartInstallationFormProps = {
+	bikeId: string;
+	slot: Slot;
+	/** Detach opens straight on removing the current part. */
+	intent: "install" | "detach";
+	close: () => void;
+};
 
-export function PartInstallationForm({ bikeId, initialSlot, close }: PartInstallationFormProps) {
+export function PartInstallationForm({ bikeId, slot, intent, close }: PartInstallationFormProps) {
 	const { garage, activities, busy, save } = useWorkspace();
-	const [slot, setSlot] = useState<Slot | undefined>(initialSlot);
-	const [choice, setChoice] = useState("");
-	const [effective, setEffective] = useState(() => localDateTime(new Date()));
-	const [timeEdited, setTimeEdited] = useState(false);
+	const start = bikeStart(garage, activities, bikeId);
+	// A slot that never held a part on this bike most likely came with the bike.
+	const firstPartHere = !garage.installations.some(
+		(record) => record.bikeId === bikeId && record.parts[slot],
+	);
+	const [time, setTime] = useState<InstallTime>(() =>
+		intent === "install" && firstPartHere && start ? { mode: "start" } : { mode: "now" },
+	);
+	const [choice, setChoice] = useState(intent === "detach" ? "detach" : "");
 	const [registering, setRegistering] = useState(false);
 	const [error, setError] = useState("");
-	const at = timeEdited ? new Date(effective).toISOString() : new Date().toISOString();
-	const installed = configurationAt(garage, bikeId, at);
-	const current = garage.parts.find((p) => slot && p.id === installed[slot]);
+	const fromStart = time.mode === "start" && choice !== "detach";
+	const at = installTimeAt(time, start);
+	const now = new Date().toISOString();
+	const current = garage.parts.find(
+		(part) => part.id === configurationAt(garage, bikeId, at)[slot],
+	);
+	// From the bike's start the part must be free both then and now.
 	const occupied = new Set(
-		garage.bikes.flatMap((b) => Object.values(configurationAt(garage, b.id, at))),
+		garage.bikes.flatMap((bike) => [
+			...Object.values(configurationAt(garage, bike.id, at)),
+			...(fromStart ? Object.values(configurationAt(garage, bike.id, now)) : []),
+		]),
 	);
 	const available = garage.parts.filter(
-		(p) =>
-			slot &&
-			p.kind === slots[slot].kind &&
-			!occupied.has(p.id) &&
-			Date.parse(p.startedAt) <= Date.parse(at) &&
-			(!p.retiredAt || Date.parse(at) < Date.parse(p.retiredAt)),
+		(part) =>
+			part.kind === slots[slot].kind &&
+			!occupied.has(part.id) &&
+			(fromStart || Date.parse(part.startedAt) <= Date.parse(at)) &&
+			(!part.retiredAt || Date.parse(at) < Date.parse(part.retiredAt)),
 	);
-
 	const canRecord =
 		choice === "detach" ? Boolean(current) : available.some((part) => part.id === choice);
+	const label = slots[slot].label;
 
-	if (registering && slot)
+	if (registering)
 		return (
 			<PartForm
 				garage={garage}
@@ -44,21 +68,22 @@ export function PartInstallationForm({ bikeId, initialSlot, close }: PartInstall
 				save={save}
 				busy={busy}
 				initialKind={slots[slot].kind}
-				initialDate={effective.slice(0, 10)}
+				initialDate={localDateTime(new Date(at)).slice(0, 10)}
 				onCreated={setChoice}
 				close={() => setRegistering(false)}
 			/>
 		);
 
 	async function record() {
-		if (!slot || !canRecord || busy) return;
+		if (!canRecord || busy) return;
 		try {
-			const changed = recordInstallation(
-				garage,
-				bikeId,
-				timeEdited ? at : new Date().toISOString(),
-				{ [slot]: choice === "detach" ? null : choice },
-			);
+			const recordedAt = installTimeAt(time, start);
+			const changed =
+				choice === "detach"
+					? recordInstallation(garage, bikeId, recordedAt, { [slot]: null })
+					: fromStart
+						? installSince(garage, bikeId, recordedAt, slot, choice)
+						: recordInstallation(garage, bikeId, recordedAt, { [slot]: choice });
 			if (await save(changed)) close();
 		} catch (cause) {
 			setError(cause instanceof Error ? cause.message : "장착 변경을 기록하지 못했습니다.");
@@ -67,88 +92,73 @@ export function PartInstallationForm({ bikeId, initialSlot, close }: PartInstall
 
 	return (
 		<Modal
-			title={initialSlot ? "부품 교체·분리" : "부품 장착"}
+			title={intent === "detach" ? `${label} 분리` : current ? `${label} 교체` : `${label} 장착`}
 			busy={busy}
 			close={close}
-			hasChanges={Boolean(choice) || timeEdited}
+			hasChanges={choice !== (intent === "detach" ? "detach" : "")}
 		>
 			<form
 				className="boost-form"
-				onSubmit={(e) => {
-					e.preventDefault();
+				onSubmit={(event) => {
+					event.preventDefault();
 					void record();
 				}}
 			>
-				<label className="boost-field">
-					장착 위치
-					<select
-						required
-						disabled={!!initialSlot || busy}
-						value={slot ?? ""}
-						onChange={(e) => {
-							setSlot(e.target.value as Slot);
-							setChoice("");
-							setError("");
-						}}
-					>
-						<option value="" disabled>
-							위치 선택
-						</option>
-						{(Object.keys(slots) as Slot[]).map((key) => (
-							<option value={key} key={key}>
-								{slots[key].label}
-							</option>
-						))}
-					</select>
-				</label>
-				<div className="boost-field">
-					변경 일시
-					<DateInput
-						label="변경 일시"
-						withTime
-						required
-						disabled={busy}
-						value={effective}
-						max={localDateTime(new Date())}
-						onChange={(value) => {
-							setEffective(value);
-							setTimeEdited(true);
-							setChoice("");
-							setError("");
-						}}
-					/>
-				</div>
-				{slot && (
+				{intent === "detach" ? (
+					<p>
+						<strong>{current?.name ?? "장착된 부품 없음"}</strong>을(를) 이 자전거에서 분리합니다.
+						지난 사용 거리는 그대로 남습니다.
+					</p>
+				) : (
 					<>
-						<p className="boost-muted">변경 직전 부품 · {current?.name ?? "장착된 부품 없음"}</p>
-						<label className="boost-field">
-							변경할 부품
-							<select
-								required
-								disabled={busy}
-								value={choice}
-								onChange={(e) => setChoice(e.target.value)}
-							>
-								<option value="" disabled>
-									부품 선택
-								</option>
-								{available.map((part) => (
-									<option key={part.id} value={part.id}>
-										{part.name}
+						{current && <p className="boost-muted">지금 장착된 부품 · {current.name}</p>}
+						<div className="boost-field">
+							<label htmlFor="install-part">장착할 부품</label>
+							<div className="boost-inline-field">
+								<select
+									id="install-part"
+									required
+									disabled={busy}
+									value={choice}
+									onChange={(event) => {
+										setChoice(event.target.value);
+										setError("");
+									}}
+								>
+									<option value="" disabled>
+										{available.length ? "부품 선택" : "장착할 수 있는 부품이 없습니다"}
 									</option>
-								))}
-								{current && <option value="detach">현재 부품 분리</option>}
-							</select>
-						</label>
-						<button
-							className="boost-secondary"
-							type="button"
-							disabled={busy}
-							onClick={() => setRegistering(true)}
-						>
-							새 부품 등록
-						</button>
+									{available.map((part) => (
+										<option key={part.id} value={part.id}>
+											{part.name}
+										</option>
+									))}
+								</select>
+								<button
+									className="boost-secondary"
+									type="button"
+									disabled={busy}
+									onClick={() => setRegistering(true)}
+								>
+									새 부품 등록
+								</button>
+							</div>
+						</div>
 					</>
+				)}
+				<InstallTimeChoice
+					value={time}
+					onChange={(next) => {
+						setTime(next);
+						setError("");
+					}}
+					start={intent === "install" ? start : null}
+					disabled={busy}
+				/>
+				{fromStart && (
+					<p className="boost-muted">
+						처음부터 함께한 부품으로 기록합니다. 부품의 사용 시작일이 더 늦으면 이날로 맞춥니다.
+					</p>
 				)}
 				{error && (
 					<p role="alert" className="boost-error">
