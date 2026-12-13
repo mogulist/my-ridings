@@ -61,21 +61,26 @@ export const chainServiceNames = {
 } as const;
 export type ChainServiceType = keyof typeof chainServiceNames;
 
-/** One action within a maintenance method, such as a hot wax or a drip-wax top-up. */
+/**
+ * One action the user can record for a rule, such as a hot wax or a drip-wax top-up.
+ * `km` and `days` say how long the action lasts: the latest action sets the next service.
+ */
 export type ServiceTask = {
 	id: string;
 	name: string;
-	/** Doing a task restarts the counters of every task at the same or a lower level. */
-	level: number;
+	/** Distance the action lasts (유효 거리). */
 	km: number | null;
+	/** Days on a bike the action lasts (유효 기간). */
 	days: number | null;
 	/** Count calendar days even while the part is off the bike, e.g. drying tire sealant. */
 	calendarDays?: boolean;
 };
 
 /**
- * A maintenance method for one target. Rules without `tasks` are single-task rules
- * stored before methods existed: their own name, km and days describe the only task.
+ * One counter of maintenance for one target. Its tasks are interchangeable actions with
+ * different lifetimes; something that accumulates separately, like a periodic deep clean,
+ * is its own rule. Rules without `tasks` were stored before tasks existed: their own name,
+ * km and days describe the only task.
  */
 export type ServiceRule = {
 	id: string;
@@ -92,7 +97,7 @@ export type ServiceRule = {
 export type ServiceEvent = {
 	id: string;
 	ruleId: string;
-	/** Missing on records made before methods existed: they count as the top-level task. */
+	/** Missing on records made before tasks existed: they count as the rule's first task. */
 	taskId?: string;
 	at: string;
 	note: string;
@@ -309,16 +314,13 @@ export function partDistance(
 /** Every rule as tasks: a rule stored before methods existed becomes one task with its own id. */
 export function ruleTasks(rule: ServiceRule): ServiceTask[] {
 	if (rule.tasks?.length) return rule.tasks;
-	return [{ id: rule.id, name: rule.name, level: 1, km: rule.km, days: rule.days }];
+	return [{ id: rule.id, name: rule.name, km: rule.km, days: rule.days }];
 }
 
-/** The task an event recorded; records without a known task count as the top-level task. */
+/** The task an event recorded; records without a known task count as the rule's first task. */
 export function eventTask(rule: ServiceRule, event: ServiceEvent): ServiceTask {
 	const tasks = ruleTasks(rule);
-	return (
-		tasks.find((task) => task.id === event.taskId) ??
-		tasks.reduce((top, task) => (task.level > top.level ? task : top))
-	);
+	return tasks.find((task) => task.id === event.taskId) ?? tasks[0];
 }
 
 const DAY = 86400000;
@@ -348,8 +350,8 @@ function usageDays(
 
 export type ServiceState = "unknown" | "ok" | "soon" | "due";
 export type TaskStatus = {
+	/** The latest recorded task, whose lifetime sets the next service; the first task before any record. */
 	task: ServiceTask;
-	/** Latest record of this task or of a higher-level task that restarted it. */
 	last: string | null;
 	km: number;
 	days: number;
@@ -362,55 +364,39 @@ export type TaskStatus = {
 const stateFor = (ratio: number): ServiceState =>
 	ratio >= 1 ? "due" : ratio >= 0.8 ? "soon" : "ok";
 
-/**
- * Status of every task in a rule. The top-level fields describe the most urgent task so a
- * card can lead with it; `tasks` keeps the rule's own task order.
- */
+/** Distance and time since the latest record, measured against that record's task lifetime. */
 export function serviceStatus(
 	garage: Garage,
 	activities: StravaActivity[],
 	rule: ServiceRule,
 	now = Date.now(),
-): TaskStatus & { tasks: TaskStatus[] } {
+): TaskStatus {
 	const part = garage.parts.find((p) => p.id === rule.targetId);
-	const events = garage.services
+	const event = garage.services
 		.filter((e) => e.ruleId === rule.id && Date.parse(e.at) <= now)
-		.map((event) => ({ at: event.at, level: eventTask(rule, event).level }))
-		.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-	const tasks = ruleTasks(rule).map((task): TaskStatus => {
-		const last = events.find((event) => event.level >= task.level)?.at ?? null;
-		// Existing mileage does not establish a last service date. Ask for a baseline.
-		if (!last)
-			return { task, last, km: 0, days: 0, daysBasis: "calendar", ratio: 0, state: "unknown" };
-		const km = part
-			? partDistance(garage, activities, part.id, last)
-			: activities.reduce((sum, a) => {
-					if (activityTime(a) < Date.parse(last) || isIndoorRide(a)) return sum;
-					return sum + (assignmentFor(garage, a)?.bikeId === rule.targetId ? a.distance / 1000 : 0);
-				}, 0);
-		const used = usageDays(garage, part, Date.parse(last), now, task.calendarDays);
-		const ratio = Math.max(task.km ? km / task.km : 0, task.days ? used.days / task.days : 0);
+		.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
+	// Existing mileage does not establish a last service date. Ask for a baseline.
+	if (!event)
 		return {
-			task,
-			last,
-			km,
-			days: used.days,
-			daysBasis: used.basis,
-			ratio,
-			state: stateFor(ratio),
+			task: ruleTasks(rule)[0],
+			last: null,
+			km: 0,
+			days: 0,
+			daysBasis: "calendar",
+			ratio: 0,
+			state: "unknown",
 		};
-	});
-	const known = tasks.filter((status) => status.state !== "unknown");
-	const next = known.length
-		? known.reduce((top, status) =>
-				// On a tie the more frequent, lower-level task comes due first.
-				status.ratio > top.ratio ||
-				(status.ratio === top.ratio && status.task.level < top.task.level)
-					? status
-					: top,
-			)
-		: tasks.reduce((top, status) => (status.task.level > top.task.level ? status : top));
-	return { ...next, tasks };
+	const task = eventTask(rule, event);
+	const last = event.at;
+	const km = part
+		? partDistance(garage, activities, part.id, last)
+		: activities.reduce((sum, a) => {
+				if (activityTime(a) < Date.parse(last) || isIndoorRide(a)) return sum;
+				return sum + (assignmentFor(garage, a)?.bikeId === rule.targetId ? a.distance / 1000 : 0);
+			}, 0);
+	const used = usageDays(garage, part, Date.parse(last), now, task.calendarDays);
+	const ratio = Math.max(task.km ? km / task.km : 0, task.days ? used.days / task.days : 0);
+	return { task, last, km, days: used.days, daysBasis: used.basis, ratio, state: stateFor(ratio) };
 }
 
 /** Products the user typed before, most recent first, optionally for one task name. */
@@ -615,9 +601,6 @@ export function validateGarage(value: unknown): asserts value is Garage {
 					typeof t !== "object" ||
 					!text(t.id, 100) ||
 					!text(t.name, 60) ||
-					!Number.isInteger(t.level) ||
-					t.level < 1 ||
-					t.level > 3 ||
 					!interval(t.km) ||
 					!interval(t.days) ||
 					(!t.km && !t.days) ||

@@ -6,9 +6,9 @@ import {
 	type ChainServiceType,
 	currentPlacement,
 	eventTask,
+	ruleTasks,
 	type ServiceRule,
 	serviceStatus,
-	type TaskStatus,
 } from "@/lib/equipment";
 import { PartForm } from "./EquipmentForms";
 import { MaintenanceEmptyState } from "./MaintenanceEmptyState";
@@ -97,15 +97,6 @@ function ServiceMetric({ label, unit, value, limit, hasRecord }: ServiceMetricPr
 
 const stateLabels = { soon: "곧 정비", due: "정비할 때" } as const;
 
-/** One line per secondary task, e.g. "핫 왁싱 · 240km / 800km". */
-function taskSummary({ task, last, km, days }: TaskStatus) {
-	if (!last) return "기록 대기";
-	const parts = [];
-	if (task.km) parts.push(`${metricFormat.format(km)}km / ${metricFormat.format(task.km)}km`);
-	if (task.days) parts.push(`${days}일 / ${task.days}일`);
-	return parts.join(" · ");
-}
-
 type MaintenanceCardProps = {
 	rule: ServiceRule;
 	status: ReturnType<typeof serviceStatus>;
@@ -130,7 +121,6 @@ function MaintenanceCard({
 	record,
 	remove,
 }: MaintenanceCardProps) {
-	const others = status.tasks.filter((item) => item.task.id !== status.task.id);
 	const state = status.state === "soon" || status.state === "due" ? status.state : undefined;
 	return (
 		<article className="boost-service">
@@ -162,7 +152,9 @@ function MaintenanceCard({
 			<div className="boost-service-readings">
 				<div className="boost-reading-header">
 					<strong>
-						{status.tasks.length > 1 ? `다음 작업 · ${status.task.name}` : "마지막 정비 이후"}
+						{status.last && ruleTasks(rule).length > 1
+							? `${status.task.name} 이후`
+							: "마지막 정비 이후"}
 					</strong>
 					<button
 						type="button"
@@ -198,16 +190,6 @@ function MaintenanceCard({
 					limit={status.task.days}
 					hasRecord={Boolean(status.last)}
 				/>
-				{others.length > 0 && (
-					<ul className="boost-task-others">
-						{others.map((item) => (
-							<li key={item.task.id}>
-								<span>{item.task.name}</span>
-								<span>{taskSummary(item)}</span>
-							</li>
-						))}
-					</ul>
-				)}
 			</div>
 		</article>
 	);
@@ -230,8 +212,13 @@ export function Maintenance() {
 			status: serviceStatus(garage, activities, rule),
 			serviceType: chainIds.has(rule.targetId) ? chainServiceTypeForRule(rule) : undefined,
 		}))
+		.map((item) => ({
+			...item,
+			// Method-based rules on a chain, such as a separate deep clean, sit with that chain.
+			onChain: chainIds.has(item.rule.targetId) && Boolean(item.rule.method || item.serviceType),
+		}))
 		.sort((a, b) => b.status.ratio - a.status.ratio);
-	const otherRules = sortedRules.filter((item) => !item.serviceType);
+	const otherRules = sortedRules.filter((item) => !item.onChain);
 	const closeDialog = () => setDialog(null);
 	const isEmpty = !garage.rules.length;
 
@@ -315,7 +302,7 @@ export function Maintenance() {
 					<div className="boost-service-list">
 						{chains.map((chain) => {
 							const rules = sortedRules.filter(
-								(item) => item.rule.targetId === chain.id && item.serviceType,
+								(item) => item.rule.targetId === chain.id && item.onChain,
 							);
 							return (
 								<article key={chain.id} className="boost-chain-entry">

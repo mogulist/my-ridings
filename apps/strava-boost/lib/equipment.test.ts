@@ -406,7 +406,7 @@ test("backdating a handlebar installation keeps it through a later tire change u
 	]);
 });
 
-test("a higher-level task restarts lower tasks but a lower task leaves the higher one running", () => {
+test("the latest task's lifetime sets the next service, whichever task it was", () => {
 	const g = fixture();
 	const rule = {
 		id: "wax",
@@ -417,37 +417,43 @@ test("a higher-level task restarts lower tasks but a lower task leaves the highe
 		km: null,
 		days: null,
 		tasks: [
-			{ id: "hot-wax", name: "핫 왁싱", level: 2, km: 800, days: null },
-			{ id: "drip-wax", name: "드립 왁스 보충", level: 1, km: 150, days: null },
+			{ id: "hot-wax", name: "핫 왁싱", km: 400, days: null },
+			{ id: "drip-wax", name: "드립 왁스 보충", km: 150, days: null },
 		],
 	};
 	g.rules = [rule];
 	g.services = [
 		{ id: "s1", ruleId: "wax", taskId: "hot-wax", at: "2026-02-03T00:00:00Z", note: "" },
-		{ id: "s2", ruleId: "wax", taskId: "drip-wax", at: "2026-02-06T00:00:00Z", note: "" },
 	];
 	expect(() => validateGarage(g)).not.toThrow();
-	const activities = [ride(1, "2026-02-04T00:00:00Z"), ride(2, "2026-02-08T00:00:00Z", 140000)];
-	const status = serviceStatus(g, activities, rule, Date.parse("2026-02-10T00:00:00Z"));
-	expect(status.tasks.map((t) => [t.task.id, t.km, t.state])).toEqual([
-		["hot-wax", 240, "ok"],
-		["drip-wax", 140, "soon"],
-	]);
-	// The card leads with the most urgent task.
-	expect(status.task.id).toBe("drip-wax");
-
+	const activities = [
+		ride(1, "2026-02-04T00:00:00Z", 300000),
+		ride(2, "2026-02-08T00:00:00Z", 200000),
+		ride(3, "2026-02-12T00:00:00Z", 100000),
+	];
+	// After a hot wax only its 400km lifetime matters, even past the drip-wax distance.
+	expect(
+		serviceStatus(g, activities.slice(0, 1), rule, Date.parse("2026-02-06T00:00:00Z")),
+	).toMatchObject({
+		task: { id: "hot-wax" },
+		km: 300,
+		state: "ok",
+	});
+	// Riding 500km and then choosing a drip top-up restarts the count with 150km.
 	g.services.push({
-		id: "s3",
+		id: "s2",
 		ruleId: "wax",
-		taskId: "hot-wax",
-		at: "2026-02-09T00:00:00Z",
+		taskId: "drip-wax",
+		at: "2026-02-10T00:00:00Z",
 		note: "",
 	});
-	const restarted = serviceStatus(g, activities, rule, Date.parse("2026-02-10T00:00:00Z"));
-	expect(restarted.tasks.map((t) => t.km)).toEqual([0, 0]);
+	expect(serviceStatus(g, activities, rule, Date.parse("2026-02-13T00:00:00Z"))).toMatchObject({
+		task: { id: "drip-wax" },
+		km: 100,
+		state: "ok",
+	});
 });
-
-test("records made before methods existed count as the top-level task", () => {
+test("records made before tasks existed count as the rule's first task", () => {
 	const g = fixture();
 	const rule = {
 		id: "wax",
@@ -456,16 +462,30 @@ test("records made before methods existed count as the top-level task", () => {
 		km: null,
 		days: null,
 		tasks: [
-			{ id: "hot-wax", name: "핫 왁싱", level: 2, km: 800, days: null },
-			{ id: "drip-wax", name: "드립 왁스 보충", level: 1, km: 150, days: null },
+			{ id: "hot-wax", name: "핫 왁싱", km: 400, days: null },
+			{ id: "drip-wax", name: "드립 왁스 보충", km: 150, days: null },
 		],
 	};
 	g.rules = [rule];
 	g.services = [{ id: "s1", ruleId: "wax", at: "2026-02-05T00:00:00Z", note: "핫 왁싱" }];
-	const status = serviceStatus(g, [], rule, Date.parse("2026-02-08T00:00:00Z"));
-	expect(status.tasks.map((t) => t.last)).toEqual(["2026-02-05T00:00:00Z", "2026-02-05T00:00:00Z"]);
+	expect(serviceStatus(g, [], rule, Date.parse("2026-02-08T00:00:00Z")).task.id).toBe("hot-wax");
 });
 
+test("before any record the status is unknown and shows the first task", () => {
+	const g = fixture();
+	const rule = {
+		id: "wax",
+		targetId: "c1",
+		name: "왁싱",
+		km: null,
+		days: null,
+		tasks: [
+			{ id: "hot-wax", name: "핫 왁싱", km: 400, days: null },
+			{ id: "drip-wax", name: "드립 왁스 보충", km: 150, days: null },
+		],
+	};
+	expect(serviceStatus(g, [], rule)).toMatchObject({ task: { id: "hot-wax" }, state: "unknown" });
+});
 test("a single-task rule stored before methods keeps its own name and thresholds", () => {
 	const g = fixture();
 	const rule = { id: "wax", targetId: "c1", name: "체인 왁싱", km: 300, days: 30 };
@@ -475,7 +495,6 @@ test("a single-task rule stored before methods keeps its own name and thresholds
 	expect(serviceStatus(g, [], rule).task).toEqual({
 		id: "wax",
 		name: "체인 왁싱",
-		level: 1,
 		km: 300,
 		days: 30,
 	});
@@ -484,7 +503,7 @@ test("a single-task rule stored before methods keeps its own name and thresholds
 test("service days skip storage unless the task follows the calendar", () => {
 	const g = fixture();
 	g.installations.push({ id: "off", bikeId: "a", at: "2026-02-10T00:00:00Z", parts: {} });
-	const task = { id: "t", name: "왁싱", level: 1, km: null, days: 30 };
+	const task = { id: "t", name: "왁싱", km: null, days: 30 };
 	const rule = { id: "r", targetId: "c1", name: "왁싱", km: null, days: null, tasks: [task] };
 	g.rules = [rule];
 	g.services = [{ id: "s1", ruleId: "r", at: "2026-02-05T00:00:00Z", note: "" }];
@@ -503,8 +522,8 @@ test("typed products are remembered per task, newest first, and validated", () =
 		km: null,
 		days: null,
 		tasks: [
-			{ id: "hot-wax", name: "핫 왁싱", level: 2, km: 800, days: null },
-			{ id: "drip-wax", name: "드립 왁스 보충", level: 1, km: 150, days: null },
+			{ id: "hot-wax", name: "핫 왁싱", km: 800, days: null },
+			{ id: "drip-wax", name: "드립 왁스 보충", km: 150, days: null },
 		],
 	};
 	g.rules = [rule];
@@ -541,28 +560,23 @@ test("typed products are remembered per task, newest first, and validated", () =
 	expect(() => validateGarage(g)).toThrow("정비 기록");
 });
 
-test("method tasks need a valid level, an interval and unique ids", () => {
-	const base = { id: "hot-wax", name: "핫 왁싱", level: 2, km: 800, days: null };
-	for (const tasks of [[], [{ ...base, level: 0 }], [{ ...base, km: null }], [base, { ...base }]]) {
+test("rule tasks need a name, a lifetime and unique ids", () => {
+	const base = { id: "hot-wax", name: "핫 왁싱", km: 400, days: null };
+	for (const tasks of [[], [{ ...base, name: "" }], [{ ...base, km: null }], [base, { ...base }]]) {
 		const g = fixture();
 		g.rules = [{ id: "wax", targetId: "c1", name: "왁싱", km: null, days: null, tasks }];
 		expect(() => validateGarage(g)).toThrow("작업");
 	}
 });
-
-test("catalog tasks are copies and the optional deep clean sits above lubrication", () => {
+test("catalog tasks are copies and deep cleaning is a method of its own", () => {
 	const dry = serviceMethods.chain!.find((m) => m.id === "dry-oil")!;
-	const tasks = methodTasks(dry, { deepClean: true });
-	expect(tasks.map((t) => [t.id, t.level])).toEqual([
-		["deep-clean", 2],
-		["dry-oil", 1],
-	]);
-	tasks[1].km = 1;
+	const tasks = methodTasks(dry);
+	tasks[0].km = 1;
 	expect(dry.tasks[0].km).toBe(150);
-	expect(methodTasks(serviceMethods.chain![0], { deepClean: true })).toHaveLength(2);
+	expect(dry.allowsDeepClean).toBe(true);
+	expect(findServiceMethod("deep-clean")?.tasks.map((t) => t.id)).toEqual(["deep-clean"]);
 	expect(findServiceMethod("wet-oil")?.legacyType).toBe("chain-oiling");
 });
-
 test("current placement follows the latest installation and is empty in storage", () => {
 	const g = fixture();
 	const now = Date.parse("2026-02-25T00:00:00Z");
@@ -574,24 +588,4 @@ test("current placement follows the latest installation and is empty in storage"
 	expect(currentPlacement(g, "c1", now)).toBeNull();
 	expect(onlySlotFor("chain")).toBe("chain");
 	expect(onlySlotFor("tire")).toBeUndefined();
-});
-
-test("with no distance yet the more frequent lower-level task leads", () => {
-	const g = fixture();
-	const rule = {
-		id: "wax",
-		targetId: "c1",
-		name: "핫 왁싱 + 드립 보충",
-		km: null,
-		days: null,
-		tasks: [
-			{ id: "hot-wax", name: "핫 왁싱", level: 2, km: 800, days: null },
-			{ id: "drip-wax", name: "드립 왁스 보충", level: 1, km: 150, days: null },
-		],
-	};
-	g.rules = [rule];
-	g.services = [
-		{ id: "s1", ruleId: "wax", taskId: "hot-wax", at: "2026-02-05T00:00:00Z", note: "" },
-	];
-	expect(serviceStatus(g, [], rule, Date.parse("2026-02-05T00:00:00Z")).task.id).toBe("drip-wax");
 });
