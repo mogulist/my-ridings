@@ -1323,3 +1323,12 @@
 .boost-check {display:flex; align-items:center; gap:8px; min-height:44px; margin-top:4px; font-size:14px;}
 .boost-task-interval + .boost-task-interval {margin-top:12px;}
 .boost-task-interval > strong {display:block; margin-bottom:6px; font-size:14px;}
+.boost-service-summary h3 {display:flex; flex-wrap:wrap; align-items:center; gap:8px;}
+.boost-service-state {padding:2px 8px; border-radius:999px; font-size:12px; font-weight:600; color:#7a4b00; background:#fdf0e0;}
+.boost-service-state[data-state=due] {color:#fff; background:#a85c12;}
+.boost-service-summary .boost-service-placement {margin-top:4px; color:var(--boost-ink);}
+.boost-task-others {list-style:none; margin:12px 0 0; padding:10px 0 0; border-top:1px dashed var(--boost-line); font-size:13px; font-variant-numeric:tabular-nums;}
+.boost-task-others li {display:flex; justify-content:space-between; gap:12px; color:var(--boost-muted);}
+.boost-task-others li + li {margin-top:4px;}
+.boost-chips {display:flex; flex-wrap:wrap; gap:6px;}
+.boost-chips .boost-chip {min-height:36px; font-size:13px;}

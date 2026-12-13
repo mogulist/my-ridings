@@ -2,7 +2,14 @@
 
 import { Plus, Settings2, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { type ChainServiceType, type ServiceRule, serviceStatus } from "@/lib/equipment";
+import {
+	type ChainServiceType,
+	currentPlacement,
+	eventTask,
+	type ServiceRule,
+	serviceStatus,
+	type TaskStatus,
+} from "@/lib/equipment";
 import { PartForm } from "./EquipmentForms";
 import { MaintenanceEmptyState } from "./MaintenanceEmptyState";
 import {
@@ -15,7 +22,7 @@ import { useWorkspace } from "./WorkspaceContext";
 type MaintenanceDialog =
 	| MaintenanceSetup
 	| { kind: "register" }
-	| { kind: "record"; rule: ServiceRule };
+	| { kind: "record"; rule: ServiceRule; taskId: string };
 
 function chainServiceTypeForRule(rule: ServiceRule): ChainServiceType | undefined {
 	if (rule.type) return rule.type;
@@ -88,10 +95,23 @@ function ServiceMetric({ label, unit, value, limit, hasRecord }: ServiceMetricPr
 	);
 }
 
+const stateLabels = { soon: "곧 정비", due: "정비할 때" } as const;
+
+/** One line per secondary task, e.g. "핫 왁싱 · 240km / 800km". */
+function taskSummary({ task, last, km, days }: TaskStatus) {
+	if (!last) return "기록 대기";
+	const parts = [];
+	if (task.km) parts.push(`${metricFormat.format(km)}km / ${metricFormat.format(task.km)}km`);
+	if (task.days) parts.push(`${days}일 / ${task.days}일`);
+	return parts.join(" · ");
+}
+
 type MaintenanceCardProps = {
 	rule: ServiceRule;
 	status: ReturnType<typeof serviceStatus>;
 	targetName: string;
+	/** Where the target part is now; undefined for bike-level rules. */
+	placement?: string;
 	showRuleName: boolean;
 	busy: boolean;
 	edit: () => void;
@@ -103,17 +123,27 @@ function MaintenanceCard({
 	rule,
 	status,
 	targetName,
+	placement,
 	showRuleName,
 	busy,
 	edit,
 	record,
 	remove,
 }: MaintenanceCardProps) {
+	const others = status.tasks.filter((item) => item.task.id !== status.task.id);
+	const state = status.state === "soon" || status.state === "due" ? status.state : undefined;
 	return (
 		<article className="boost-service">
 			<div className="boost-service-summary">
-				<h3>{showRuleName ? `${targetName} · ${rule.name}` : rule.name}</h3>
-				{status.tasks.length > 1 && <p className="boost-muted">다음 작업 · {status.task.name}</p>}
+				<h3>
+					{showRuleName ? `${targetName} · ${rule.name}` : rule.name}
+					{state && (
+						<span className="boost-service-state" data-state={state}>
+							{stateLabels[state]}
+						</span>
+					)}
+				</h3>
+				{placement && <p className="boost-service-placement">{placement}</p>}
 				<p>
 					{status.last
 						? `마지막 정비 · ${new Date(status.last).toLocaleDateString("ko-KR")}`
@@ -131,7 +161,9 @@ function MaintenanceCard({
 			</div>
 			<div className="boost-service-readings">
 				<div className="boost-reading-header">
-					<strong>마지막 정비 이후</strong>
+					<strong>
+						{status.tasks.length > 1 ? `다음 작업 · ${status.task.name}` : "마지막 정비 이후"}
+					</strong>
 					<button
 						type="button"
 						className="boost-text"
@@ -166,6 +198,16 @@ function MaintenanceCard({
 					limit={status.task.days}
 					hasRecord={Boolean(status.last)}
 				/>
+				{others.length > 0 && (
+					<ul className="boost-task-others">
+						{others.map((item) => (
+							<li key={item.task.id}>
+								<span>{item.task.name}</span>
+								<span>{taskSummary(item)}</span>
+							</li>
+						))}
+					</ul>
+				)}
 			</div>
 		</article>
 	);
@@ -193,6 +235,14 @@ export function Maintenance() {
 	const closeDialog = () => setDialog(null);
 	const isEmpty = !garage.rules.length;
 
+	function placementLabel(targetId: string) {
+		if (!garage.parts.some((part) => part.id === targetId)) return undefined;
+		const placement = currentPlacement(garage, targetId);
+		if (!placement) return "보관 중 · 장착하면 다시 거리를 셉니다";
+		const bike = garage.bikes.find((item) => item.id === placement.bikeId);
+		return `${bike?.name ?? "자전거"}에 장착 중`;
+	}
+
 	function removeRule(rule: ServiceRule, targetName: string) {
 		if (
 			!window.confirm(
@@ -216,11 +266,12 @@ export function Maintenance() {
 				key={rule.id}
 				rule={rule}
 				status={status}
+				placement={placementLabel(rule.targetId)}
 				targetName={targetNames.get(rule.targetId) ?? "보관된 부품"}
 				showRuleName={showRuleName}
 				busy={busy}
 				edit={() => setDialog({ kind: "edit", rule, serviceType })}
-				record={() => setDialog({ kind: "record", rule })}
+				record={() => setDialog({ kind: "record", rule, taskId: status.task.id })}
 				remove={() => removeRule(rule, targetNames.get(rule.targetId) ?? "보관된 부품")}
 			/>
 		);
@@ -320,8 +371,10 @@ export function Maintenance() {
 								<div className="boost-history-row" key={event.id}>
 									<span>{new Date(event.at).toLocaleDateString("ko-KR")}</span>
 									<strong>
-										{targetNames.get(rule?.targetId ?? "") ?? "보관된 부품"} · {rule?.name}
+										{targetNames.get(rule?.targetId ?? "") ?? "보관된 부품"} ·{" "}
+										{rule?.tasks ? eventTask(rule, event).name : rule?.name}
 									</strong>
+									{event.product && <p>사용 제품 · {event.product}</p>}
 									{event.note && <p>{event.note}</p>}
 									<button
 										type="button"
@@ -370,6 +423,7 @@ export function Maintenance() {
 			{dialog?.kind === "record" && (
 				<MaintenanceRecordForm
 					rule={dialog.rule}
+					taskId={dialog.taskId}
 					targetName={targetNames.get(dialog.rule.targetId) ?? "보관된 부품"}
 					close={closeDialog}
 				/>

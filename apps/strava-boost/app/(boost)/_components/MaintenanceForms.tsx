@@ -6,6 +6,7 @@ import {
 	type ServiceRule,
 	type ServiceTask,
 	ruleTasks,
+	serviceProducts,
 	validateGarage,
 } from "@/lib/equipment";
 import { findServiceMethod, methodTasks, serviceMethods } from "@/lib/maintenance-methods";
@@ -306,17 +307,36 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 
 type MaintenanceRecordFormProps = {
 	rule: ServiceRule;
+	/** The task to preselect, normally the one coming due first. */
+	taskId?: string;
 	targetName: string;
 	close: () => void;
 };
 
-export function MaintenanceRecordForm({ rule, targetName, close }: MaintenanceRecordFormProps) {
+export function MaintenanceRecordForm({
+	rule,
+	taskId: initialTaskId,
+	targetName,
+	close,
+}: MaintenanceRecordFormProps) {
 	const { garage, busy, save } = useWorkspace();
+	const tasks = ruleTasks(rule);
+	const [taskId, setTaskId] = useState(
+		tasks.some((task) => task.id === initialTaskId) ? initialTaskId! : tasks[0].id,
+	);
+	const task = tasks.find((item) => item.id === taskId) ?? tasks[0];
+	const restarted = tasks.filter((item) => item.id !== task.id && item.level <= task.level);
 	const [at, setAt] = useState<Date | undefined>(todayAtMidnight);
+	const [product, setProduct] = useState("");
 	const [note, setNote] = useState("");
+	const sameTask = serviceProducts(garage, task.name);
+	const suggestions = [
+		...sameTask,
+		...serviceProducts(garage).filter((item) => !sameTask.includes(item)),
+	];
 
 	return (
-		<Modal busy={busy} title={`${rule.name} 기록`} close={close}>
+		<Modal busy={busy} title={tasks.length > 1 ? "정비 기록" : `${rule.name} 기록`} close={close}>
 			<form
 				className="boost-form"
 				onSubmit={async (event) => {
@@ -331,8 +351,10 @@ export function MaintenanceRecordForm({ rule, targetName, close }: MaintenanceRe
 								{
 									id: crypto.randomUUID(),
 									ruleId: rule.id,
+									...(rule.tasks && { taskId: task.id }),
 									at: at.toISOString(),
 									note: note.trim(),
+									...(product.trim() && { product: product.trim() }),
 								},
 							],
 						})
@@ -343,11 +365,69 @@ export function MaintenanceRecordForm({ rule, targetName, close }: MaintenanceRe
 			>
 				<p>
 					<strong>{targetName}</strong>
+					{tasks.length > 1 && <span className="boost-muted"> · {rule.name}</span>}
 				</p>
+				{tasks.length > 1 && (
+					<fieldset className="boost-service-date">
+						<legend>어떤 작업을 했나요?</legend>
+						<div className="boost-method-list">
+							{tasks.map((item) => (
+								<label className="boost-method-option" key={item.id}>
+									<input
+										type="radio"
+										name="task"
+										checked={item.id === task.id}
+										onChange={() => setTaskId(item.id)}
+									/>
+									<span>
+										<strong>{item.name}</strong>
+										{item.id === initialTaskId && <small>다음 차례인 작업</small>}
+									</span>
+								</label>
+							))}
+						</div>
+						{restarted.length > 0 && (
+							<p className="boost-muted">
+								{restarted.map((item) => item.name).join(", ")}도 처음부터 다시 셉니다.
+							</p>
+						)}
+					</fieldset>
+				)}
 				<fieldset className="boost-field boost-service-date">
 					<legend>정비 날짜</legend>
 					<ServiceDatePicker required value={at} onChange={setAt} />
 				</fieldset>
+				<div className="boost-field">
+					<label htmlFor="boost-service-product">사용한 제품 · 선택</label>
+					<input
+						id="boost-service-product"
+						list="boost-service-products"
+						maxLength={80}
+						placeholder="예: 사용한 왁스나 오일 이름"
+						value={product}
+						onChange={(event) => setProduct(event.target.value)}
+					/>
+					<datalist id="boost-service-products">
+						{suggestions.map((item) => (
+							<option key={item} value={item} />
+						))}
+					</datalist>
+					{sameTask.length > 0 && (
+						<span className="boost-chips">
+							{sameTask.slice(0, 4).map((item) => (
+								<button
+									type="button"
+									key={item}
+									className="boost-chip"
+									aria-pressed={product === item}
+									onClick={() => setProduct(item)}
+								>
+									{item}
+								</button>
+							))}
+						</span>
+					)}
+				</div>
 				<label className="boost-field">
 					메모 · 선택
 					<textarea
