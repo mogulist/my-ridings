@@ -3,7 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { LogOut, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
-import { RideTabs, SiteHeader } from "@/app/_components/SiteHeader";
+import { RideTabs, SiteShell } from "@/app/_components/SiteHeader";
 import { ActivityList } from "@/app/(statistics)/_components/ActivityList";
 import { ActivitySearch } from "@/app/(statistics)/_components/ActivitySearch";
 import { OverallStats } from "@/app/(statistics)/_components/OverallStats";
@@ -182,9 +182,8 @@ export default function Home() {
 
 	if (!isAuthenticated) {
 		return (
-			<>
-				<SiteHeader active="statistics" />
-				<div className="flex items-center justify-center min-h-[calc(100svh-57px)] p-4">
+			<SiteShell active="statistics">
+				<div className="flex items-center justify-center min-h-[calc(100svh-57px)] lg:min-h-svh p-4">
 					<div className="text-center max-w-md w-full">
 						<div className="flex flex-col items-center justify-center mb-6">
 							<h1 className="text-3xl sm:text-4xl font-bold text-[#03B3FD]">Trace</h1>
@@ -201,41 +200,40 @@ export default function Home() {
 						</button>
 					</div>
 				</div>
-			</>
+			</SiteShell>
 		);
 	}
 
 	return (
-		<>
-			<SiteHeader
-				active="statistics"
-				actions={
-					<>
-						<button
-							type="button"
-							onClick={() => handleSync(false)}
-							disabled={isSyncBusy}
-							className="trace-header-icon"
-							title="최근 4주 동기화"
-							aria-label="최근 4주 동기화"
-						>
-							<RefreshCw
-								size={18}
-								className={syncProgress.status === "syncing" ? "animate-spin" : ""}
-							/>
-						</button>
-						<button
-							type="button"
-							onClick={logout}
-							className="trace-header-icon"
-							title="로그아웃"
-							aria-label="로그아웃"
-						>
-							<LogOut size={18} />
-						</button>
-					</>
-				}
-			/>
+		<SiteShell
+			active="statistics"
+			actions={
+				<>
+					<button
+						type="button"
+						onClick={() => handleSync(false)}
+						disabled={isSyncBusy}
+						className="trace-header-icon"
+						title="최근 4주 동기화"
+						aria-label="최근 4주 동기화"
+					>
+						<RefreshCw
+							size={18}
+							className={syncProgress.status === "syncing" ? "animate-spin" : ""}
+						/>
+					</button>
+					<button
+						type="button"
+						onClick={logout}
+						className="trace-header-icon"
+						title="로그아웃"
+						aria-label="로그아웃"
+					>
+						<LogOut size={18} />
+					</button>
+				</>
+			}
+		>
 			<div className="container mx-auto p-4 sm:p-6 max-w-4xl lg:max-w-[1208px]">
 				{/* Sticky Navigation Bar - 모바일 전용 */}
 				{showStickyNav && (
@@ -447,6 +445,6 @@ export default function Home() {
 					</div>
 				</div>
 			</div>
-		</>
+		</SiteShell>
 	);
 }

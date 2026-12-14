@@ -2,8 +2,8 @@
 import { Bike as BikeIcon, LogOut, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { RideTabs, SiteHeader } from "@/app/_components/SiteHeader";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { RideTabs, SiteShell } from "@/app/_components/SiteHeader";
 import { boostRequest, type CloudSession, cloudSession } from "@/app/(boost)/_lib/boost-client";
 import { emptyGarage, type Garage, isRide, validateGarage } from "@/lib/equipment";
 import { getGearInfos } from "@/lib/gear-cache";
@@ -240,7 +240,7 @@ export function BoostApp({
 	return (
 		<SaveErrorContext.Provider value={error}>
 			<div className="boost-app">
-				<SiteHeader
+				<SiteShell
 					active={area}
 					base={base}
 					onNavigate={() => !dirty.current || window.confirm("저장하지 않은 변경 사항을 버릴까요?")}
@@ -273,122 +273,128 @@ export function BoostApp({
 							</>
 						) : null
 					}
-				/>
-				<main className="boost-main">
-					{area === "statistics" && <RideTabs base={base} current="assignments" />}
-					{demo && (
-						<div className="boost-demo-label">
-							체험용 데이터 · 변경은 실제 기록에 반영되지 않습니다.
-						</div>
-					)}
-					{error && (
-						<div role="alert" className="boost-error">
-							{error}
-							<button
-								type="button"
-								className="boost-text"
-								onClick={() => {
-									if (
-										!dirty.current ||
-										window.confirm("적용하지 않은 변경을 버리고 최신 기록을 불러올까요?")
-									) {
-										dirty.current = false;
-										setLoading(true);
-										load()
-											.then(() => setError(""))
-											.catch((e) => setError(e.message))
-											.finally(() => setLoading(false));
-									}
-								}}
-							>
-								최신 기록 다시 불러오기
-							</button>
-						</div>
-					)}
-					{message && syncing && (
-						<output aria-live="polite" className="boost-feedback">
-							{message}
-						</output>
-					)}
-					{loading ? (
-						<div className="boost-empty">
-							<RefreshCw className="boost-spinning" />
-							<p>라이딩과 장비 기록을 불러오고 있습니다.</p>
-						</div>
-					) : !session?.athleteId ? (
-						<section className="boost-welcome">
-							<div className="boost-welcome-symbol">
-								<BikeIcon size={60} strokeWidth={1.25} />
+				>
+					<main className="boost-main">
+						{area === "statistics" && <RideTabs base={base} current="assignments" />}
+						{demo && (
+							<div className="boost-demo-label">
+								체험용 데이터 · 변경은 실제 기록에 반영되지 않습니다.
 							</div>
-							<p className="boost-eyebrow">라이딩 뒤에도 기록은 이어집니다</p>
-							<h1>내 자전거의 모든 순간.</h1>
-							<p>
-								함께 달린 부품, 마지막 왁싱, 다음 정비까지.
-								<br />
-								여러 대의 자전거와 수많은 조합을 한곳에서 관리하세요.
-							</p>
-							<button
-								type="button"
-								onClick={() => {
-									window.location.href = getAuthUrl();
-								}}
-								className="boost-primary"
-							>
-								Strava로 시작하기
-							</button>
-							<Link href="/demo" className="boost-secondary">
-								장비 작업대 둘러보기
-							</Link>
-							{!session?.configured && (
-								<p className="boost-setup">
-									장비 기록을 사용하려면 서버에 Supabase 연결과 장비 스키마 설정이 필요합니다.
+						)}
+						{error && (
+							<div role="alert" className="boost-error">
+								{error}
+								<button
+									type="button"
+									className="boost-text"
+									onClick={() => {
+										if (
+											!dirty.current ||
+											window.confirm("적용하지 않은 변경을 버리고 최신 기록을 불러올까요?")
+										) {
+											dirty.current = false;
+											setLoading(true);
+											load()
+												.then(() => setError(""))
+												.catch((e) => setError(e.message))
+												.finally(() => setLoading(false));
+										}
+									}}
+								>
+									최신 기록 다시 불러오기
+								</button>
+							</div>
+						)}
+						{message && syncing && (
+							<output aria-live="polite" className="boost-feedback">
+								{message}
+							</output>
+						)}
+						{loading ? (
+							<div className="boost-empty">
+								<RefreshCw className="boost-spinning" />
+								<p>라이딩과 장비 기록을 불러오고 있습니다.</p>
+							</div>
+						) : !session?.athleteId ? (
+							<section className="boost-welcome">
+								<div className="boost-welcome-symbol">
+									<BikeIcon size={60} strokeWidth={1.25} />
+								</div>
+								<p className="boost-eyebrow">라이딩 뒤에도 기록은 이어집니다</p>
+								<h1>내 자전거의 모든 순간.</h1>
+								<p>
+									함께 달린 부품, 마지막 왁싱, 다음 정비까지.
+									<br />
+									여러 대의 자전거와 수많은 조합을 한곳에서 관리하세요.
 								</p>
-							)}
-							<Link href="/" className="boost-text">
-								라이딩 통계로 돌아가기
-							</Link>
-						</section>
-					) : (
-						<WorkspaceContext.Provider
-							value={{
-								garage,
-								activities,
-								save,
-								busy: busy || syncing,
-								demo,
-								base,
-								sync,
-								editPart,
-								openBikeRegistration: () => setModal("bike"),
-								setDirty,
-							}}
-						>
-							{area === "equipment" && (
-								<nav className="boost-garage-tabs" aria-label="장비 메뉴">
-									{[
-										["bikes", "자전거"],
-										["parts", "부품"],
-										["combinations", "조합"],
-									].map(([slug, label]) => (
-										<Link
-											key={slug}
-											className="boost-chip"
-											aria-current={relative.startsWith("/equipment/" + slug) ? "page" : undefined}
-											onNavigate={(event) => {
-												if (dirty.current && !window.confirm("저장하지 않은 변경 사항을 버릴까요?"))
-													event.preventDefault();
-											}}
-											href={base + "/equipment/" + slug}
-										>
-											{label}
-										</Link>
-									))}
-								</nav>
-							)}
-							{children}
-						</WorkspaceContext.Provider>
-					)}
-				</main>
+								<button
+									type="button"
+									onClick={() => {
+										window.location.href = getAuthUrl();
+									}}
+									className="boost-primary"
+								>
+									Strava로 시작하기
+								</button>
+								<Link href="/demo" className="boost-secondary">
+									장비 작업대 둘러보기
+								</Link>
+								{!session?.configured && (
+									<p className="boost-setup">
+										장비 기록을 사용하려면 서버에 Supabase 연결과 장비 스키마 설정이 필요합니다.
+									</p>
+								)}
+								<Link href="/" className="boost-text">
+									라이딩 통계로 돌아가기
+								</Link>
+							</section>
+						) : (
+							<WorkspaceContext.Provider
+								value={{
+									garage,
+									activities,
+									save,
+									busy: busy || syncing,
+									demo,
+									base,
+									sync,
+									editPart,
+									openBikeRegistration: () => setModal("bike"),
+									setDirty,
+								}}
+							>
+								{area === "equipment" && (
+									<nav className="boost-garage-tabs" aria-label="장비 메뉴">
+										{[
+											["bikes", "자전거"],
+											["parts", "부품"],
+											["combinations", "조합"],
+										].map(([slug, label]) => (
+											<Link
+												key={slug}
+												className="boost-chip"
+												aria-current={
+													relative.startsWith("/equipment/" + slug) ? "page" : undefined
+												}
+												onNavigate={(event) => {
+													if (
+														dirty.current &&
+														!window.confirm("저장하지 않은 변경 사항을 버릴까요?")
+													)
+														event.preventDefault();
+												}}
+												href={base + "/equipment/" + slug}
+											>
+												{label}
+											</Link>
+										))}
+									</nav>
+								)}
+								{children}
+							</WorkspaceContext.Provider>
+						)}
+					</main>
+				</SiteShell>
 				{message && !syncing && (
 					<output className="boost-snackbar" aria-live="polite">
 						{message}

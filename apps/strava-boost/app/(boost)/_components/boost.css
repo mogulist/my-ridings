@@ -1397,3 +1397,8 @@
 }
 
 .boost-visually-hidden {position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;}
+
+/* The desktop sidebar lists the equipment pages, so the chips only show on narrower screens. */
+@media (min-width:1024px) {
+	.boost-garage-tabs { display:none; }
+}
