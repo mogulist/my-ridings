@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { SiteShell } from "@/app/_components/SiteHeader";
 import { ArrowLeft, ArrowUp, Clock, MapPin, RefreshCw } from "lucide-react";
 import { ACTIVITY_CHANGED, syncActivity } from "@/lib/sync";
 import { storedActivity } from "@/lib/activity-storage";
@@ -168,98 +169,100 @@ export default function ActivityDetailPage() {
 	}
 
 	return (
-		<div className="min-h-screen bg-gray-50">
-			{/* 헤더 */}
-			<div className="bg-white shadow-sm sticky top-0 z-10">
-				<div className="px-4 py-3 flex items-center gap-3">
-					<button
-						type="button"
-						onClick={() => router.back()}
-						className="p-1.5 rounded-md text-gray-600 hover:bg-gray-100 transition-colors"
-						aria-label="뒤로가기"
-					>
-						<ArrowLeft className="size-5" />
-					</button>
-					<div className="flex-1 min-w-0">
-						{activity ? (
-							<>
-								<h1 className="font-semibold text-gray-900 truncate">{activity.name}</h1>
-								<p className="text-xs text-gray-500">
-									{formatStravaLocalDate(activity.start_date_local)}
-								</p>
-							</>
-						) : (
-							<div className="h-5 w-48 bg-gray-200 rounded animate-pulse" />
-						)}
-					</div>
-					<button type="button" onClick={handleResync} disabled={!activity || syncing || streamsLoading}
-						className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm text-blue-600 hover:bg-blue-50 disabled:opacity-50">
-						<RefreshCw className={`size-4 ${syncing ? "animate-spin" : ""}`} />
-						{syncing ? "업데이트 중..." : "다시 동기화"}
-					</button>
-				</div>
-			</div>
-
-			<div className="px-4 py-4 space-y-4">
-				{syncMessage && <p role="status" className="text-sm text-gray-600">{syncMessage}</p>}
-				{/* 요약 chips */}
-				{activity && (
-					<div className="flex flex-wrap gap-2">
-						<StatChip>
-							<MapPin className="size-3.5" />
-							{(activity.distance / 1000).toFixed(1)} km
-						</StatChip>
-						{activity.total_elevation_gain != null && activity.total_elevation_gain > 0 && (
-							<StatChip>
-								<ArrowUp className="size-3.5 text-green-600" />
-								{Math.round(activity.total_elevation_gain)} m
-							</StatChip>
-						)}
-						<StatChip>
-							<Clock className="size-3.5" />
-							{formatTime(activity.moving_time)}
-						</StatChip>
-					</div>
-				)}
-
-				{activity && isRide(activity) && <ActivityEquipment key={activity.id} ride={activity} />}
-
-				{/* 지도 */}
-				<div className="rounded-lg overflow-hidden shadow" style={{ height: "40vh", minHeight: "220px" }}>
-					<RouteMap
-						width="100%"
-						height="100%"
-						polyline={polyline}
-						highlightPosition={highlightPosition}
-						summits={summits}
-						eventInfo={eventInfo}
-						selectionBounds={selectionBounds}
-					/>
-				</div>
-
-				{/* 라이딩 프로필 */}
-				{streamsLoading ? (
-					<div className="bg-white rounded-lg shadow p-6 flex items-center justify-center h-64">
-						<div className="text-center space-y-2">
-							<div className="size-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto" />
-							<p className="text-sm text-gray-500">스트림 데이터 로딩 중...</p>
+		<SiteShell narrowBar={false}>
+			<div className="min-h-screen bg-gray-50">
+				{/* 헤더 */}
+				<div className="bg-white shadow-sm sticky top-0 z-10">
+					<div className="px-4 py-3 flex items-center gap-3">
+						<button
+							type="button"
+							onClick={() => router.back()}
+							className="p-1.5 rounded-md text-gray-600 hover:bg-gray-100 transition-colors"
+							aria-label="뒤로가기"
+						>
+							<ArrowLeft className="size-5" />
+						</button>
+						<div className="flex-1 min-w-0">
+							{activity ? (
+								<>
+									<h1 className="font-semibold text-gray-900 truncate">{activity.name}</h1>
+									<p className="text-xs text-gray-500">
+										{formatStravaLocalDate(activity.start_date_local)}
+									</p>
+								</>
+							) : (
+								<div className="h-5 w-48 bg-gray-200 rounded animate-pulse" />
+							)}
 						</div>
+						<button type="button" onClick={handleResync} disabled={!activity || syncing || streamsLoading}
+							className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm text-blue-600 hover:bg-blue-50 disabled:opacity-50">
+							<RefreshCw className={`size-4 ${syncing ? "animate-spin" : ""}`} />
+							{syncing ? "업데이트 중..." : "다시 동기화"}
+						</button>
 					</div>
-				) : activity && streams && streams.altitude.length > 0 ? (
-					<RidingProfile
-						activity={activity}
-						streams={streams}
-						onHoverPoint={setHighlightPosition}
-						summits={summits}
-						eventInfo={eventInfo}
-						onSelectionChange={setSelectionBounds}
-					/>
-				) : activity && streams && streams.altitude.length === 0 ? (
-					<div className="bg-white rounded-lg shadow p-6 text-center text-gray-500 text-sm">
-						이 활동에는 고도 데이터가 없습니다.
+				</div>
+
+				<div className="px-4 py-4 space-y-4">
+					{syncMessage && <p role="status" className="text-sm text-gray-600">{syncMessage}</p>}
+					{/* 요약 chips */}
+					{activity && (
+						<div className="flex flex-wrap gap-2">
+							<StatChip>
+								<MapPin className="size-3.5" />
+								{(activity.distance / 1000).toFixed(1)} km
+							</StatChip>
+							{activity.total_elevation_gain != null && activity.total_elevation_gain > 0 && (
+								<StatChip>
+									<ArrowUp className="size-3.5 text-green-600" />
+									{Math.round(activity.total_elevation_gain)} m
+								</StatChip>
+							)}
+							<StatChip>
+								<Clock className="size-3.5" />
+								{formatTime(activity.moving_time)}
+							</StatChip>
+						</div>
+					)}
+
+					{activity && isRide(activity) && <ActivityEquipment key={activity.id} ride={activity} />}
+
+					{/* 지도 */}
+					<div className="rounded-lg overflow-hidden shadow" style={{ height: "40vh", minHeight: "220px" }}>
+						<RouteMap
+							width="100%"
+							height="100%"
+							polyline={polyline}
+							highlightPosition={highlightPosition}
+							summits={summits}
+							eventInfo={eventInfo}
+							selectionBounds={selectionBounds}
+						/>
 					</div>
-				) : null}
+
+					{/* 라이딩 프로필 */}
+					{streamsLoading ? (
+						<div className="bg-white rounded-lg shadow p-6 flex items-center justify-center h-64">
+							<div className="text-center space-y-2">
+								<div className="size-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto" />
+								<p className="text-sm text-gray-500">스트림 데이터 로딩 중...</p>
+							</div>
+						</div>
+					) : activity && streams && streams.altitude.length > 0 ? (
+						<RidingProfile
+							activity={activity}
+							streams={streams}
+							onHoverPoint={setHighlightPosition}
+							summits={summits}
+							eventInfo={eventInfo}
+							onSelectionChange={setSelectionBounds}
+						/>
+					) : activity && streams && streams.altitude.length === 0 ? (
+						<div className="bg-white rounded-lg shadow p-6 text-center text-gray-500 text-sm">
+							이 활동에는 고도 데이터가 없습니다.
+						</div>
+					) : null}
+				</div>
 			</div>
-		</div>
+		</SiteShell>
 	);
 }
