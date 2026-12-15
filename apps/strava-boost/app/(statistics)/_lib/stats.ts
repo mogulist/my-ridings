@@ -1,5 +1,6 @@
 "use client";
 
+import { isIndoorRide } from "@/lib/equipment";
 import { getStravaLocalYear } from "@/lib/strava-date";
 import type { StravaActivity } from "@/types/strava";
 
@@ -8,12 +9,17 @@ export type ActivityStats = {
 	totalTime: number; // hours
 	totalElevation: number; // meters (if available)
 	totalCount: number;
+	/** Trainer and virtual rides, included in the totals above. */
+	indoorDistance: number;
+	indoorCount: number;
 	byYear: {
 		[year: string]: {
 			distance: number; // kilometers
 			time: number; // hours
 			elevation: number; // meters
 			count: number;
+			indoorDistance: number;
+			indoorCount: number;
 		};
 	};
 };
@@ -36,8 +42,12 @@ export const calculateStats = (activities: StravaActivity[]): ActivityStats => {
 			time: number;
 			elevation: number;
 			count: number;
+			indoorDistance: number;
+			indoorCount: number;
 		};
 	} = {};
+	let indoorDistance = 0;
+	let indoorCount = 0;
 
 	activities.forEach((activity) => {
 		const distanceKm = metersToKilometers(activity.distance);
@@ -51,13 +61,26 @@ export const calculateStats = (activities: StravaActivity[]): ActivityStats => {
 		const year = getStravaLocalYear(activity.start_date_local);
 
 		if (!byYear[year]) {
-			byYear[year] = { distance: 0, time: 0, elevation: 0, count: 0 };
+			byYear[year] = {
+				distance: 0,
+				time: 0,
+				elevation: 0,
+				count: 0,
+				indoorDistance: 0,
+				indoorCount: 0,
+			};
 		}
 
 		byYear[year].distance += distanceKm;
 		byYear[year].time += timeHours;
 		byYear[year].elevation += elevation;
 		byYear[year].count += 1;
+		if (isIndoorRide(activity)) {
+			indoorDistance += distanceKm;
+			indoorCount += 1;
+			byYear[year].indoorDistance += distanceKm;
+			byYear[year].indoorCount += 1;
+		}
 	});
 
 	// 소수점 둘째 자리까지 반올림
@@ -69,6 +92,7 @@ export const calculateStats = (activities: StravaActivity[]): ActivityStats => {
 		byYear[year].distance = Math.round(byYear[year].distance * 100) / 100;
 		byYear[year].time = Math.round(byYear[year].time * 100) / 100;
 		byYear[year].elevation = Math.round(byYear[year].elevation * 100) / 100;
+		byYear[year].indoorDistance = Math.round(byYear[year].indoorDistance * 100) / 100;
 	});
 
 	return {
@@ -76,6 +100,8 @@ export const calculateStats = (activities: StravaActivity[]): ActivityStats => {
 		totalTime,
 		totalElevation,
 		totalCount: activities.length,
+		indoorDistance: Math.round(indoorDistance * 100) / 100,
+		indoorCount,
 		byYear,
 	};
 };

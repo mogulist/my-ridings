@@ -168,13 +168,8 @@ export function CombinationEditor({
 						aria-pressed={kind === category}
 						onClick={() => {
 							setCategory(kind);
-							if (
-								kind === "cassette" ||
-								kind === "derailleur" ||
-								kind === "brake" ||
-								kind === "handlebar"
-							)
-								setExpanded(true);
+							// Only wheels, tires and the chain show before the editor is expanded.
+							if (kind !== "wheelset" && kind !== "tire" && kind !== "chain") setExpanded(true);
 							if (slots[slot].kind !== kind)
 								setSlot((Object.keys(slots) as Slot[]).find((s) => slots[s].kind === kind)!);
 						}}

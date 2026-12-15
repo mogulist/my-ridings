@@ -1,5 +1,9 @@
 import type { StravaActivity } from "@/types/strava";
 
+/**
+ * Every mounting position. The first nine existed from the start; the rest were added so
+ * suspension, e-bike and contact parts can be tracked. Stored keys must never be renamed.
+ */
 export const slots = {
 	handlebar: { label: "핸들바", kind: "handlebar" },
 	wheelset: { label: "휠셋", kind: "wheelset" },
@@ -10,14 +14,152 @@ export const slots = {
 	derailleur: { label: "뒷변속기", kind: "derailleur" },
 	brake_front: { label: "앞 브레이크", kind: "brake" },
 	brake_rear: { label: "뒤 브레이크", kind: "brake" },
+	crankset: { label: "크랭크·체인링", kind: "crankset" },
+	pad_front: { label: "앞 브레이크 패드", kind: "brake_pad" },
+	pad_rear: { label: "뒤 브레이크 패드", kind: "brake_pad" },
+	rotor_front: { label: "앞 로터", kind: "rotor" },
+	rotor_rear: { label: "뒤 로터", kind: "rotor" },
+	fork: { label: "서스펜션 포크", kind: "fork" },
+	shock: { label: "리어 쇽", kind: "shock" },
+	dropper: { label: "드로퍼 포스트", kind: "dropper" },
+	saddle: { label: "안장", kind: "saddle" },
+	pedals: { label: "페달", kind: "pedals" },
+	battery: { label: "배터리", kind: "battery" },
+	motor: { label: "드라이브 유닛", kind: "motor" },
 } as const;
 export type Slot = keyof typeof slots;
 export type PartKind = (typeof slots)[Slot]["kind"];
 export type Configuration = Partial<Record<Slot, string>>;
+
+export const bikeTypes = {
+	road: "로드",
+	gravel: "그래블",
+	mtb: "MTB",
+	emtb: "e-MTB·e-bike",
+	city: "생활·통근",
+} as const;
+export type BikeType = keyof typeof bikeTypes;
+
+/** Positions shown by default for each kind of bike; any other slot can still be opened. */
+export const bikeTypeSlots: Record<BikeType, Slot[]> = {
+	road: [
+		"handlebar",
+		"wheelset",
+		"tire_front",
+		"tire_rear",
+		"chain",
+		"cassette",
+		"derailleur",
+		"crankset",
+		"brake_front",
+		"brake_rear",
+		"pad_front",
+		"pad_rear",
+		"rotor_front",
+		"rotor_rear",
+		"saddle",
+		"pedals",
+	],
+	gravel: [
+		"handlebar",
+		"wheelset",
+		"tire_front",
+		"tire_rear",
+		"chain",
+		"cassette",
+		"derailleur",
+		"crankset",
+		"brake_front",
+		"brake_rear",
+		"pad_front",
+		"pad_rear",
+		"rotor_front",
+		"rotor_rear",
+		"dropper",
+		"saddle",
+		"pedals",
+	],
+	mtb: [
+		"fork",
+		"shock",
+		"dropper",
+		"handlebar",
+		"wheelset",
+		"tire_front",
+		"tire_rear",
+		"chain",
+		"cassette",
+		"derailleur",
+		"crankset",
+		"brake_front",
+		"brake_rear",
+		"pad_front",
+		"pad_rear",
+		"rotor_front",
+		"rotor_rear",
+		"saddle",
+		"pedals",
+	],
+	emtb: [
+		"battery",
+		"motor",
+		"fork",
+		"shock",
+		"dropper",
+		"handlebar",
+		"wheelset",
+		"tire_front",
+		"tire_rear",
+		"chain",
+		"cassette",
+		"derailleur",
+		"crankset",
+		"brake_front",
+		"brake_rear",
+		"pad_front",
+		"pad_rear",
+		"rotor_front",
+		"rotor_rear",
+		"saddle",
+		"pedals",
+	],
+	city: [
+		"handlebar",
+		"wheelset",
+		"tire_front",
+		"tire_rear",
+		"chain",
+		"brake_front",
+		"brake_rear",
+		"pad_front",
+		"pad_rear",
+		"saddle",
+		"pedals",
+	],
+};
+
+/** Bikes without a type keep the original nine positions until the user picks one. */
+export const legacySlots: Slot[] = [
+	"handlebar",
+	"wheelset",
+	"tire_front",
+	"tire_rear",
+	"chain",
+	"cassette",
+	"derailleur",
+	"brake_front",
+	"brake_rear",
+];
+
+export const slotsForBike = (bike: Pick<Bike, "type"> | undefined): Slot[] =>
+	bike?.type ? bikeTypeSlots[bike.type] : legacySlots;
+
 export type Bike = {
 	id: string;
 	name: string;
 	stravaGearId: string | null;
+	/** Decides which positions the bike page offers by default. */
+	type?: BikeType;
 	usedFrom?: string | null;
 	usedUntil?: string | null;
 	favorite?: boolean;
@@ -29,6 +171,8 @@ export type Part = {
 	kind: PartKind;
 	startedAt: string;
 	initialKm: number;
+	/** Riding hours before tracking started, for parts serviced by hours. */
+	initialHours?: number;
 	retiredAt: string | null;
 	note?: string;
 };
@@ -72,6 +216,8 @@ export type ServiceTask = {
 	km: number | null;
 	/** Days on a bike the action lasts (유효 기간). */
 	days: number | null;
+	/** Riding hours the action lasts, for suspension and e-bike service. */
+	hours?: number | null;
 	/** Count calendar days even while the part is off the bike, e.g. drying tire sealant. */
 	calendarDays?: boolean;
 };
@@ -130,12 +276,37 @@ export const kindLabels: Record<PartKind, string> = {
 	cassette: "스프라켓",
 	derailleur: "뒷변속기",
 	brake: "브레이크",
+	crankset: "크랭크·체인링",
+	brake_pad: "브레이크 패드",
+	rotor: "로터",
+	fork: "서스펜션 포크",
+	shock: "리어 쇽",
+	dropper: "드로퍼 포스트",
+	saddle: "안장",
+	pedals: "페달",
+	battery: "배터리",
+	motor: "드라이브 유닛",
 };
 export const isRide = (a: StravaActivity) => /ride$/i.test(a.sport_type || a.type);
-const isIndoorRide = (a: StravaActivity) =>
+/**
+ * The one indoor rule for every screen: a trainer ride or a virtual ride. Zwift and similar apps
+ * often upload VirtualRide without the trainer flag, so both are checked.
+ */
+export const isIndoorRide = (a: Pick<StravaActivity, "trainer" | "type" | "sport_type">) =>
 	Boolean(a.trainer || (a.sport_type || a.type) === "VirtualRide");
-export const appliesIndoors = (slot: Slot) =>
-	slot === "chain" || slot === "cassette" || slot === "derailleur";
+/** Drivetrain and contact parts wear on a trainer too; wheels, tires, brakes and suspension do not. */
+const indoorSlots = new Set<Slot>([
+	"chain",
+	"cassette",
+	"derailleur",
+	"crankset",
+	"saddle",
+	"pedals",
+]);
+export const appliesIndoors = (slot: Slot) => indoorSlots.has(slot);
+/** Whether rides on a trainer count for this kind of part. */
+export const kindAppliesIndoors = (kind: PartKind) =>
+	(Object.keys(slots) as Slot[]).some((slot) => slots[slot].kind === kind && appliesIndoors(slot));
 export const activityTime = (a: StravaActivity) => Date.parse(a.start_date);
 
 /** Rank current bikes without changing the stored order or historical assignments. */
@@ -367,25 +538,113 @@ export function assignmentFor(garage: Garage, activity: StravaActivity): Assignm
 	};
 }
 
+export type PartUsage = {
+	/** Distance including the distance entered before tracking started (unless `since` is given). */
+	km: number;
+	/** Moving time of the counted rides, plus hours entered before tracking. */
+	hours: number;
+	rides: number;
+	/** Indoor rides the part was on but which do not wear it, such as tires on a trainer. */
+	skippedIndoorKm: number;
+	skippedIndoorRides: number;
+};
+
+/** Distance, riding time and ride count for one part, with indoor rides counted per position. */
+export function partUsage(
+	garage: Garage,
+	activities: StravaActivity[],
+	partId: string,
+	since?: string,
+): PartUsage {
+	const usage: PartUsage = { km: 0, hours: 0, rides: 0, skippedIndoorKm: 0, skippedIndoorRides: 0 };
+	const part = garage.parts.find((p) => p.id === partId);
+	if (!part) return usage;
+	const from = Math.max(Date.parse(part.startedAt), since ? Date.parse(since) : -Infinity);
+	const until = part.retiredAt ? Date.parse(part.retiredAt) : Infinity;
+	let meters = 0;
+	let seconds = 0;
+	let skipped = 0;
+	for (const a of activities) {
+		if (activityTime(a) < from || activityTime(a) >= until) continue;
+		const assignment = assignmentFor(garage, a);
+		const mounted = Object.entries(assignment?.parts ?? {}).filter(([, id]) => id === partId);
+		if (!mounted.length) continue;
+		const indoor = isIndoorRide(a);
+		if (indoor && !mounted.some(([slot]) => appliesIndoors(slot as Slot))) {
+			skipped += a.distance;
+			usage.skippedIndoorRides++;
+			continue;
+		}
+		meters += a.distance;
+		seconds += a.moving_time || 0;
+		usage.rides++;
+	}
+	usage.km = meters / 1000 + (since ? 0 : part.initialKm);
+	usage.hours = seconds / 3600 + (since ? 0 : (part.initialHours ?? 0));
+	usage.skippedIndoorKm = skipped / 1000;
+	return usage;
+}
+
 export function partDistance(
 	garage: Garage,
 	activities: StravaActivity[],
 	partId: string,
 	since?: string,
 ): number {
-	const part = garage.parts.find((p) => p.id === partId);
-	if (!part) return 0;
-	const from = Math.max(Date.parse(part.startedAt), since ? Date.parse(since) : -Infinity);
-	const until = part.retiredAt ? Date.parse(part.retiredAt) : Infinity;
-	const meters = activities.reduce((sum, a) => {
-		if (activityTime(a) < from || activityTime(a) >= until) return sum;
-		const assignment = assignmentFor(garage, a);
-		const uses = Object.entries(assignment?.parts ?? {}).some(
-			([slot, id]) => id === partId && (!isIndoorRide(a) || appliesIndoors(slot as Slot)),
-		);
-		return sum + (uses ? a.distance : 0);
-	}, 0);
-	return meters / 1000 + (since ? 0 : part.initialKm);
+	return partUsage(garage, activities, partId, since).km;
+}
+
+export type UsageTotals = {
+	km: number;
+	hours: number;
+	rides: number;
+	indoorKm: number;
+	indoorRides: number;
+};
+const emptyTotals = (): UsageTotals => ({ km: 0, hours: 0, rides: 0, indoorKm: 0, indoorRides: 0 });
+
+/** The calendar year of a ride where it was ridden, as Strava reports it. */
+const rideYear = (a: StravaActivity) => Number((a.start_date_local || a.start_date).slice(0, 4));
+
+export type BikeYearSummary = {
+	total: UsageTotals;
+	byYear: Map<number, UsageTotals>;
+	lastRideAt: number | null;
+};
+
+/**
+ * Totals per Trace bike and year: explicit ride assignments first, then the linked Strava bike.
+ * Rides with no bike are collected under the empty id "".
+ */
+export function bikeSummaries(garage: Garage, activities: StravaActivity[]) {
+	const result = new Map<string, BikeYearSummary>();
+	for (const a of activities) {
+		if (!isRide(a)) continue;
+		const id = assignmentFor(garage, a)?.bikeId ?? "";
+		let summary = result.get(id);
+		if (!summary) {
+			summary = { total: emptyTotals(), byYear: new Map(), lastRideAt: null };
+			result.set(id, summary);
+		}
+		const year = rideYear(a);
+		let yearly = summary.byYear.get(year);
+		if (!yearly) {
+			yearly = emptyTotals();
+			summary.byYear.set(year, yearly);
+		}
+		const indoor = isIndoorRide(a);
+		for (const totals of [summary.total, yearly]) {
+			totals.km += a.distance / 1000;
+			totals.hours += (a.moving_time || 0) / 3600;
+			totals.rides++;
+			if (indoor) {
+				totals.indoorKm += a.distance / 1000;
+				totals.indoorRides++;
+			}
+		}
+		summary.lastRideAt = Math.max(summary.lastRideAt ?? 0, activityTime(a));
+	}
+	return result;
 }
 
 /** Every rule as tasks: a rule stored before methods existed becomes one task with its own id. */
@@ -431,6 +690,8 @@ export type TaskStatus = {
 	task: ServiceTask;
 	last: string | null;
 	km: number;
+	/** Riding hours since the latest record. */
+	hours: number;
 	days: number;
 	/** "mounted" skips days the part spent off every bike. */
 	daysBasis: "mounted" | "calendar";
@@ -458,6 +719,7 @@ export function serviceStatus(
 			task: ruleTasks(rule)[0],
 			last: null,
 			km: 0,
+			hours: 0,
 			days: 0,
 			daysBasis: "calendar",
 			ratio: 0,
@@ -465,15 +727,35 @@ export function serviceStatus(
 		};
 	const task = eventTask(rule, event);
 	const last = event.at;
-	const km = part
-		? partDistance(garage, activities, part.id, last)
-		: activities.reduce((sum, a) => {
-				if (activityTime(a) < Date.parse(last) || isIndoorRide(a)) return sum;
-				return sum + (assignmentFor(garage, a)?.bikeId === rule.targetId ? a.distance / 1000 : 0);
-			}, 0);
+	let km = 0;
+	let hours = 0;
+	if (part) {
+		const usage = partUsage(garage, activities, part.id, last);
+		km = usage.km;
+		hours = usage.hours;
+	} else
+		for (const a of activities) {
+			if (activityTime(a) < Date.parse(last) || isIndoorRide(a)) continue;
+			if (assignmentFor(garage, a)?.bikeId !== rule.targetId) continue;
+			km += a.distance / 1000;
+			hours += (a.moving_time || 0) / 3600;
+		}
 	const used = usageDays(garage, part, Date.parse(last), now, task.calendarDays);
-	const ratio = Math.max(task.km ? km / task.km : 0, task.days ? used.days / task.days : 0);
-	return { task, last, km, days: used.days, daysBasis: used.basis, ratio, state: stateFor(ratio) };
+	const ratio = Math.max(
+		task.km ? km / task.km : 0,
+		task.days ? used.days / task.days : 0,
+		task.hours ? hours / task.hours : 0,
+	);
+	return {
+		task,
+		last,
+		km,
+		hours,
+		days: used.days,
+		daysBasis: used.basis,
+		ratio,
+		state: stateFor(ratio),
+	};
 }
 
 const urgencyOrder: Record<ServiceState, number> = { due: 0, soon: 1, ok: 2, unknown: 3 };
@@ -596,6 +878,7 @@ export function validateGarage(value: unknown): asserts value is Garage {
 	for (const b of g.bikes)
 		if (
 			!text(b.name) ||
+			(b.type !== undefined && !Object.hasOwn(bikeTypes, b.type)) ||
 			(b.stravaGearId !== null && !/^b\d+$/.test(b.stravaGearId)) ||
 			(b.usedFrom != null && !calendarDate(b.usedFrom)) ||
 			(b.usedUntil != null && !calendarDate(b.usedUntil)) ||
@@ -614,6 +897,7 @@ export function validateGarage(value: unknown): asserts value is Garage {
 			!date(p.startedAt) ||
 			Date.parse(p.startedAt) > Date.now() ||
 			!number(p.initialKm) ||
+			(p.initialHours !== undefined && !number(p.initialHours)) ||
 			(p.note !== undefined && (typeof p.note !== "string" || p.note.length > 4000)) ||
 			(p.retiredAt !== null &&
 				(!date(p.retiredAt) || Date.parse(p.retiredAt) < Date.parse(p.startedAt)))
@@ -690,7 +974,8 @@ export function validateGarage(value: unknown): asserts value is Garage {
 					!text(t.name, 60) ||
 					!interval(t.km) ||
 					!interval(t.days) ||
-					(!t.km && !t.days) ||
+					(t.hours !== undefined && !interval(t.hours)) ||
+					(!t.km && !t.days && !t.hours) ||
 					(t.calendarDays !== undefined && typeof t.calendarDays !== "boolean")
 				)
 					throw new Error("정비 작업의 이름과 거리 또는 기간을 확인해 주세요.");

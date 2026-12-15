@@ -1,15 +1,18 @@
 "use client";
 
-import { Layers, Plus } from "lucide-react";
+import { ChevronDown, Layers, Plus } from "lucide-react";
 import { useState } from "react";
 import {
 	configurationAt,
 	type Garage,
 	installedSince,
+	partUsage,
 	recordInstallation,
 	type Slot,
 	slots,
+	slotsForBike,
 } from "@/lib/equipment";
+import type { StravaActivity } from "@/types/strava";
 import { type InstallTime, InstallTimeChoice, installTimeAt } from "./InstallTimeChoice";
 import { Modal, ModalActions } from "./Modal";
 import { PartInstallationForm } from "./PartInstallationForm";
@@ -17,15 +20,26 @@ import { PartInstallationForm } from "./PartInstallationForm";
 const sinceLabel = (time: number) =>
 	`${new Date(time).toLocaleDateString("ko-KR", { year: "numeric", month: "short", day: "numeric" })}부터`;
 
+const amount = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 0 });
+const hoursFormat = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 1 });
+
 type BikeInstalledPartsProps = {
 	garage: Garage;
+	activities: StravaActivity[];
 	bikeId: string;
 	busy: boolean;
 	save: (garage: Garage) => Promise<boolean>;
 };
 
 /** Every slot of the bike in one list, each with its own install, replace or detach action. */
-export function BikeInstalledParts({ garage, bikeId, busy, save }: BikeInstalledPartsProps) {
+export function BikeInstalledParts({
+	garage,
+	activities,
+	bikeId,
+	busy,
+	save,
+}: BikeInstalledPartsProps) {
+	const [showAll, setShowAll] = useState(false);
 	const [partChange, setPartChange] = useState<{ slot: Slot; intent: "install" | "detach" } | null>(
 		null,
 	);
@@ -33,6 +47,14 @@ export function BikeInstalledParts({ garage, bikeId, busy, save }: BikeInstalled
 	const presets = garage.presets.filter((preset) => preset.bikeId === bikeId);
 	const installed = configurationAt(garage, bikeId, new Date().toISOString());
 	const installedCount = Object.keys(installed).length;
+	const bike = garage.bikes.find((item) => item.id === bikeId);
+	const typical = new Set(slotsForBike(bike));
+	// The bike type decides the default list; a mounted part always keeps its row.
+	const visible = (Object.keys(slots) as Slot[]).filter(
+		(slot) => typical.has(slot) || installed[slot],
+	);
+	const others = (Object.keys(slots) as Slot[]).filter((slot) => !visible.includes(slot));
+	const rows = showAll ? [...visible, ...others] : visible;
 
 	return (
 		<section className="boost-installation-history" aria-labelledby="bike-parts-title">
@@ -67,9 +89,10 @@ export function BikeInstalledParts({ garage, bikeId, busy, save }: BikeInstalled
 				</div>
 			</div>
 			<ul className="boost-slot-list">
-				{(Object.keys(slots) as Slot[]).map((slot) => {
+				{rows.map((slot) => {
 					const part = garage.parts.find((item) => item.id === installed[slot]);
 					const since = part ? installedSince(garage, bikeId, slot) : null;
+					const usage = part ? partUsage(garage, activities, part.id) : null;
 					return (
 						<li key={slot} className="boost-slot-row" data-empty={!part || undefined}>
 							<span className="boost-slot-label">{slots[slot].label}</span>
@@ -77,7 +100,14 @@ export function BikeInstalledParts({ garage, bikeId, busy, save }: BikeInstalled
 								{part ? (
 									<>
 										<strong>{part.name}</strong>
-										{since !== null && <small>{sinceLabel(since)}</small>}
+										<small>
+											{usage && (
+												<b className="boost-slot-usage">
+													{amount.format(usage.km)}km · {hoursFormat.format(usage.hours)}시간
+												</b>
+											)}
+											{since !== null && sinceLabel(since)}
+										</small>
 									</>
 								) : (
 									<span className="boost-muted">비어 있음</span>
@@ -121,6 +151,28 @@ export function BikeInstalledParts({ garage, bikeId, busy, save }: BikeInstalled
 					);
 				})}
 			</ul>
+			{others.length > 0 && (
+				<button
+					type="button"
+					className="boost-text boost-slot-more"
+					aria-expanded={showAll}
+					onClick={() => setShowAll((value) => !value)}
+				>
+					<ChevronDown size={15} aria-hidden data-open={showAll || undefined} />
+					{showAll
+						? "자주 쓰지 않는 위치 접기"
+						: `다른 부품 위치 ${others.length}개 더 보기 (${others
+								.slice(0, 3)
+								.map((slot) => slots[slot].label)
+								.join(", ")} 등)`}
+				</button>
+			)}
+			{!bike?.type && (
+				<p className="boost-muted boost-slot-hint">
+					기본 정보에서 자전거 종류를 고르면 포크·쇽·배터리처럼 그 자전거에 맞는 위치를 먼저 보여
+					줍니다.
+				</p>
+			)}
 			{partChange && (
 				<PartInstallationForm
 					bikeId={bikeId}

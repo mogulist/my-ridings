@@ -6,17 +6,25 @@ import { useEffect, useState } from "react";
 import { RideTabs, SiteShell } from "@/app/_components/SiteHeader";
 import { ActivityList } from "@/app/(statistics)/_components/ActivityList";
 import { ActivitySearch } from "@/app/(statistics)/_components/ActivitySearch";
+import { BikeYearTable } from "@/app/(statistics)/_components/BikeYearTable";
 import { OverallStats } from "@/app/(statistics)/_components/OverallStats";
 import { YearlyStats } from "@/app/(statistics)/_components/YearlyStats";
 import { useAuth } from "@/app/(statistics)/_hooks/useAuth";
 import {
 	rideQueryKeys,
+	useGarage,
 	useGearNames,
 	useLastSyncTime,
 	useStoredActivities,
 } from "@/app/(statistics)/_hooks/useRideData";
 import { useRideSearchParams } from "@/app/(statistics)/_hooks/useRideSearchParams";
-import { matchesActivityQuery, parseActivityQuery } from "@/app/(statistics)/_lib/activity-query";
+import {
+	fieldValues,
+	formatActivityQuery,
+	matchesActivityQuery,
+	parseActivityQuery,
+	withFieldValues,
+} from "@/app/(statistics)/_lib/activity-query";
 import { calculateStats } from "@/app/(statistics)/_lib/stats";
 import { getStravaLocalYear } from "@/lib/strava-date";
 import type { SyncProgress } from "@/lib/sync";
@@ -40,7 +48,8 @@ export default function Home() {
 	const activityCount = allActivities.length;
 	const isSyncInfoLoaded = activitiesQuery.isSuccess && lastSyncQuery.isSuccess;
 	const loadError = activitiesQuery.error ?? lastSyncQuery.error;
-	const gearNames = useGearNames(allActivities);
+	const garageQuery = useGarage(isAuthenticated);
+	const gearNames = useGearNames(allActivities, garageQuery.data);
 	const {
 		query,
 		setQuery,
@@ -171,6 +180,15 @@ export default function Home() {
 				selectedYears.includes(getStravaLocalYear(activity.start_date_local))),
 	);
 	const stats = calculateStats(filteredActivities);
+	// The per-bike table ignores the bike filter so every bike stays comparable.
+	const selectedBikes = fieldValues(parsedQuery, "bike");
+	const withoutBike = selectedBikes ? withFieldValues(parsedQuery, "bike", []) : parsedQuery;
+	const bikeTableActivities = allActivities.filter(
+		(activity) =>
+			matchesActivityQuery(activity, withoutBike, { gearNames }) &&
+			(selectedYears.length === 0 ||
+				selectedYears.includes(getStravaLocalYear(activity.start_date_local))),
+	);
 
 	if (isLoading) {
 		return (
@@ -367,31 +385,37 @@ export default function Home() {
 
 				{/* 자동 동기화 제안 다이얼로그 */}
 				{showSyncDialog && (
-					<div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-						<div className="bg-white rounded-lg shadow-xl max-w-md w-full p-6">
-							<h3 className="text-lg font-semibold mb-2">데이터 동기화</h3>
-							<p className="text-gray-600 mb-4">
+					<div
+						role="dialog"
+						aria-labelledby="sync-prompt-title"
+						className="mb-4 bg-white rounded-lg shadow border border-blue-200 p-4 sm:flex sm:items-center sm:gap-4"
+					>
+						<div className="flex-1">
+							<h3 id="sync-prompt-title" className="font-semibold">
+								데이터 동기화
+							</h3>
+							<p className="text-sm text-gray-600 mt-1 sm:mt-0.5">
 								{!lastSyncTime
 									? "Strava 데이터를 동기화하여 통계를 확인하시겠습니까?"
 									: "마지막 동기화 이후 24시간이 지났습니다. 새로운 활동을 가져오시겠습니까?"}
 							</p>
-							<div className="flex gap-2 justify-end">
-								<button
-									onClick={() => setShowSyncDialog(false)}
-									className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded transition-colors"
-								>
-									나중에
-								</button>
-								<button
-									onClick={() => {
-										setShowSyncDialog(false);
-										handleSync(false);
-									}}
-									className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 transition-colors"
-								>
-									동기화
-								</button>
-							</div>
+						</div>
+						<div className="flex gap-2 justify-end mt-3 sm:mt-0 shrink-0">
+							<button
+								onClick={() => setShowSyncDialog(false)}
+								className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded transition-colors"
+							>
+								나중에
+							</button>
+							<button
+								onClick={() => {
+									setShowSyncDialog(false);
+									handleSync(false);
+								}}
+								className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 transition-colors"
+							>
+								동기화
+							</button>
 						</div>
 					</div>
 				)}
@@ -417,6 +441,21 @@ export default function Home() {
 				{/* 전체 통계 - 전체 너비 */}
 				<div id="stats" className="mb-4 sm:mb-6">
 					<OverallStats stats={stats} />
+				</div>
+
+				<div id="bikes" className="mb-4 sm:mb-6">
+					<BikeYearTable
+						activities={bikeTableActivities}
+						gearNames={gearNames}
+						selectedBikes={selectedBikes}
+						onSelectBike={(name) => {
+							// Searches with OR cannot be edited as one list; leave them to the search box.
+							if (!selectedBikes) return;
+							setQuery(
+								formatActivityQuery(withFieldValues(parsedQuery, "bike", name ? [name] : [])),
+							);
+						}}
+					/>
 				</div>
 
 				{/* 연도별 통계 및 활동 목록 - 데스크탑에서 2컬럼 레이아웃 */}

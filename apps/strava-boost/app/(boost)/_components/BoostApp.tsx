@@ -218,7 +218,14 @@ export function BoostApp({
 				});
 			}
 			await load();
-			setMessage(`${result.count}개 활동을 동기화했습니다.`);
+			// Say what changed in the order the user cares about: new bikes first, then rides.
+			const parts = [
+				missing.length
+					? `새 자전거 ${missing.length}대를 가져왔습니다`
+					: "새로 가져올 자전거가 없습니다",
+				result.count ? `최근 활동 ${result.count}개를 갱신했습니다` : "",
+			];
+			setMessage(`${parts.filter(Boolean).join(" · ")}.`);
 		} catch (e) {
 			setError(e instanceof Error ? e.message : "동기화에 실패했습니다.");
 		} finally {

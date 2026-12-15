@@ -1,18 +1,22 @@
 "use client";
 
-import { Cable, Disc3, Droplets, Link2, type LucideIcon, Plus } from "lucide-react";
+import { Cable, Disc3, Droplets, Link2, type LucideIcon, Plus, Waves } from "lucide-react";
+import type { PartKind } from "@/lib/equipment";
 
-type Starter = {
+export type Starter = {
 	id: string;
 	title: string;
 	action: string;
 	example: string;
 	Icon: LucideIcon;
-	tone: "chain" | "pad" | "sealant" | "cable" | "custom";
-	ready: boolean;
+	tone: "chain" | "pad" | "sealant" | "cable" | "suspension" | "custom";
+	/** Parts this maintenance applies to; empty means any part. */
+	kinds: PartKind[];
+	/** Opens the setup on this method when the part has several. */
+	methodId?: string;
 };
 
-const starters: Starter[] = [
+export const starters: Starter[] = [
 	{
 		id: "chain",
 		title: "체인",
@@ -20,7 +24,7 @@ const starters: Starter[] = [
 		example: "예: 300km마다",
 		Icon: Link2,
 		tone: "chain",
-		ready: true,
+		kinds: ["chain"],
 	},
 	{
 		id: "brake-pad",
@@ -29,7 +33,7 @@ const starters: Starter[] = [
 		example: "예: 3,000km마다",
 		Icon: Disc3,
 		tone: "pad",
-		ready: false,
+		kinds: ["brake_pad"],
 	},
 	{
 		id: "sealant",
@@ -38,16 +42,26 @@ const starters: Starter[] = [
 		example: "예: 3개월마다",
 		Icon: Droplets,
 		tone: "sealant",
-		ready: false,
+		kinds: ["tire"],
+		methodId: "sealant",
+	},
+	{
+		id: "suspension",
+		title: "서스펜션·드로퍼",
+		action: "기본 정비 · 오버홀",
+		example: "예: 50시간마다",
+		Icon: Waves,
+		tone: "suspension",
+		kinds: ["fork", "shock", "dropper"],
 	},
 	{
 		id: "cable",
 		title: "브레이크·변속 케이블",
-		action: "케이블 교체",
+		action: "블리딩 · 케이블 교체",
 		example: "예: 1년마다",
 		Icon: Cable,
 		tone: "cable",
-		ready: false,
+		kinds: ["brake", "derailleur"],
 	},
 	{
 		id: "custom",
@@ -56,16 +70,17 @@ const starters: Starter[] = [
 		example: "무엇이든 가능",
 		Icon: Plus,
 		tone: "custom",
-		ready: false,
+		kinds: [],
+		methodId: "custom",
 	},
 ];
 
 type MaintenanceEmptyStateProps = {
 	busy: boolean;
-	onChain: () => void;
+	onStart: (starter: Starter) => void;
 };
 
-export function MaintenanceEmptyState({ busy, onChain }: MaintenanceEmptyStateProps) {
+export function MaintenanceEmptyState({ busy, onStart }: MaintenanceEmptyStateProps) {
 	return (
 		<section className="boost-maint-start" aria-labelledby="maintenance-empty-title">
 			<div className="boost-maint-start-intro">
@@ -76,26 +91,29 @@ export function MaintenanceEmptyState({ busy, onChain }: MaintenanceEmptyStatePr
 				</p>
 			</div>
 			<ul className="boost-starter-grid">
-				{starters.map(({ id, title, action, example, Icon, tone, ready }) => (
-					<li key={id}>
-						<button
-							type="button"
-							className="boost-starter"
-							data-tone={tone}
-							disabled={busy || !ready}
-							onClick={id === "chain" ? onChain : undefined}
-						>
-							<span className="boost-starter-icon" aria-hidden>
-								<Icon size={26} strokeWidth={1.8} />
-							</span>
-							<span className="boost-starter-text">
-								<strong>{title}</strong>
-								<span>{action}</span>
-							</span>
-							<span className="boost-starter-chip">{ready ? example : "준비 중"}</span>
-						</button>
-					</li>
-				))}
+				{starters.map((starter) => {
+					const { id, title, action, example, Icon, tone } = starter;
+					return (
+						<li key={id}>
+							<button
+								type="button"
+								className="boost-starter"
+								data-tone={tone}
+								disabled={busy}
+								onClick={() => onStart(starter)}
+							>
+								<span className="boost-starter-icon" aria-hidden>
+									<Icon size={26} strokeWidth={1.8} />
+								</span>
+								<span className="boost-starter-text">
+									<strong>{title}</strong>
+									<span>{action}</span>
+								</span>
+								<span className="boost-starter-chip">{example}</span>
+							</button>
+						</li>
+					);
+				})}
 			</ul>
 		</section>
 	);
@@ -139,12 +157,12 @@ export function UnmanagedChains({ busy, chains, onSetup }: UnmanagedChainsProps)
 
 type MaintenanceAddStripProps = {
 	busy: boolean;
-	onChain: () => void;
+	onStart: (starter: Starter) => void;
 	onRegister: () => void;
 };
 
 /** Stays below the list so another kind of maintenance can be added at any time. */
-export function MaintenanceAddStrip({ busy, onChain, onRegister }: MaintenanceAddStripProps) {
+export function MaintenanceAddStrip({ busy, onStart, onRegister }: MaintenanceAddStripProps) {
 	return (
 		<section className="boost-maint-add" aria-labelledby="maintenance-add-title">
 			<div className="boost-maint-add-head">
@@ -153,29 +171,32 @@ export function MaintenanceAddStrip({ busy, onChain, onRegister }: MaintenanceAd
 					<p className="boost-muted">부품을 고르면 정비 방식과 주기를 정할 수 있어요.</p>
 				</div>
 				<button type="button" className="boost-text" disabled={busy} onClick={onRegister}>
-					<Plus size={15} aria-hidden /> 새 체인 등록
+					<Plus size={15} aria-hidden /> 새 부품 등록
 				</button>
 			</div>
 			<ul className="boost-add-list">
-				{starters.map(({ id, title, action, Icon, tone, ready }) => (
-					<li key={id}>
-						<button
-							type="button"
-							className="boost-add-item"
-							data-tone={tone}
-							disabled={busy || !ready}
-							onClick={id === "chain" ? onChain : undefined}
-						>
-							<span className="boost-starter-icon" aria-hidden>
-								<Icon size={18} strokeWidth={1.9} />
-							</span>
-							<span className="boost-add-text">
-								<strong>{title}</strong>
-								<span>{ready ? action : "준비 중"}</span>
-							</span>
-						</button>
-					</li>
-				))}
+				{starters.map((starter) => {
+					const { id, title, action, Icon, tone } = starter;
+					return (
+						<li key={id}>
+							<button
+								type="button"
+								className="boost-add-item"
+								data-tone={tone}
+								disabled={busy}
+								onClick={() => onStart(starter)}
+							>
+								<span className="boost-starter-icon" aria-hidden>
+									<Icon size={18} strokeWidth={1.9} />
+								</span>
+								<span className="boost-add-text">
+									<strong>{title}</strong>
+									<span>{action}</span>
+								</span>
+							</button>
+						</li>
+					);
+				})}
 			</ul>
 		</section>
 	);

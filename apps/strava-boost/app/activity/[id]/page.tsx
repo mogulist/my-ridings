@@ -8,7 +8,7 @@ import { ACTIVITY_CHANGED, syncActivity } from "@/lib/sync";
 import { storedActivity } from "@/lib/activity-storage";
 import { dbUtils } from "@/lib/indexeddb";
 import { stravaApi } from "@/lib/strava-api";
-import { isRide } from "@/lib/equipment";
+import { isIndoorRide, isRide } from "@/lib/equipment";
 import { ActivityEquipment } from "./_components/ActivityEquipment";
 import { RidingProfile } from "@/app/activity/[id]/_components/RidingProfile";
 import { RouteMap } from "@/app/activity/[id]/_components/RouteMap";
@@ -188,6 +188,11 @@ export default function ActivityDetailPage() {
 									<h1 className="font-semibold text-gray-900 truncate">{activity.name}</h1>
 									<p className="text-xs text-gray-500">
 										{formatStravaLocalDate(activity.start_date_local)}
+										{isIndoorRide(activity) && (
+											<span className="ml-2 px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 font-medium">
+												실내
+											</span>
+										)}
 									</p>
 								</>
 							) : (

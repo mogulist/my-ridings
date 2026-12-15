@@ -8,6 +8,7 @@ import {
 	bikeChoices,
 	type Configuration,
 	type Garage,
+	isIndoorRide,
 	isRide,
 	preferredBikeId,
 	type Slot,
@@ -25,6 +26,9 @@ import {
 import { ConfigurationSummary } from "./ConfigurationSummary";
 import { RideEquipmentSummary } from "./RideEquipmentSummary";
 import { RideDateRangeFilter } from "./RideDateRangeFilter";
+
+/** Filter value for rides that belong to no bike in Strava or Trace. */
+const NO_BIKE = "__none__";
 
 type RideAssignmentsProps = {
 	garage: Garage;
@@ -105,7 +109,8 @@ export function RideAssignments({
 	const filtered = rides.filter(
 		(ride) =>
 			ride.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()) &&
-			(!bikeFilter || rideBikeId(ride) === bikeFilter) &&
+			(!bikeFilter ||
+				(bikeFilter === NO_BIKE ? !rideBikeId(ride) : rideBikeId(ride) === bikeFilter)) &&
 			(!needsEquipmentOnly || !Object.keys(assignmentFor(garage, ride)?.parts ?? {}).length) &&
 			(!unassignedOnly || !assignments.has(ride.id)) &&
 			rideIsInDateRange(ride, dateRange),
@@ -203,6 +208,7 @@ export function RideAssignments({
 									}}
 								>
 									<option value="">모든 자전거</option>
+									<option value={NO_BIKE}>자전거 미지정</option>
 									{[...choices.current, ...choices.retired].map((bike) => (
 										<option key={bike.id} value={bike.id}>
 											{bike.name}
@@ -317,6 +323,12 @@ export function RideAssignments({
 										<strong>{ride.name}</strong>
 										<span className="boost-ride-equipment">
 											<span>{currentBike?.name ?? "자전거 미지정"}</span>
+											{isIndoorRide(ride) && (
+												<>
+													<span aria-hidden="true"> · </span>
+													<span className="boost-indoor-label">실내</span>
+												</>
+											)}
 											<span aria-hidden="true"> · </span>
 											<span
 												className={assignment ? "boost-assigned-label" : "boost-unassigned-label"}

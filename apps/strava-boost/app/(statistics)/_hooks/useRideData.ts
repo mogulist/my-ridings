@@ -1,6 +1,8 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { boostRequest } from "@/app/(boost)/_lib/boost-client";
+import type { Garage } from "@/lib/equipment";
 import { getGearInfos } from "@/lib/gear-cache";
 import { getLastSyncTime, getStoredActivities } from "@/lib/sync";
 import type { StravaActivity } from "@/types/strava";
@@ -19,8 +21,22 @@ export function useLastSyncTime(enabled: boolean) {
 	return useQuery({ queryKey: rideQueryKeys.lastSync, queryFn: getLastSyncTime, enabled });
 }
 
+/**
+ * The Trace garage, so statistics can use the bike names the user gave in Trace. Statistics still
+ * work from Strava names when it cannot be loaded.
+ */
+export function useGarage(enabled: boolean) {
+	return useQuery({
+		queryKey: ["boost-garage"],
+		queryFn: async () => (await boostRequest<{ garage: Garage }>("garage")).garage,
+		enabled,
+		staleTime: 5 * 60 * 1000,
+		retry: false,
+	});
+}
+
 /** Strava gear id to bike name, for showing and searching the bike of each ride. */
-export function useGearNames(activities: StravaActivity[]) {
+export function useGearNames(activities: StravaActivity[], garage?: Garage) {
 	const ids = [
 		...new Set(
 			activities.map((activity) => activity.gear_id).filter((id): id is string => Boolean(id)),
@@ -34,5 +50,10 @@ export function useGearNames(activities: StravaActivity[]) {
 		},
 		enabled: ids.length > 0,
 	});
-	return data ?? new Map<string, string>();
+	const names = new Map(data ?? []);
+	// A bike renamed in Trace keeps that name here too.
+	for (const bike of garage?.bikes ?? [])
+		if (bike.stravaGearId && ids.includes(bike.stravaGearId))
+			names.set(bike.stravaGearId, bike.name);
+	return names;
 }

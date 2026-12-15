@@ -3,26 +3,28 @@
 import { useState } from "react";
 import {
 	type ChainServiceType,
+	kindLabels,
+	ruleTasks,
 	type ServiceRule,
 	type ServiceTask,
-	ruleTasks,
 	serviceProducts,
 	validateGarage,
 } from "@/lib/equipment";
 import {
+	customMethod,
 	deepCleanMethod,
 	findServiceMethod,
+	methodsFor,
 	methodTasks,
-	serviceMethods,
 } from "@/lib/maintenance-methods";
-import { Modal, ModalActions } from "./Modal";
+import { DatePickerField, todayAtMidnight } from "./DatePickerField";
 import {
 	applyMount,
 	defaultMount,
 	MaintenancePlacement,
 	type MountChoice,
 } from "./MaintenancePlacement";
-import { DatePickerField, todayAtMidnight } from "./DatePickerField";
+import { Modal, ModalActions } from "./Modal";
 import { useWorkspace } from "./WorkspaceContext";
 
 export type MaintenanceSetup =
@@ -32,6 +34,10 @@ export type MaintenanceSetup =
 			targetId: string;
 			/** When given, the form lets the user choose which target to set up. */
 			choices?: { id: string; name: string }[];
+			/** Shown as the dialog title, such as "브레이크 패드 관리 설정". */
+			title?: string;
+			/** Opens straight on this method, such as the free-form one. */
+			methodId?: string;
 	  }
 	| { kind: "edit"; rule: ServiceRule; serviceType?: ChainServiceType };
 
@@ -41,11 +47,17 @@ type MaintenanceRuleFormProps = {
 	close: () => void;
 };
 
-type Interval = { km: string; days: string };
+type Interval = { km: string; days: string; hours: string };
 
-/** "400km", "60일" or "400km / 60일"; empty when the task has no lifetime yet. */
+/** "400km", "60일", "50시간" or a combination; empty when the task has no lifetime yet. */
 function intervalText(task: ServiceTask) {
-	return [task.km && `${task.km}km`, task.days && `${task.days}일`].filter(Boolean).join(" / ");
+	return [
+		task.km && `${task.km}km`,
+		task.hours && `${task.hours}시간`,
+		task.days && `${task.days}일`,
+	]
+		.filter(Boolean)
+		.join(" / ");
 }
 
 /** For choosing between tasks: "400km 유지". */
@@ -64,14 +76,19 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 		setup.kind === "create" ? setup.targetId : setup.rule.targetId,
 	);
 	const part = garage.parts.find((item) => item.id === targetId);
-	const methods = (part && serviceMethods[part.kind]) ?? [];
-	const [methodId, setMethodId] = useState<string>();
+	const methods = methodsFor(part?.kind);
+	const [methodId, setMethodId] = useState<string | undefined>(
+		setup.kind === "create" ? setup.methodId : undefined,
+	);
 	const method = findServiceMethod(methodId);
+	const custom = !rule && method?.id === customMethod.id;
 	const [deepClean, setDeepClean] = useState(false);
 	const [name, setName] = useState(rule?.name ?? "");
 	const [intervals, setIntervals] = useState<Record<string, Interval>>({});
 	// New setups usually keep the defaults; editing an existing rule is mostly about these numbers.
-	const [showIntervals, setShowIntervals] = useState(Boolean(rule));
+	const [showIntervals, setShowIntervals] = useState(
+		Boolean(rule) || (setup.kind === "create" && setup.methodId === customMethod.id),
+	);
 	const [lastServiceAt, setLastServiceAt] = useState<Date>();
 	const [lastTaskId, setLastTaskId] = useState<string>();
 	const [mount, setMount] = useState<MountChoice | null>(() =>
@@ -82,7 +99,14 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 	const baseTasks: ServiceTask[] = rule ? ruleTasks(rule) : method ? methodTasks(method) : [];
 	const withIntervals = (task: ServiceTask) => {
 		const value = intervals[task.id];
-		return value ? { ...task, km: toNumber(value.km), days: toNumber(value.days) } : task;
+		return value
+			? {
+					...task,
+					km: toNumber(value.km),
+					days: toNumber(value.days),
+					hours: toNumber(value.hours),
+				}
+			: task;
 	};
 	const tasks = baseTasks.map(withIntervals);
 	// A periodic deep clean builds up regardless of lubrication, so it becomes a rule of its own.
@@ -95,8 +119,9 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 	const intervalsOptional = Boolean(rule && !rule.tasks && rule.type);
 	const ready =
 		Boolean(tasks.length) &&
-		(rule ? Boolean(name.trim()) : Boolean(method)) &&
-		(intervalsOptional || [...tasks, ...cleaning].every((task) => task.km || task.days));
+		(rule || custom ? Boolean(name.trim()) : Boolean(method)) &&
+		(intervalsOptional ||
+			[...tasks, ...cleaning].every((task) => task.km || task.days || task.hours));
 
 	function changeTarget(id: string) {
 		setTargetId(id);
@@ -111,13 +136,14 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 			if (rule.tasks) return { ...updated, tasks };
 			return { ...updated, km: tasks[0].km, days: tasks[0].days };
 		}
+		const named = custom ? tasks.map((task) => ({ ...task, name: name.trim() })) : tasks;
 		return {
 			id: crypto.randomUUID(),
 			targetId,
-			name: method!.name,
+			name: custom ? name.trim() : method!.name,
 			method: method!.id,
 			...(method!.legacyType && { type: method!.legacyType }),
-			tasks,
+			tasks: named,
 			km: null,
 			days: null,
 		};
@@ -168,7 +194,16 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 	}
 
 	return (
-		<Modal busy={busy} title={rule ? `${rule.name} 설정` : "체인 관리 설정"} close={close}>
+		<Modal
+			busy={busy}
+			title={
+				rule
+					? `${rule.name} 설정`
+					: (setup.kind === "create" && setup.title) ||
+						(part ? `${kindLabels[part.kind]} 관리 설정` : "정비 설정")
+			}
+			close={close}
+		>
 			<form
 				className="boost-form"
 				onSubmit={(event) => {
@@ -178,7 +213,7 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 			>
 				{setup.kind === "create" && setup.choices ? (
 					<label className="boost-field">
-						체인 선택
+						{part ? `${kindLabels[part.kind]} 선택` : "부품 선택"}
 						<select value={targetId} onChange={(event) => changeTarget(event.target.value)}>
 							{setup.choices.map((choice) => (
 								<option key={choice.id} value={choice.id}>
@@ -219,6 +254,7 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 										onChange={() => {
 											setMethodId(item.id);
 											setIntervals({});
+											if (item.id === customMethod.id) setShowIntervals(true);
 										}}
 									/>
 									<strong>{item.name}</strong>
@@ -239,7 +275,7 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 						)}
 					</fieldset>
 				)}
-				{rule && (
+				{(rule || custom) && (
 					<label className="boost-field">
 						정비 이름
 						<input
@@ -247,6 +283,7 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 							maxLength={100}
 							value={name}
 							onChange={(event) => setName(event.target.value)}
+							placeholder={custom ? "예: BB 그리스, 헤드셋 베어링" : undefined}
 						/>
 					</label>
 				)}
@@ -260,12 +297,13 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 										const value = {
 											km: intervals[task.id]?.km ?? toInput(task.km),
 											days: intervals[task.id]?.days ?? toInput(task.days),
+											hours: intervals[task.id]?.hours ?? toInput(task.hours ?? null),
 										};
 										const set = (next: Partial<Interval>) =>
 											setIntervals((current) => ({ ...current, [task.id]: { ...value, ...next } }));
 										return (
-											<div className="boost-interval-row" key={task.id}>
-												<span>{task.name}</span>
+											<div className="boost-interval-row" data-hours key={task.id}>
+												<span>{custom ? name.trim() || "정비" : task.name}</span>
 												<label>
 													<input
 														type="number"
@@ -276,6 +314,17 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 														onChange={(event) => set({ km: event.target.value })}
 													/>
 													km
+												</label>
+												<label>
+													<input
+														type="number"
+														min="1"
+														step="1"
+														aria-label={`${task.name} 유효 시간`}
+														value={value.hours}
+														onChange={(event) => set({ hours: event.target.value })}
+													/>
+													시간
 												</label>
 												<label>
 													<input
@@ -293,8 +342,9 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 									})}
 								</div>
 								<p className="boost-muted">
-									마지막에 한 작업의 거리나 기간에 도달하면 안내합니다. 둘 다 적으면 먼저 도달한
-									쪽을 따르고, 기간은 {part ? "자전거에 장착된 날만" : "날짜로"} 셉니다.
+									마지막에 한 작업의 거리·탄 시간·기간 중 먼저 도달한 쪽으로 안내합니다. 비운 칸은
+									쓰지 않습니다. 탄 시간은 Strava 이동 시간이고, 기간은{" "}
+									{part ? "자전거에 장착된 날만" : "날짜로"} 셉니다.
 								</p>
 							</>
 						) : (

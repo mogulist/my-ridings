@@ -8,6 +8,7 @@ import {
 	onlySlotFor,
 	type Part,
 	recordInstallation,
+	slotsForBike,
 } from "@/lib/equipment";
 import type { StravaActivity } from "@/types/strava";
 import { localDateTime } from "../_lib/local-date-time";
@@ -32,9 +33,11 @@ export function defaultMount(
 	const slot = onlySlotFor(part.kind);
 	const today = localDateTime(new Date()).slice(0, 10);
 	const started = localDateTime(new Date(part.startedAt)).slice(0, 10);
-	const free = bikeChoices(garage, activities).current.find(
+	const freeBikes = bikeChoices(garage, activities).current.filter(
 		(bike) => slot && !configurationAt(garage, bike.id, new Date().toISOString())[slot],
 	);
+	// A fork belongs on the MTB rather than on the most-ridden road bike.
+	const free = freeBikes.find((bike) => slot && slotsForBike(bike).includes(slot)) ?? freeBikes[0];
 	return { bikeId: free?.id ?? "", date: started < today ? started : today };
 }
 
