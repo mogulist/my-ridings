@@ -4,6 +4,7 @@ import { ChevronDown, Layers, Plus } from "lucide-react";
 import { useState } from "react";
 import {
 	configurationAt,
+	coveredSlots,
 	type Garage,
 	installedSince,
 	partUsage,
@@ -55,6 +56,8 @@ export function BikeInstalledParts({
 	);
 	const others = (Object.keys(slots) as Slot[]).filter((slot) => !visible.includes(slot));
 	const rows = showAll ? [...visible, ...others] : visible;
+	// A crankset or power meter that brings its own chainring leaves no separate part to mount.
+	const covered = coveredSlots(garage, installed);
 
 	return (
 		<section className="boost-installation-history" aria-labelledby="bike-parts-title">
@@ -93,6 +96,9 @@ export function BikeInstalledParts({
 					const part = garage.parts.find((item) => item.id === installed[slot]);
 					const since = part ? installedSince(garage, bikeId, slot) : null;
 					const usage = part ? partUsage(garage, activities, part.id) : null;
+					const owner = !part
+						? garage.parts.find((item) => item.id === covered.get(slot))
+						: undefined;
 					return (
 						<li key={slot} className="boost-slot-row" data-empty={!part || undefined}>
 							<span className="boost-slot-label">{slots[slot].label}</span>
@@ -109,12 +115,14 @@ export function BikeInstalledParts({
 											{since !== null && sinceLabel(since)}
 										</small>
 									</>
+								) : owner ? (
+									<span className="boost-slot-covered">‘{owner.name}’에 포함</span>
 								) : (
 									<span className="boost-muted">비어 있음</span>
 								)}
 							</span>
 							<span className="boost-slot-actions">
-								{part ? (
+								{owner ? null : part ? (
 									<>
 										<button
 											type="button"

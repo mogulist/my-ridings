@@ -3,6 +3,7 @@ import {
 	configurationAt,
 	type Garage,
 	isRide,
+	overlayConfiguration,
 	type Preset,
 	validateConfiguration,
 } from "@/lib/equipment";
@@ -16,7 +17,7 @@ export function partsForRideAssignment(
 	bikeId: string,
 	overrides: Configuration,
 ): Configuration {
-	return { ...configurationAt(garage, bikeId, ride.start_date), ...overrides };
+	return overlayConfiguration(garage, configurationAt(garage, bikeId, ride.start_date), overrides);
 }
 
 /** Validate the whole selection before replacing any existing snapshots. */

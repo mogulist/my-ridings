@@ -14,7 +14,10 @@ export const slots = {
 	derailleur: { label: "뒷변속기", kind: "derailleur" },
 	brake_front: { label: "앞 브레이크", kind: "brake" },
 	brake_rear: { label: "뒤 브레이크", kind: "brake" },
-	crankset: { label: "크랭크·체인링", kind: "crankset" },
+	// The crank area splits three ways; one part can also include the others (see includableSlots).
+	crankset: { label: "크랭크", kind: "crankset" },
+	power_meter: { label: "파워미터·스파이더", kind: "power_meter" },
+	chainring: { label: "체인링", kind: "chainring" },
 	pad_front: { label: "앞 브레이크 패드", kind: "brake_pad" },
 	pad_rear: { label: "뒤 브레이크 패드", kind: "brake_pad" },
 	rotor_front: { label: "앞 로터", kind: "rotor" },
@@ -51,6 +54,8 @@ export const bikeTypeSlots: Record<BikeType, Slot[]> = {
 		"cassette",
 		"derailleur",
 		"crankset",
+		"power_meter",
+		"chainring",
 		"brake_front",
 		"brake_rear",
 		"pad_front",
@@ -69,6 +74,8 @@ export const bikeTypeSlots: Record<BikeType, Slot[]> = {
 		"cassette",
 		"derailleur",
 		"crankset",
+		"power_meter",
+		"chainring",
 		"brake_front",
 		"brake_rear",
 		"pad_front",
@@ -91,6 +98,8 @@ export const bikeTypeSlots: Record<BikeType, Slot[]> = {
 		"cassette",
 		"derailleur",
 		"crankset",
+		"power_meter",
+		"chainring",
 		"brake_front",
 		"brake_rear",
 		"pad_front",
@@ -114,6 +123,8 @@ export const bikeTypeSlots: Record<BikeType, Slot[]> = {
 		"cassette",
 		"derailleur",
 		"crankset",
+		"power_meter",
+		"chainring",
 		"brake_front",
 		"brake_rear",
 		"pad_front",
@@ -173,6 +184,11 @@ export type Part = {
 	initialKm: number;
 	/** Riding hours before tracking started, for parts serviced by hours. */
 	initialHours?: number;
+	/**
+	 * Positions built into this part, such as a crankset with its power meter and chainring, or
+	 * a power meter with an integrated chainring. Those positions take no separate part.
+	 */
+	includes?: Slot[];
 	retiredAt: string | null;
 	note?: string;
 };
@@ -276,7 +292,9 @@ export const kindLabels: Record<PartKind, string> = {
 	cassette: "스프라켓",
 	derailleur: "뒷변속기",
 	brake: "브레이크",
-	crankset: "크랭크·체인링",
+	crankset: "크랭크셋·크랭크 암",
+	power_meter: "파워미터·스파이더",
+	chainring: "체인링",
 	brake_pad: "브레이크 패드",
 	rotor: "로터",
 	fork: "서스펜션 포크",
@@ -300,10 +318,45 @@ const indoorSlots = new Set<Slot>([
 	"cassette",
 	"derailleur",
 	"crankset",
+	"power_meter",
+	"chainring",
 	"saddle",
 	"pedals",
 ]);
 export const appliesIndoors = (slot: Slot) => indoorSlots.has(slot);
+
+/** Which positions a part of each kind may include: a crank can come with everything outboard. */
+export const includableSlots: Partial<Record<PartKind, Slot[]>> = {
+	crankset: ["power_meter", "chainring"],
+	power_meter: ["chainring"],
+};
+/** The positions a part covers besides its own, limited to what its kind can include. */
+export const partIncludes = (part: Pick<Part, "kind" | "includes"> | undefined): Slot[] =>
+	part?.includes?.filter((slot) => includableSlots[part.kind]?.includes(slot)) ?? [];
+/**
+ * Lay a combination or per-ride change over what was mounted. A crankset that brings its own
+ * power meter or chainring empties those positions instead of clashing with the old parts.
+ */
+export function overlayConfiguration(
+	garage: Garage,
+	base: Configuration,
+	overrides: Configuration,
+) {
+	const result: Configuration = { ...base, ...overrides };
+	for (const id of Object.values(overrides))
+		for (const slot of partIncludes(garage.parts.find((part) => part.id === id)))
+			if (!(slot in overrides)) delete result[slot];
+	return result;
+}
+/** Positions on a configuration that are part of another mounted part, with that part's id. */
+export function coveredSlots(garage: Garage, config: Configuration) {
+	const covered = new Map<Slot, string>();
+	for (const id of Object.values(config)) {
+		const part = garage.parts.find((item) => item.id === id);
+		for (const slot of partIncludes(part)) covered.set(slot, id!);
+	}
+	return covered;
+}
 /** Whether rides on a trainer count for this kind of part. */
 export const kindAppliesIndoors = (kind: PartKind) =>
 	(Object.keys(slots) as Slot[]).some((slot) => slots[slot].kind === kind && appliesIndoors(slot));
@@ -427,6 +480,11 @@ export function recordInstallation(
 		parts: {},
 	};
 	if (changes !== "detachAll") {
+		// Mounting a crankset with its own power meter and chainring takes those positions too.
+		changes = { ...changes };
+		for (const id of Object.values(changes))
+			for (const slot of partIncludes(garage.parts.find((part) => part.id === id)))
+				if (!(slot in changes)) changes[slot] = null;
 		const slotsToChange = Object.keys(changes) as Slot[];
 		entry.parts = replaceSlots(configurationAt(garage, bikeId, at), slotsToChange, changes);
 		if (!simultaneous || simultaneous.changedSlots)
@@ -802,6 +860,11 @@ export function validateConfiguration(garage: Garage, config: Configuration, at?
 		}
 		used.add(id);
 	}
+	for (const [slot, owner] of coveredSlots(garage, config))
+		if (config[slot]) {
+			const name = garage.parts.find((p) => p.id === owner)?.name ?? "다른 부품";
+			throw new Error(`${slots[slot].label}는 ‘${name}’에 포함되어 있어 따로 장착할 수 없습니다.`);
+		}
 }
 
 const calendarDate = (v: unknown): v is string =>
@@ -898,6 +961,9 @@ export function validateGarage(value: unknown): asserts value is Garage {
 			Date.parse(p.startedAt) > Date.now() ||
 			!number(p.initialKm) ||
 			(p.initialHours !== undefined && !number(p.initialHours)) ||
+			(p.includes !== undefined &&
+				(!Array.isArray(p.includes) ||
+					p.includes.some((slot) => !includableSlots[p.kind]?.includes(slot)))) ||
 			(p.note !== undefined && (typeof p.note !== "string" || p.note.length > 4000)) ||
 			(p.retiredAt !== null &&
 				(!date(p.retiredAt) || Date.parse(p.retiredAt) < Date.parse(p.startedAt)))

@@ -6,11 +6,15 @@ import {
 	type BikeType,
 	bikeTypes,
 	type Garage,
+	includableSlots,
 	kindAppliesIndoors,
 	kindLabels,
 	type PartKind,
+	partIncludes,
 	partPeriods,
 	partUsage,
+	type Slot,
+	slots,
 } from "@/lib/equipment";
 import type { StravaActivity } from "@/types/strava";
 import { localDateTime } from "../_lib/local-date-time";
@@ -231,6 +235,9 @@ export function PartForm({
 		part?.initialHours ? String(part.initialHours) : "",
 	);
 	const usage = part ? partUsage(garage, activities, part.id) : null;
+	const [includes, setIncludes] = useState<Slot[]>(part?.includes ?? []);
+	const includable = includableSlots[kind] ?? [];
+	const keptIncludes = includes.filter((slot) => includable.includes(slot));
 	const [note, setNote] = useState(part?.note ?? "");
 	const [retired, setRetired] = useState(
 		part?.retiredAt ? localDateTime(new Date(part.retiredAt)) : "",
@@ -248,6 +255,7 @@ export function PartForm({
 		note !== (part?.note ?? "") ||
 		initial !== String(part?.initialKm ?? 0) ||
 		initialHours !== (part?.initialHours ? String(part.initialHours) : "") ||
+		keptIncludes.join() !== partIncludes(part).join() ||
 		retired !== (part?.retiredAt ? localDateTime(new Date(part.retiredAt)) : "") ||
 		started !==
 			(initialDate ?? localDateTime(part ? new Date(part.startedAt) : new Date()).slice(0, 10));
@@ -273,6 +281,7 @@ export function PartForm({
 								: new Date(`${started}T00:00:00`).toISOString(),
 						initialKm: Number(initial),
 						initialHours: initialHours ? Number(initialHours) : undefined,
+						includes: keptIncludes.length ? keptIncludes : undefined,
 						retiredAt: editing && retired ? new Date(retired).toISOString() : null,
 						note: note.trim(),
 					};
@@ -373,6 +382,34 @@ export function PartForm({
 						))}
 					</select>
 				</label>
+				{includable.length > 0 && (
+					<fieldset className="boost-field boost-part-includes">
+						<legend>이 부품에 포함된 것 · 선택</legend>
+						<div className="boost-chips">
+							{includable.map((slot) => (
+								<label key={slot} className="boost-check">
+									<input
+										type="checkbox"
+										checked={keptIncludes.includes(slot)}
+										onChange={(event) =>
+											setIncludes((current) =>
+												event.target.checked
+													? [...current.filter((item) => item !== slot), slot]
+													: current.filter((item) => item !== slot),
+											)
+										}
+									/>
+									{slots[slot].label}
+								</label>
+							))}
+						</div>
+						<span className="boost-muted">
+							{kind === "crankset"
+								? "크랭크 암만이면 비워 두세요. 파워미터·체인링까지 한 세트인 크랭크셋이면 함께 체크하면, 그 위치에는 따로 부품을 달지 않습니다."
+								: "체인링 일체형 파워미터라면 체크하세요. 체인링을 따로 바꿔 끼우는 스파이더형이면 비워 두고 체인링을 따로 등록합니다."}
+						</span>
+					</fieldset>
+				)}
 				<div className="boost-field">
 					추적 시작일
 					<DateInput

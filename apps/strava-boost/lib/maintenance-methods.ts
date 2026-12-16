@@ -99,6 +99,15 @@ const suspensionMethods = (part: string): ServiceMethod[] => [
 	},
 ];
 
+function chainringWear(): ServiceMethod {
+	return {
+		id: "chainring-wear",
+		name: "체인링 마모 확인",
+		description: "체인을 몇 번 바꾸는 동안 체인링 톱니가 닳았는지 봅니다.",
+		tasks: [{ id: "chainring-wear", name: "체인링 마모 확인", km: 10000, days: 365 }],
+	};
+}
+
 /** Free-form maintenance for any part: the user names it and sets the intervals. */
 export const customMethod: ServiceMethod = {
 	id: "custom",
@@ -107,7 +116,18 @@ export const customMethod: ServiceMethod = {
 	tasks: [{ id: "custom", name: "정비", km: null, days: 180 }],
 };
 
+const powerMeterBattery: ServiceMethod = {
+	id: "pm-battery",
+	name: "파워미터 배터리",
+	description: "코인 배터리나 충전 주기를 놓쳐 기록이 끊기지 않게 챙깁니다.",
+	tasks: [{ id: "pm-battery", name: "배터리 교체·충전", km: null, days: 180 }],
+};
+
 Object.assign(serviceMethods, {
+	// A crankset or power meter may carry the chainring, so its wear check is offered there too.
+	chainring: [chainringWear()],
+	crankset: [chainringWear(), powerMeterBattery],
+	power_meter: [powerMeterBattery, chainringWear()],
 	brake_pad: padMethods,
 	brake: [
 		{

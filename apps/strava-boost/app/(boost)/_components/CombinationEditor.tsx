@@ -4,8 +4,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
 	type Configuration,
+	coveredSlots,
 	type Garage,
 	kindLabels,
+	overlayConfiguration,
 	type PartKind,
 	type Preset,
 	partDistance,
@@ -139,7 +141,8 @@ export function CombinationEditor({
 
 	function select(id: string, target: Slot) {
 		if (busy) return;
-		const next = { ...draft, [target]: id };
+		// A crankset with its own chainring empties the chainring position rather than clashing.
+		const next = overlayConfiguration(garage, draft, { [target]: id });
 		try {
 			validateConfiguration(garage, next);
 			setDraft(next);
@@ -251,6 +254,7 @@ export function CombinationEditor({
 					</label>
 					<PresetUsageEditor usage={usage} busy={busy} onChange={setUsage} />
 					<div className="boost-slots">
+						{/* Positions built into another chosen part show that part instead of a picker. */}
 						{(Object.entries(slots) as [Slot, (typeof slots)[Slot]][])
 							.filter(
 								([key]) =>
@@ -260,6 +264,9 @@ export function CombinationEditor({
 							)
 							.map(([key, definition]) => {
 								const part = garage.parts.find((p) => p.id === draft[key]);
+								const owner = part
+									? undefined
+									: garage.parts.find((p) => p.id === coveredSlots(garage, draft).get(key));
 								return (
 									<div
 										key={key}
@@ -290,7 +297,9 @@ export function CombinationEditor({
 												<PartIcon kind={definition.kind} size={16} />
 												{definition.label}
 											</span>
-											<strong>{part?.name ?? "부품 선택"}</strong>
+											<strong>
+												{part?.name ?? (owner ? `‘${owner.name}’에 포함` : "부품 선택")}
+											</strong>
 											{part && (
 												<small>
 													누적{" "}

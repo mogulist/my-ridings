@@ -2,13 +2,19 @@ import { expect, test } from "bun:test";
 import type { StravaActivity } from "@/types/strava";
 import {
 	bikeSummaries,
+	configurationAt,
+	coveredSlots,
 	emptyGarage,
 	type Garage,
 	isIndoorRide,
 	kindAppliesIndoors,
+	overlayConfiguration,
+	partIncludes,
 	partUsage,
+	recordInstallation,
 	serviceStatus,
 	slotsForBike,
+	validateConfiguration,
 	validateGarage,
 } from "./equipment";
 import { methodsFor } from "./maintenance-methods";
@@ -150,4 +156,79 @@ test("every part kind offers the free-form maintenance", () => {
 		"custom",
 	]);
 	expect(methodsFor("saddle").map((method) => method.id)).toEqual(["custom"]);
+});
+
+/** A road bike with a separate chainring, ready to take a one-piece crankset. */
+function crankGarage(): Garage {
+	const g = emptyGarage();
+	g.bikes = [{ id: "road", name: "로드", stravaGearId: "b1", type: "road" }];
+	const part = (
+		id: string,
+		kind: Garage["parts"][number]["kind"],
+		includes?: Garage["parts"][number]["includes"],
+	) => ({
+		id,
+		name: id,
+		kind,
+		startedAt: "2026-01-01T00:00:00Z",
+		initialKm: 0,
+		retiredAt: null,
+		...(includes && { includes }),
+	});
+	g.parts = [
+		part("arms", "crankset"),
+		part("spider", "power_meter"),
+		part("ring", "chainring"),
+		part("set", "crankset", ["power_meter", "chainring"]),
+		part("pmRing", "power_meter", ["chainring"]),
+	];
+	g.installations = [
+		{
+			id: "i1",
+			bikeId: "road",
+			at: "2026-01-01T00:00:00Z",
+			parts: { crankset: "arms", power_meter: "spider", chainring: "ring" },
+		},
+	];
+	return g;
+}
+
+test("crank arms, spider power meter and chainring can each be their own part", () => {
+	const g = crankGarage();
+	validateGarage(g);
+	expect(partIncludes(g.parts[0])).toEqual([]);
+	expect(slotsForBike({ type: "road" })).toEqual(
+		expect.arrayContaining(["crankset", "power_meter", "chainring"]),
+	);
+});
+
+test("mounting an all-in-one crankset empties the power meter and chainring positions", () => {
+	const g = recordInstallation(crankGarage(), "road", "2026-03-01T00:00:00Z", { crankset: "set" });
+	validateGarage(g);
+	const now = configurationAt(g, "road", "2026-03-02T00:00:00Z");
+	expect(now).toEqual({ crankset: "set" });
+	expect(coveredSlots(g, now).get("chainring")).toBe("set");
+});
+
+test("a power meter with an integrated chainring takes the chainring position", () => {
+	const g = recordInstallation(crankGarage(), "road", "2026-03-01T00:00:00Z", {
+		power_meter: "pmRing",
+	});
+	expect(configurationAt(g, "road", "2026-03-02T00:00:00Z")).toEqual({
+		crankset: "arms",
+		power_meter: "pmRing",
+	});
+});
+
+test("a separate chainring cannot sit where another part already includes one", () => {
+	const g = crankGarage();
+	expect(() => validateConfiguration(g, { crankset: "set", chainring: "ring" })).toThrow(
+		"포함되어",
+	);
+	expect(
+		overlayConfiguration(g, { crankset: "arms", chainring: "ring" }, { crankset: "set" }),
+	).toEqual({ crankset: "set" });
+	const wrong = structuredClone(g);
+	wrong.parts[2].includes = ["power_meter"];
+	expect(() => validateGarage(wrong)).toThrow();
 });

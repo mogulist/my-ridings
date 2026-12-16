@@ -1497,3 +1497,6 @@
 .boost-back:hover:not(:disabled) { background:var(--boost-soft); }
 .boost-back svg { flex-shrink:0; }
 @media(max-width:720px) { .boost-back { margin-top:-12px; } }
+.boost-part-includes .boost-chips { display:flex; flex-wrap:wrap; gap:4px 18px; }
+.boost-part-includes legend { margin-bottom:2px; }
+.boost-slot-covered { color:var(--boost-muted); font-size:14px; }
