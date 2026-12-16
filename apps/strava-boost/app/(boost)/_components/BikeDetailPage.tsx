@@ -3,7 +3,7 @@ import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
-import { bikeStart, bikeTypes } from "@/lib/equipment";
+import { bikeStart, bikeTypes, guessBikeType } from "@/lib/equipment";
 import { localDateTime } from "../_lib/local-date-time";
 import { BikeInstalledParts } from "./BikeInstalledParts";
 import { BikeUsageSummary } from "./BikeUsageSummary";
@@ -32,6 +32,7 @@ export function BikeDetailPage() {
 			</>
 		);
 	const start = bikeStart(garage, activities, bike.id);
+	const guessedType = bike.type ? undefined : guessBikeType(garage, activities, bike.id);
 
 	return (
 		<>
@@ -128,7 +129,33 @@ export function BikeDetailPage() {
 						</div>
 						<div>
 							<dt>종류</dt>
-							<dd>{bike.type ? bikeTypes[bike.type] : "미입력 · 정보 수정에서 고르기"}</dd>
+							<dd>
+								{bike.type ? (
+									bikeTypes[bike.type]
+								) : guessedType ? (
+									// Strava gear has no type; the ride sports are the best hint.
+									<span className="boost-start-suggestion">
+										<span>{bikeTypes[guessedType]}로 보입니다 · 라이딩 종목 기준</span>
+										<button
+											type="button"
+											className="boost-text"
+											disabled={busy}
+											onClick={() =>
+												void save({
+													...garage,
+													bikes: garage.bikes.map((item) =>
+														item.id === bike.id ? { ...item, type: guessedType } : item,
+													),
+												})
+											}
+										>
+											이 종류로 저장
+										</button>
+									</span>
+								) : (
+									"미입력 · 정보 수정에서 고르기"
+								)}
+							</dd>
 						</div>
 						<div>
 							<dt>Strava 자전거 ID</dt>

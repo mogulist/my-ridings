@@ -9,6 +9,7 @@ import {
 	currentPlacement,
 	emptyGarage,
 	type Garage,
+	guessBikeType,
 	installedSince,
 	installSince,
 	mountFrom,
@@ -451,6 +452,24 @@ test("retiring before the day's detach time says when the part came off", () => 
 	g.parts[2].retiredAt = "2026-02-20T00:00:00Z";
 	g.installations = g.installations.slice(0, 1);
 	expect(() => validateGarage(g)).toThrow("먼저 분리하고 종료해 주세요");
+});
+
+test("ride sports suggest a bike type only with a clear majority of outdoor rides", () => {
+	const g = fixture();
+	const sport = (id: number, sport_type: string, gear = "b1") => ({
+		...ride(id, `2026-03-0${id}T00:00:00Z`, 1000, gear),
+		sport_type,
+	});
+	const mtb = [1, 2, 3].map((id) => sport(id, "MountainBikeRide"));
+	expect(guessBikeType(g, mtb, "a")).toBe("mtb");
+	expect(guessBikeType(g, mtb.slice(0, 2), "a")).toBeUndefined();
+	expect(guessBikeType(g, [...mtb, sport(4, "Ride"), sport(5, "Ride")], "a")).toBe("mtb");
+	expect(
+		guessBikeType(g, [...mtb, sport(4, "Ride"), sport(5, "Ride"), sport(6, "Ride")], "a"),
+	).toBeUndefined();
+	const indoor = [4, 5, 6, 7].map((id) => sport(id, "VirtualRide"));
+	expect(guessBikeType(g, [...mtb, ...indoor], "a")).toBe("mtb");
+	expect(guessBikeType(g, mtb, "b")).toBeUndefined();
 });
 
 test("a backdated mount survives a later full record saved the same day", () => {

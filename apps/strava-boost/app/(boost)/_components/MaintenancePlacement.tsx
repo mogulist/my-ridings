@@ -3,6 +3,7 @@
 import {
 	bikeChoices,
 	bikeStart,
+	bikeTypeOrGuess,
 	configurationAt,
 	currentPlacement,
 	type Garage,
@@ -62,7 +63,12 @@ export function defaultMount(
 		(bike) => slot && !configurationAt(garage, bike.id, new Date().toISOString())[slot],
 	);
 	// A fork belongs on the MTB rather than on the most-ridden road bike.
-	const free = freeBikes.find((bike) => slot && slotsForBike(bike).includes(slot)) ?? freeBikes[0];
+	// Bikes imported from Strava have no type yet, so their rides tell an MTB from a road bike.
+	const free =
+		freeBikes.find(
+			(bike) =>
+				slot && slotsForBike({ type: bikeTypeOrGuess(garage, activities, bike) }).includes(slot),
+		) ?? freeBikes[0];
 	const bikeId = free?.id ?? "";
 	return { bikeId, date: mountFloor(garage, activities, part, bikeId) };
 }

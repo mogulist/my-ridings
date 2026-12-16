@@ -645,6 +645,40 @@ export function moveInstallation(garage: Garage, installationId: string, at: str
 	};
 }
 
+const sportBikeTypes: Record<string, BikeType> = {
+	Ride: "road",
+	GravelRide: "gravel",
+	MountainBikeRide: "mtb",
+	EMountainBikeRide: "emtb",
+	EBikeRide: "emtb",
+};
+
+/**
+ * The kind of bike its outdoor rides point to, such as an MTB for mostly MountainBikeRide, or
+ * undefined with too few rides or no clear majority. Strava gear carries no type of its own.
+ */
+export function guessBikeType(
+	garage: Garage,
+	activities: StravaActivity[],
+	bikeId: string,
+): BikeType | undefined {
+	const counts = new Map<BikeType, number>();
+	let total = 0;
+	for (const activity of activities) {
+		if (isIndoorRide(activity) || assignmentFor(garage, activity)?.bikeId !== bikeId) continue;
+		const type = sportBikeTypes[activity.sport_type || activity.type];
+		if (!type) continue;
+		counts.set(type, (counts.get(type) ?? 0) + 1);
+		total++;
+	}
+	const [type, count] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? [];
+	return type && total >= 3 && count! / total >= 0.6 ? type : undefined;
+}
+
+/** The bike's saved type, or the one its rides suggest. */
+export const bikeTypeOrGuess = (garage: Garage, activities: StravaActivity[], bike: Bike) =>
+	bike.type ?? guessBikeType(garage, activities, bike.id);
+
 export function assignmentFor(garage: Garage, activity: StravaActivity): Assignment | null {
 	if (!isRide(activity)) return null;
 	const explicit = garage.assignments.find((a) => a.activityId === activity.id);
