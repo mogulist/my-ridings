@@ -2,12 +2,14 @@
 
 import {
 	bikeChoices,
+	bikeStart,
 	configurationAt,
 	currentPlacement,
 	type Garage,
 	onlySlotFor,
 	type Part,
 	recordInstallation,
+	slotsForBike,
 } from "@/lib/equipment";
 import type { StravaActivity } from "@/types/strava";
 import { localDateTime } from "../_lib/local-date-time";
@@ -16,13 +18,39 @@ import { DatePickerField } from "./DatePickerField";
 export type MountChoice = { bikeId: string; date: string };
 
 const dateLabel = (time: number) => new Date(time).toLocaleDateString("ko-KR");
+const day = (time: number | string) => localDateTime(new Date(time)).slice(0, 10);
+
+const startSources = {
+	saved: "저장한 사용 시작일",
+	firstInstall: "첫 장착 기록 기준",
+	firstRide: "첫 라이딩 기준",
+} as const;
+
+/**
+ * The earliest day the part can have been on the bike: neither before the part was tracked nor
+ * before the bike was in use, and never in the future.
+ */
+export function mountFloor(
+	garage: Garage,
+	activities: StravaActivity[],
+	part: Part,
+	bikeId: string,
+) {
+	const today = day(Date.now());
+	const bikeFrom = bikeId ? bikeStart(garage, activities, bikeId) : null;
+	const floor = [day(part.startedAt), bikeFrom ? day(bikeFrom.at) : ""].sort().at(-1) ?? today;
+	return floor < today ? floor : today;
+}
 
 /** Local midnight of a picked day, never before the part started being used. */
-function mountTime(part: Part, date: string) {
+export function mountTime(part: Part, date: string) {
 	return new Date(Math.max(Date.parse(`${date}T00:00`), Date.parse(part.startedAt))).toISOString();
 }
 
-/** A default that counts the part's whole use: its start date on the most likely bike without one. */
+/**
+ * A default that counts the part's whole use on the most likely bike without one: from the part's
+ * start, or from the bike's start when the bike came later.
+ */
 export function defaultMount(
 	garage: Garage,
 	activities: StravaActivity[],
@@ -30,12 +58,13 @@ export function defaultMount(
 ): MountChoice | null {
 	if (currentPlacement(garage, part.id)) return null;
 	const slot = onlySlotFor(part.kind);
-	const today = localDateTime(new Date()).slice(0, 10);
-	const started = localDateTime(new Date(part.startedAt)).slice(0, 10);
-	const free = bikeChoices(garage, activities).current.find(
+	const freeBikes = bikeChoices(garage, activities).current.filter(
 		(bike) => slot && !configurationAt(garage, bike.id, new Date().toISOString())[slot],
 	);
-	return { bikeId: free?.id ?? "", date: started < today ? started : today };
+	// A fork belongs on the MTB rather than on the most-ridden road bike.
+	const free = freeBikes.find((bike) => slot && slotsForBike(bike).includes(slot)) ?? freeBikes[0];
+	const bikeId = free?.id ?? "";
+	return { bikeId, date: mountFloor(garage, activities, part, bikeId) };
 }
 
 /** Apply a mount through the same installation history the equipment pages use. */
@@ -54,6 +83,8 @@ type MaintenancePlacementProps = {
 	mount: MountChoice | null;
 	onChange: (mount: MountChoice) => void;
 	busy: boolean;
+	/** A likelier day to offer in one click, such as the service date entered in the same form. */
+	suggestedDate?: Date;
 };
 
 export function MaintenancePlacement({
@@ -63,6 +94,7 @@ export function MaintenancePlacement({
 	mount,
 	onChange,
 	busy,
+	suggestedDate,
 }: MaintenancePlacementProps) {
 	const placement = currentPlacement(garage, part.id);
 	const slot = onlySlotFor(part.kind);
@@ -77,8 +109,10 @@ export function MaintenancePlacement({
 	if (!slot || !mount) return null;
 
 	const bikes = bikeChoices(garage, activities).current;
-	const today = localDateTime(new Date()).slice(0, 10);
-	const started = localDateTime(new Date(part.startedAt)).slice(0, 10);
+	const floor = mountFloor(garage, activities, part, mount.bikeId);
+	const bikeFrom = mount.bikeId ? bikeStart(garage, activities, mount.bikeId) : null;
+	const chosenBike = garage.bikes.find((bike) => bike.id === mount.bikeId);
+	const suggested = suggestedDate ? day(suggestedDate.getTime()) : undefined;
 	const replaced = mount.bikeId
 		? garage.parts.find(
 				(item) =>
@@ -96,7 +130,12 @@ export function MaintenancePlacement({
 			<select
 				disabled={busy}
 				value={mount.bikeId}
-				onChange={(event) => onChange({ ...mount, bikeId: event.target.value })}
+				onChange={(event) => {
+					const bikeId = event.target.value;
+					const next = mountFloor(garage, activities, part, bikeId);
+					// Moving to a bike that came later pulls the date up to that bike's start.
+					onChange({ bikeId, date: mount.date < next ? next : mount.date });
+				}}
 			>
 				<option value="">지금은 장착하지 않음 · 보관 중</option>
 				{bikes.map((bike) => (
@@ -105,6 +144,13 @@ export function MaintenancePlacement({
 					</option>
 				))}
 			</select>
+			{chosenBike && (
+				<p className="boost-muted boost-bike-start">
+					{bikeFrom
+						? `${chosenBike.name} · ${dateLabel(Date.parse(bikeFrom.at))}부터 사용 (${startSources[bikeFrom.source]})`
+						: `${chosenBike.name} · 사용 시작일 미입력`}
+				</p>
+			)}
 			{mount.bikeId && (
 				<div className="boost-field">
 					장착한 날짜
@@ -113,9 +159,26 @@ export function MaintenancePlacement({
 						required
 						disabled={busy}
 						value={new Date(`${mount.date}T00:00`)}
-						min={new Date(`${started < today ? started : today}T00:00`)}
-						onChange={(day) => day && onChange({ ...mount, date: localDateTime(day).slice(0, 10) })}
+						min={new Date(`${floor}T00:00`)}
+						onChange={(picked) =>
+							picked && onChange({ ...mount, date: localDateTime(picked).slice(0, 10) })
+						}
 					/>
+					{suggested && suggested >= floor && suggested !== mount.date && (
+						<button
+							type="button"
+							className="boost-text boost-mount-suggest"
+							disabled={busy}
+							onClick={() => onChange({ ...mount, date: suggested })}
+						>
+							마지막 정비일({dateLabel(suggestedDate!.getTime())})에 장착
+						</button>
+					)}
+					{mount.date < floor && (
+						<span role="alert" className="boost-error">
+							자전거를 쓰기 시작한 {dateLabel(Date.parse(`${floor}T00:00`))}보다 이른 날짜입니다.
+						</span>
+					)}
 					{replaced && (
 						<span className="boost-muted">
 							이 날짜에 장착되어 있던 ‘{replaced.name}’은 분리된 것으로 기록합니다.

@@ -82,3 +82,17 @@ test("the filter panel edits one field in place and refuses queries it cannot sh
 	expect(fieldValues(parseActivityQuery("type:Ride OR type:Run"), "type")).toBeNull();
 	expect(fieldValues(parseActivityQuery("-type:Ride"), "type")).toBeNull();
 });
+
+test("indoor includes virtual rides without the trainer flag, and sport:rides drops runs", () => {
+	const list = [
+		ride({ id: 10, name: "Zwift 플래그 없음", type: "VirtualRide", trainer: false }),
+		ride({ id: 11, name: "임도", sport_type: "GravelRide" }),
+		ride({ id: 12, name: "아침 러닝", type: "Run", sport_type: "Run", gear_id: null }),
+	];
+	expect(names("location:indoor", list)).toEqual(["Zwift 플래그 없음"]);
+	expect(names("location:outdoor", list)).toEqual(["임도", "아침 러닝"]);
+	expect(names("sport:rides", list)).toEqual(["Zwift 플래그 없음", "임도"]);
+	expect(names("sport:GravelRide", list)).toEqual(["임도"]);
+	expect(names("type:Ride", list)).toEqual(["임도"]);
+	expect(names("bike:none", list)).toEqual(["아침 러닝"]);
+});

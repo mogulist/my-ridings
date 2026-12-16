@@ -1,3 +1,4 @@
+import { isIndoorRide, isRide } from "@/lib/equipment";
 import { getSportTypeDisplayName } from "@/lib/sport-types";
 import { getStravaLocalYear } from "@/lib/strava-date";
 import type { StravaActivity } from "@/types/strava";
@@ -12,9 +13,20 @@ import type { StravaActivity } from "@/types/strava";
  * - Terms side by side must all match (AND); an upper-case `OR` between them joins alternatives:
  *   `bike:Aeroad location:outdoor OR type:VirtualRide`
  * - Numbers compare: `distance:>100`, `distance:50..100`, `year:2023..2025`
+ * - `type:` is Strava's broad type (gravel and MTB rides are `Ride`); `sport:` is the detailed
+ *   sport type such as `GravelRide`, and `sport:rides` keeps every kind of bike ride.
+ * - Indoor means a trainer ride or a virtual ride (Zwift often omits the trainer flag).
  */
 
-export const queryKeys = ["type", "bike", "location", "trainer", "year", "distance"] as const;
+export const queryKeys = [
+	"type",
+	"sport",
+	"bike",
+	"location",
+	"trainer",
+	"year",
+	"distance",
+] as const;
 export type QueryKey = (typeof queryKeys)[number];
 
 export type QueryTerm =
@@ -99,6 +111,9 @@ function compareNumber(actual: number, pattern: string) {
 }
 
 const indoorWords = ["indoor", "실내", "인도어"];
+/** `sport:rides` matches every bike ride, indoor or out, so totals can leave runs out. */
+export const allRidesValue = "rides";
+const rideWords = [allRidesValue, "ride*", "라이딩"];
 const outdoorWords = ["outdoor", "실외", "야외", "아웃도어"];
 
 function matchesValue(
@@ -114,14 +129,21 @@ function matchesValue(
 				activity.type.toLowerCase() === wanted ||
 				getSportTypeDisplayName(activity.type).toLowerCase() === wanted
 			);
+		case "sport": {
+			if (rideWords.includes(wanted)) return isRide(activity);
+			const sport = activity.sport_type || activity.type;
+			return (
+				sport.toLowerCase() === wanted || getSportTypeDisplayName(sport).toLowerCase() === wanted
+			);
+		}
 		case "bike": {
 			if (!activity.gear_id) return wanted === "none" || wanted === "없음";
 			const name = context.gearNames.get(activity.gear_id)?.toLowerCase() ?? "";
 			return activity.gear_id.toLowerCase() === wanted || name.includes(wanted);
 		}
 		case "location":
-			if (indoorWords.includes(wanted)) return activity.trainer === true;
-			if (outdoorWords.includes(wanted)) return activity.trainer !== true;
+			if (indoorWords.includes(wanted)) return isIndoorRide(activity);
+			if (outdoorWords.includes(wanted)) return !isIndoorRide(activity);
 			return false;
 		case "trainer":
 			return Boolean(activity.device_name?.toLowerCase().includes(wanted));

@@ -4,6 +4,7 @@ import { ArrowUp, Bike, ChevronRight, Clock, Gauge, RefreshCw } from "lucide-rea
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { type ActivitySortOrder, sortActivities } from "@/app/(statistics)/_lib/sort";
+import { isIndoorRide } from "@/lib/equipment";
 import { getSportTypeDisplayName } from "@/lib/sport-types";
 import { formatStravaLocalDate } from "@/lib/strava-date";
 import type { StravaActivity } from "@/types/strava";
@@ -133,8 +134,16 @@ export function ActivityList({
 										<p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm text-gray-600">
 											<span>{formatStravaLocalDate(activity.start_date_local)}</span>
 											<span className="px-2 py-0.5 bg-blue-100 text-blue-800 rounded text-xs whitespace-nowrap">
-												{getSportTypeDisplayName(activity.type)}
+												{getSportTypeDisplayName(activity.sport_type || activity.type)}
 											</span>
+											{isIndoorRide(activity) && (
+												<span
+													className="px-2 py-0.5 rounded bg-violet-100 text-violet-800 text-xs whitespace-nowrap"
+													title="트레이너 또는 가상 라이딩"
+												>
+													실내
+												</span>
+											)}
 											{bike && (
 												<span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-gray-100 text-gray-700 text-xs">
 													<Bike className="size-3.5 shrink-0" aria-hidden />

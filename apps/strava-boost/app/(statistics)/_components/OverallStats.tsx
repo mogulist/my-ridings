@@ -13,14 +13,7 @@ export function OverallStats({ stats }: OverallStatsProps) {
 
 	const formatElevation = (meters: number): { value: string; unit: string } => {
 		if (meters === 0) return { value: "N/A", unit: "m" };
-		// 100,000m 이상이면 km로 변환
-		if (meters >= 100000) {
-			const km = meters / 1000;
-			return {
-				value: formatNumber(Math.round(km * 10) / 10),
-				unit: "km",
-			};
-		}
+		// Always metres, so the total and the yearly cards read in the same unit.
 		return { value: formatNumber(Math.round(meters)), unit: "m" };
 	};
 
@@ -47,6 +40,11 @@ export function OverallStats({ stats }: OverallStatsProps) {
 					<p className="text-2xl sm:text-3xl font-bold break-all">
 						{formatNumber(Math.round(stats.totalDistance))}
 					</p>
+					{stats.indoorCount > 0 && (
+						<p className="mt-1 text-xs text-violet-800">
+							실내 {formatNumber(Math.round(stats.indoorDistance))} km 포함
+						</p>
+					)}
 				</div>
 				<div className="min-w-0 overflow-hidden">
 					<p className="text-xs sm:text-sm text-gray-600 mb-2">총 고도 ({elevation.unit})</p>

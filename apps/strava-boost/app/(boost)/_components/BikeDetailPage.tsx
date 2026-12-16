@@ -1,13 +1,15 @@
 "use client";
-import { useState, useRef, useCallback } from "react";
-import { bikeStart, slots } from "@/lib/equipment";
-import { BikeForm } from "./EquipmentForms";
+import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useWorkspace } from "./WorkspaceContext";
-import { BikeInstalledParts } from "./BikeInstalledParts";
-import { ConfigurationSummary } from "./ConfigurationSummary";
+import { useCallback, useRef, useState } from "react";
+import { bikeStart, bikeTypes, slots } from "@/lib/equipment";
 import { localDateTime } from "../_lib/local-date-time";
+import { BikeInstalledParts } from "./BikeInstalledParts";
+import { BikeUsageSummary } from "./BikeUsageSummary";
+import { ConfigurationSummary } from "./ConfigurationSummary";
+import { BikeForm } from "./EquipmentForms";
+import { useWorkspace } from "./WorkspaceContext";
 
 export function BikeDetailPage() {
 	const { garage, activities, busy, save, base, setDirty } = useWorkspace();
@@ -36,6 +38,17 @@ export function BikeDetailPage() {
 
 	return (
 		<>
+			<Link
+				className="boost-back"
+				href={`${base}/equipment/bikes`}
+				onNavigate={(event) => {
+					if (dirty.current && !window.confirm("작성 중인 자전거 정보를 버릴까요?"))
+						event.preventDefault();
+				}}
+			>
+				<ChevronLeft size={18} strokeWidth={2.25} aria-hidden />
+				자전거 목록
+			</Link>
 			<div className="boost-page-title">
 				<h1>{bike.name}</h1>
 				<Link
@@ -117,6 +130,10 @@ export function BikeDetailPage() {
 							</dd>
 						</div>
 						<div>
+							<dt>종류</dt>
+							<dd>{bike.type ? bikeTypes[bike.type] : "미입력 · 정보 수정에서 고르기"}</dd>
+						</div>
+						<div>
 							<dt>Strava 자전거 ID</dt>
 							<dd>{bike.stravaGearId || "연결 안 됨"}</dd>
 						</div>
@@ -127,7 +144,15 @@ export function BikeDetailPage() {
 					</dl>
 				)}
 			</section>
-			<BikeInstalledParts key={id} garage={garage} bikeId={id} busy={busy} save={save} />
+			<BikeUsageSummary garage={garage} activities={activities} bikeId={id} />
+			<BikeInstalledParts
+				key={id}
+				garage={garage}
+				activities={activities}
+				bikeId={id}
+				busy={busy}
+				save={save}
+			/>
 			<section>
 				<h2>장착 변경 이력</h2>
 				{records.length ? (

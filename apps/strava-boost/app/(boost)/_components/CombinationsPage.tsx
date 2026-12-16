@@ -1,20 +1,30 @@
 "use client";
-import { useWorkspace } from "./WorkspaceContext";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import Link from "next/link";
-import { useRouter, usePathname, useSearchParams, useParams } from "next/navigation";
-import { ChevronRight, Plus } from "lucide-react";
+import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useRef } from "react";
 import { bikeChoices } from "@/lib/equipment";
+import { bikeMonograms } from "../_lib/bike-monogram";
+import { localDateTime } from "../_lib/local-date-time";
+import { orderedBikePresets } from "../_lib/workbench-preset";
 import { CombinationBikeFilter } from "./CombinationBikeFilter";
 import { CombinationEditor } from "./CombinationEditor";
 import { ConfigurationSummary } from "./ConfigurationSummary";
 import { usagePeriodLabel } from "./PresetUsage";
-import { orderedBikePresets } from "../_lib/workbench-preset";
-import { bikeMonograms } from "../_lib/bike-monogram";
-import { localDateTime } from "../_lib/local-date-time";
+import { useWorkspace } from "./WorkspaceContext";
 
 export function CombinationsPage() {
 	const { garage, activities, busy, save, editPart, base, setDirty } = useWorkspace();
 	const router = useRouter();
+	// The editor reports unsaved changes here too, so the back button above the title can ask first.
+	const editorDirty = useRef(false);
+	const reportDirty = useCallback(
+		(value: boolean) => {
+			editorDirty.current = value;
+			setDirty(value);
+		},
+		[setDirty],
+	);
 	const search = useSearchParams();
 	const path = usePathname();
 	const list = base + "/equipment/combinations";
@@ -49,6 +59,22 @@ export function CombinationsPage() {
 	if (bike && (creating || editing))
 		return (
 			<>
+				<button
+					type="button"
+					className="boost-back"
+					disabled={busy}
+					onClick={() => {
+						if (editorDirty.current && !window.confirm("저장하지 않은 조합 변경을 버릴까요?"))
+							return;
+						const origin = editing ? selected : source;
+						router.replace(
+							origin ? `${list}/${encodeURIComponent(origin.id)}${filterQuery}` : listHref,
+						);
+					}}
+				>
+					<ChevronLeft size={18} strokeWidth={2.25} aria-hidden />
+					{editing || source ? "조합 상세" : "조합 목록"}
+				</button>
 				<div className="boost-page-title">
 					<h1>{editing ? selected?.name + " 조합 수정" : "새 조합"}</h1>
 					<button className="boost-secondary" disabled={busy} onClick={() => editPart()}>
@@ -68,7 +94,7 @@ export function CombinationsPage() {
 					preset={selected}
 					copy={source}
 					editPart={editPart}
-					onDirty={setDirty}
+					onDirty={reportDirty}
 				/>
 			</>
 		);
@@ -77,8 +103,9 @@ export function CombinationsPage() {
 		const detail = list + "/" + encodeURIComponent(selected.id);
 		return (
 			<>
-				<Link className="boost-text" href={listHref}>
-					← 조합 목록
+				<Link className="boost-back" href={listHref}>
+					<ChevronLeft size={18} strokeWidth={2.25} aria-hidden />
+					조합 목록
 				</Link>
 				<div className="boost-page-title">
 					<h1>{selected.name}</h1>
@@ -134,6 +161,10 @@ export function CombinationsPage() {
 	if (creating) {
 		return (
 			<>
+				<Link className="boost-back" href={listHref}>
+					<ChevronLeft size={18} strokeWidth={2.25} aria-hidden />
+					조합 목록
+				</Link>
 				<div className="boost-page-title">
 					<h1>새 조합</h1>
 				</div>
@@ -160,9 +191,6 @@ export function CombinationsPage() {
 							))}
 					</select>
 				</label>
-				<Link className="boost-text" href={listHref}>
-					← 조합 목록
-				</Link>
 			</>
 		);
 	}

@@ -3,6 +3,7 @@
 import { ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
+	allRidesValue,
 	fieldValues,
 	formatActivityQuery,
 	parseActivityQuery,
@@ -52,23 +53,14 @@ function MultiSelect({
 		};
 	}, [isOpen]);
 
+	// An empty selection means everything; it is shown with every box ticked, so a click must
+	// untick that one option, as it looks, rather than keep only it.
+	const allValues = options.map((option) => option.value);
 	const toggleOption = (value: string) => {
-		if (selectedValues.includes(value)) {
-			const newValues = selectedValues.filter((v) => v !== value);
-			// 1개만 남은 상태에서 토글하면 전체 선택 (빈 배열)
-			if (newValues.length === 0) {
-				onChange([]);
-			} else {
-				onChange(newValues);
-			}
-		} else {
-			// 전체 선택 상태(빈 배열)에서 특정 옵션 선택 시, 해당 옵션만 선택
-			if (selectedValues.length === 0) {
-				onChange([value]);
-			} else {
-				onChange([...selectedValues, value]);
-			}
-		}
+		const current = selectedValues.length ? selectedValues : allValues;
+		const next = current.includes(value) ? current.filter((v) => v !== value) : [...current, value];
+		const everything = allValues.every((v) => next.includes(v));
+		onChange(everything || next.length === 0 ? [] : next);
 	};
 
 	const selectOnly = (value: string) => {
@@ -109,6 +101,15 @@ function MultiSelect({
 
 			{isOpen && !disabled && (
 				<div className="absolute z-50 w-full mt-1 bg-white border border-gray-300 rounded-md shadow-lg max-h-60 overflow-auto">
+					{options.length > 1 && (
+						<button
+							type="button"
+							onClick={selectAll}
+							className="w-full px-4 py-2 text-left text-sm text-blue-700 hover:bg-blue-50 border-b border-gray-100"
+						>
+							{selectedValues.length ? "모두 선택" : "모두 선택됨 · 항목을 누르면 빠집니다"}
+						</button>
+					)}
 					{options.length === 0 ? (
 						<div className="px-4 py-2 text-sm text-gray-500">옵션이 없습니다</div>
 					) : (
@@ -151,7 +152,7 @@ function MultiSelect({
 											}}
 											className="ml-2 px-2 py-1 text-xs text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded border border-blue-300 hover:border-blue-400 transition-colors"
 										>
-											only
+											이것만
 										</button>
 									)}
 									{showAllButton && (
@@ -163,7 +164,7 @@ function MultiSelect({
 											}}
 											className="ml-2 px-2 py-1 text-xs text-green-600 hover:text-green-800 hover:bg-green-50 rounded border border-green-300 hover:border-green-400 transition-colors"
 										>
-											all
+											모두
 										</button>
 									)}
 								</div>
@@ -177,13 +178,15 @@ function MultiSelect({
 }
 
 const examples = [
-	{ text: "type:Ride", label: "종목" },
+	{ text: "sport:rides", label: "라이딩만" },
+	{ text: "sport:GravelRide", label: "세부 종목" },
 	{ text: "bike:Aeroad", label: "자전거 이름" },
 	{ text: "location:outdoor", label: "실외만" },
 	{ text: "-location:indoor", label: "실내 제외" },
 	{ text: "distance:>100", label: "100km 넘게" },
 	{ text: "year:2024..2025", label: "기간" },
-	{ text: "type:Ride,VirtualRide", label: "쉼표는 또는" },
+	{ text: "bike:none", label: "자전거 미지정" },
+	{ text: "sport:Ride,VirtualRide", label: "쉼표는 또는" },
 	{ text: "OR", label: "조건 묶음 사이" },
 ];
 
@@ -218,12 +221,14 @@ export function ActivitySearch({
 	const controls: { key: QueryKey; label: string; options: { value: string; label: string }[] }[] =
 		[
 			{
-				key: "type",
+				key: "sport",
 				label: "종목",
-				options: unique(activities.map((activity) => activity.type)).map((type) => ({
-					value: type,
-					label: getSportTypeDisplayName(type),
-				})),
+				options: [
+					{ value: allRidesValue, label: "모든 라이딩" },
+					...unique(activities.map((activity) => activity.sport_type || activity.type)).map(
+						(sport) => ({ value: sport, label: getSportTypeDisplayName(sport) }),
+					),
+				],
 			},
 			{
 				key: "bike",
@@ -247,6 +252,9 @@ export function ActivitySearch({
 				})),
 			},
 		];
+
+	const sportValues = fieldValues(parsed, "sport");
+	const ridesOnly = Boolean(sportValues?.includes(allRidesValue));
 
 	function insert(text: string) {
 		const base = query.trim();
@@ -275,7 +283,7 @@ export function ActivitySearch({
 							type="search"
 							value={query}
 							onChange={(event) => onQueryChange(event.target.value)}
-							placeholder="이름, 또는 type:Ride bike:Aeroad distance:>100"
+							placeholder="이름, 또는 sport:rides bike:Aeroad distance:>100"
 							autoComplete="off"
 							spellCheck={false}
 							className="w-full h-11 sm:h-10 pl-9 pr-9 text-base sm:text-sm font-mono border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 [&::-webkit-search-cancel-button]:hidden"
@@ -291,6 +299,22 @@ export function ActivitySearch({
 							</button>
 						)}
 					</label>
+					<button
+						type="button"
+						aria-pressed={ridesOnly}
+						disabled={!sportValues}
+						title="러닝 등 다른 운동을 빼고 자전거 라이딩만 봅니다"
+						onClick={() =>
+							onQueryChange(
+								formatActivityQuery(
+									withFieldValues(parsed, "sport", ridesOnly ? [] : [allRidesValue]),
+								),
+							)
+						}
+						className="h-11 sm:h-10 px-3 text-sm font-medium border rounded-md shrink-0 border-gray-300 text-gray-700 hover:bg-gray-50 aria-pressed:bg-blue-600 aria-pressed:border-blue-600 aria-pressed:text-white disabled:opacity-50"
+					>
+						라이딩만
+					</button>
 					<button
 						type="button"
 						onClick={() => setPanelOpen((open) => !open)}

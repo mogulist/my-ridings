@@ -21,14 +21,7 @@ export function YearlyStats({
 
 	const formatElevation = (meters: number): { value: string; unit: string } => {
 		if (meters === 0) return { value: "N/A", unit: "m" };
-		// 100,000m 이상이면 km로 변환
-		if (meters >= 100000) {
-			const km = meters / 1000;
-			return {
-				value: formatNumber(Math.round(km * 10) / 10),
-				unit: "km",
-			};
-		}
+		// Always metres, so the total and the yearly cards read in the same unit.
 		return { value: formatNumber(Math.round(meters)), unit: "m" };
 	};
 
@@ -103,6 +96,12 @@ export function YearlyStats({
 									<span className="text-gray-600">시간: </span>
 									<span className="font-semibold">{formatTime(yearStats.time)}</span>
 								</div>
+								{yearStats.indoorCount > 0 && (
+									<div className="text-violet-800">
+										실내 {formatNumber(Math.round(yearStats.indoorDistance))} km ·{" "}
+										{yearStats.indoorCount}회 포함
+									</div>
+								)}
 							</div>
 						</div>
 					);

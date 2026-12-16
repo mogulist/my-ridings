@@ -7,25 +7,39 @@ import {
 	type ChainServiceType,
 	compareServiceUrgency,
 	currentPlacement,
-	kindLabels,
 	eventTask,
+	kindLabels,
+	type PartKind,
 	ruleTasks,
 	type ServiceRule,
 	serviceStatus,
 	type TaskStatus,
 } from "@/lib/equipment";
 import { PartForm } from "./EquipmentForms";
-import { MaintenanceAddStrip, MaintenanceEmptyState, UnmanagedChains } from "./MaintenanceStarters";
 import {
 	MaintenanceRecordForm,
 	MaintenanceRuleForm,
 	type MaintenanceSetup,
 } from "./MaintenanceForms";
+import {
+	MaintenanceAddStrip,
+	MaintenanceEmptyState,
+	type Starter,
+	UnmanagedChains,
+} from "./MaintenanceStarters";
+import { PartIcon } from "./PartIcon";
 import { useWorkspace } from "./WorkspaceContext";
 
 type MaintenanceDialog =
 	| MaintenanceSetup
-	| { kind: "register" }
+	| {
+			kind: "register";
+			partKind: PartKind;
+			methodId?: string;
+			title?: string;
+			/** A starter chose the kind; the plain register button leaves it open. */
+			lockKind?: boolean;
+	  }
 	| { kind: "record"; rule: ServiceRule; taskId: string };
 
 function chainServiceTypeForRule(rule: ServiceRule): ChainServiceType | undefined {
@@ -61,6 +75,8 @@ function readingsFor(status: TaskStatus) {
 		readings.push({ value: status.km, limit: status.task.km, unit: "km" });
 	if (status.task.days !== null)
 		readings.push({ value: status.days, limit: status.task.days, unit: "일" });
+	if (status.task.hours)
+		readings.push({ value: status.hours, limit: status.task.hours, unit: "시간" });
 	return readings.sort((a, b) => b.value / b.limit - a.value / a.limit);
 }
 
@@ -84,6 +100,8 @@ type MaintenanceCardProps = {
 	rule: ServiceRule;
 	status: TaskStatus;
 	subject: ServiceSubject;
+	/** The part kind, so a fork or a pad gets its own icon rather than a generic cog. */
+	partKind?: PartKind;
 	/** Spelled-out kind ("체인", "자전거"), so the icon is not the only clue. */
 	kindLabel: string;
 	targetName: string;
@@ -99,6 +117,7 @@ function MaintenanceCard({
 	rule,
 	status,
 	subject,
+	partKind,
 	kindLabel,
 	targetName,
 	placement,
@@ -109,7 +128,7 @@ function MaintenanceCard({
 }: MaintenanceCardProps) {
 	const [menuOpen, setMenuOpen] = useState(false);
 	const state = status.state === "soon" || status.state === "due" ? status.state : undefined;
-	const [lead, other] = readingsFor(status);
+	const [lead, other, ...rest] = readingsFor(status);
 	const since = status.last
 		? `${ruleTasks(rule).length > 1 ? status.task.name : "마지막 정비"} ${shortDate.format(new Date(status.last))}`
 		: "기록 없음";
@@ -117,7 +136,11 @@ function MaintenanceCard({
 	return (
 		<article className="boost-service" data-state={status.state}>
 			<span className="boost-service-icon" data-subject={subject} aria-hidden>
-				<Icon size={18} strokeWidth={1.9} />
+				{subject === "part" && partKind ? (
+					<PartIcon kind={partKind} size={18} />
+				) : (
+					<Icon size={18} strokeWidth={1.9} />
+				)}
 			</span>
 			{/* The part is what tells cards apart; how it is maintained and where it sits are chips. */}
 			<div className="boost-service-title">
@@ -176,7 +199,10 @@ function MaintenanceCard({
 						<strong>기록 대기</strong>
 						<small>
 							{lead
-								? `${status.task.name} · ${metricFormat.format(lead.limit)}${lead.unit}마다`
+								? `${status.task.name} · ${[lead, other, ...rest]
+										.filter(Boolean)
+										.map((reading) => `${metricFormat.format(reading.limit)}${reading.unit}`)
+										.join(" / ")}마다`
 								: ""}
 						</small>
 					</p>
@@ -290,14 +316,42 @@ export function Maintenance() {
 		};
 	}
 
-	function startChain() {
-		if (!chains.length) return setDialog({ kind: "register" });
-		const first = unmanagedChains[0] ?? chains[0];
+	/** Part name with where it sits, so two chains with similar names can be told apart. */
+	function choiceLabel(part: { id: string; name: string }) {
+		const bikeName = placementOf(part.id).bikeName;
+		return {
+			id: part.id,
+			name: bikeName ? `${part.name} · ${bikeName}` : `${part.name} · 보관 중`,
+		};
+	}
+
+	function start(starter: Starter) {
+		const candidates = garage.parts.filter(
+			(part) => !part.retiredAt && (!starter.kinds.length || starter.kinds.includes(part.kind)),
+		);
+		const title = starter.methodId === "custom" ? "직접 만드는 정비" : `${starter.title} 관리 설정`;
+		if (!candidates.length)
+			return setDialog({
+				kind: "register",
+				partKind: starter.kinds[0] ?? "chain",
+				methodId: starter.methodId,
+				title,
+				// Suspension covers fork, shock and dropper, so only a single-kind starter locks it.
+				lockKind: starter.kinds.length === 1,
+			});
+		// Mounted parts first, then ones without any maintenance yet.
+		const ranked = [...candidates].sort(
+			(a, b) =>
+				Number(Boolean(currentPlacement(garage, b.id))) -
+					Number(Boolean(currentPlacement(garage, a.id))) ||
+				Number(managed.has(a.id)) - Number(managed.has(b.id)),
+		);
 		setDialog({
 			kind: "create",
-			targetId: first.id,
-			choices:
-				chains.length > 1 ? [first, ...chains.filter((chain) => chain !== first)] : undefined,
+			targetId: ranked[0].id,
+			choices: ranked.length > 1 ? ranked.map(choiceLabel) : undefined,
+			methodId: starter.methodId,
+			title,
 		});
 	}
 
@@ -318,7 +372,7 @@ export function Maintenance() {
 	return (
 		<section className="boost-maintenance" aria-label="정비 주기">
 			{isEmpty ? (
-				<MaintenanceEmptyState busy={busy} onChain={startChain} />
+				<MaintenanceEmptyState busy={busy} onStart={start} />
 			) : (
 				<section className="boost-service-section" aria-label={`정비 ${items.length}개`}>
 					<div className="boost-service-list">
@@ -330,6 +384,7 @@ export function Maintenance() {
 									rule={rule}
 									status={status}
 									subject={part ? (part.kind === "chain" ? "chain" : "part") : "bike"}
+									partKind={part?.kind}
 									kindLabel={part ? kindLabels[part.kind] : "자전거"}
 									targetName={targetName}
 									placement={part ? placementOf(part.id) : undefined}
@@ -352,14 +407,14 @@ export function Maintenance() {
 				<UnmanagedChains
 					busy={busy}
 					chains={unmanagedChains}
-					onSetup={(targetId) => setDialog({ kind: "create", targetId })}
+					onSetup={(targetId) => setDialog({ kind: "create", targetId, title: "체인 관리 설정" })}
 				/>
 			)}
 			{!isEmpty && (
 				<MaintenanceAddStrip
 					busy={busy}
-					onChain={startChain}
-					onRegister={() => setDialog({ kind: "register" })}
+					onStart={start}
+					onRegister={() => setDialog({ kind: "register", partKind: "chain" })}
 				/>
 			)}
 			{garage.services.length > 0 && (
@@ -404,8 +459,16 @@ export function Maintenance() {
 					activities={activities}
 					save={save}
 					busy={busy}
-					initialKind="chain"
-					onCreated={(targetId) => setDialog({ kind: "create", targetId })}
+					initialKind={dialog.partKind}
+					lockKind={dialog.lockKind}
+					onCreated={(targetId) =>
+						setDialog({
+							kind: "create",
+							targetId,
+							methodId: dialog.methodId,
+							title: dialog.title,
+						})
+					}
 					close={() => {
 						// PartForm also calls close after onCreated has opened the next dialog.
 						setDialog((current) => (current?.kind === "register" ? null : current));

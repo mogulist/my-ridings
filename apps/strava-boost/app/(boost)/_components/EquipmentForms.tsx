@@ -3,11 +3,18 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
 	type Bike,
+	type BikeType,
+	bikeTypes,
 	type Garage,
+	includableSlots,
+	kindAppliesIndoors,
 	kindLabels,
 	type PartKind,
-	partDistance,
+	partIncludes,
 	partPeriods,
+	partUsage,
+	type Slot,
+	slots,
 } from "@/lib/equipment";
 import type { StravaActivity } from "@/types/strava";
 import { localDateTime } from "../_lib/local-date-time";
@@ -28,12 +35,14 @@ export function BikeForm({ garage, save, close, busy, bike, onDirty }: BikeFormP
 	const [original] = useState(bike);
 	const [name, setName] = useState(bike?.name ?? "");
 	const [gear, setGear] = useState(bike?.stravaGearId ?? "");
+	const [type, setType] = useState<BikeType | "">(bike?.type ?? "");
 	const [usedFrom, setUsedFrom] = useState(bike?.usedFrom ?? "");
 	const [usedUntil, setUsedUntil] = useState(bike?.usedUntil ?? "");
 	const [note, setNote] = useState(bike?.note ?? "");
 	const hasChanges =
 		name !== (original?.name ?? "") ||
 		gear !== (original?.stravaGearId ?? "") ||
+		type !== (original?.type ?? "") ||
 		usedFrom !== (original?.usedFrom ?? "") ||
 		usedUntil !== (original?.usedUntil ?? "") ||
 		note !== (original?.note ?? "");
@@ -42,6 +51,7 @@ export function BikeForm({ garage, save, close, busy, bike, onDirty }: BikeFormP
 		bike &&
 		(original.name !== bike.name ||
 			original.stravaGearId !== bike.stravaGearId ||
+			original.type !== bike.type ||
 			original.usedFrom !== bike.usedFrom ||
 			original.usedUntil !== bike.usedUntil ||
 			original.note !== bike.note);
@@ -58,11 +68,12 @@ export function BikeForm({ garage, save, close, busy, bike, onDirty }: BikeFormP
 			onSubmit={async (e) => {
 				e.preventDefault();
 				if (busy || changedElsewhere || !name.trim()) return;
-				const next = {
+				const next: Bike = {
 					...bike,
 					id: bike?.id ?? crypto.randomUUID(),
 					name: name.trim(),
 					stravaGearId: gear.trim() || null,
+					type: type || undefined,
 					usedFrom: usedFrom || null,
 					usedUntil: usedUntil || null,
 					note: note.trim(),
@@ -89,6 +100,27 @@ export function BikeForm({ garage, save, close, busy, bike, onDirty }: BikeFormP
 					placeholder="나의 로드 자전거"
 				/>
 			</label>
+			<fieldset className="boost-field boost-bike-type">
+				<legend>자전거 종류 · 선택</legend>
+				<div className="boost-chips">
+					{(Object.entries(bikeTypes) as [BikeType, string][]).map(([value, label]) => (
+						<button
+							type="button"
+							key={value}
+							className="boost-chip"
+							aria-pressed={type === value}
+							disabled={busy}
+							onClick={() => setType(type === value ? "" : value)}
+						>
+							{label}
+						</button>
+					))}
+				</div>
+				<span className="boost-muted">
+					종류에 맞는 부품 위치를 보여 줍니다. MTB·e-MTB는 포크·쇽·드로퍼, e-MTB는 배터리와 드라이브
+					유닛이 더해집니다.
+				</span>
+			</fieldset>
 			<label className="boost-field">
 				Strava 자전거 ID · 선택
 				<input
@@ -174,6 +206,7 @@ export function PartForm({
 	initialKind = "tire",
 	initialDate,
 	onCreated,
+	lockKind = false,
 }: {
 	garage: Garage;
 	activities: StravaActivity[];
@@ -185,6 +218,8 @@ export function PartForm({
 	initialKind?: PartKind;
 	initialDate?: string;
 	onCreated?: (id: string) => void;
+	/** Keep the kind fixed, as when a maintenance starter already chose it. */
+	lockKind?: boolean;
 }) {
 	const part = garage.parts.find((p) => p.id === partId);
 	const [copying, setCopying] = useState(false);
@@ -196,6 +231,13 @@ export function PartForm({
 		initialDate ?? localDateTime(part ? new Date(part.startedAt) : new Date()).slice(0, 10),
 	);
 	const [initial, setInitial] = useState(String(part?.initialKm ?? 0));
+	const [initialHours, setInitialHours] = useState(
+		part?.initialHours ? String(part.initialHours) : "",
+	);
+	const usage = part ? partUsage(garage, activities, part.id) : null;
+	const [includes, setIncludes] = useState<Slot[]>(part?.includes ?? []);
+	const includable = includableSlots[kind] ?? [];
+	const keptIncludes = includes.filter((slot) => includable.includes(slot));
 	const [note, setNote] = useState(part?.note ?? "");
 	const [retired, setRetired] = useState(
 		part?.retiredAt ? localDateTime(new Date(part.retiredAt)) : "",
@@ -212,6 +254,8 @@ export function PartForm({
 		kind !== (part?.kind ?? initialKind) ||
 		note !== (part?.note ?? "") ||
 		initial !== String(part?.initialKm ?? 0) ||
+		initialHours !== (part?.initialHours ? String(part.initialHours) : "") ||
+		keptIncludes.join() !== partIncludes(part).join() ||
 		retired !== (part?.retiredAt ? localDateTime(new Date(part.retiredAt)) : "") ||
 		started !==
 			(initialDate ?? localDateTime(part ? new Date(part.startedAt) : new Date()).slice(0, 10));
@@ -236,6 +280,8 @@ export function PartForm({
 								? part.startedAt
 								: new Date(`${started}T00:00:00`).toISOString(),
 						initialKm: Number(initial),
+						initialHours: initialHours ? Number(initialHours) : undefined,
+						includes: keptIncludes.length ? keptIncludes : undefined,
 						retiredAt: editing && retired ? new Date(retired).toISOString() : null,
 						note: note.trim(),
 					};
@@ -259,15 +305,23 @@ export function PartForm({
 						이력은 복사하지 않습니다.
 					</p>
 				)}
-				{editing && part && (
+				{editing && part && usage && (
 					<div className="boost-part-summary">
 						<strong>
-							{partDistance(garage, activities, part.id).toLocaleString("ko-KR", {
-								maximumFractionDigits: 1,
-							})}
-							km
+							{usage.km.toLocaleString("ko-KR", { maximumFractionDigits: 1 })}km ·{" "}
+							{usage.hours.toLocaleString("ko-KR", { maximumFractionDigits: 1 })}시간
 						</strong>
-						<span>기존 사용 거리 + 기록된 라이딩 거리</span>
+						<span>
+							기존 사용량 + 라이딩 {usage.rides.toLocaleString("ko-KR")}회 (탄 시간은 Strava 이동
+							시간)
+						</span>
+						<span>
+							{kindAppliesIndoors(part.kind)
+								? "실내 트레이너·가상 라이딩도 포함합니다."
+								: usage.skippedIndoorRides
+									? `실내 라이딩 ${usage.skippedIndoorRides}회 · ${usage.skippedIndoorKm.toLocaleString("ko-KR", { maximumFractionDigits: 1 })}km는 이 부품이 닳지 않아 제외했습니다.`
+									: "실내 트레이너·가상 라이딩은 이 부품 사용량에서 제외합니다."}
+						</span>
 						{mounted ? (
 							<Link
 								className="boost-text"
@@ -319,7 +373,7 @@ export function PartForm({
 					<select
 						value={kind}
 						onChange={(e) => setKind(e.target.value as PartKind)}
-						disabled={editing || !!onCreated}
+						disabled={editing || lockKind}
 					>
 						{Object.entries(kindLabels).map(([id, label]) => (
 							<option key={id} value={id}>
@@ -328,6 +382,34 @@ export function PartForm({
 						))}
 					</select>
 				</label>
+				{includable.length > 0 && (
+					<fieldset className="boost-field boost-part-includes">
+						<legend>이 부품에 포함된 것 · 선택</legend>
+						<div className="boost-chips">
+							{includable.map((slot) => (
+								<label key={slot} className="boost-check">
+									<input
+										type="checkbox"
+										checked={keptIncludes.includes(slot)}
+										onChange={(event) =>
+											setIncludes((current) =>
+												event.target.checked
+													? [...current.filter((item) => item !== slot), slot]
+													: current.filter((item) => item !== slot),
+											)
+										}
+									/>
+									{slots[slot].label}
+								</label>
+							))}
+						</div>
+						<span className="boost-muted">
+							{kind === "crankset"
+								? "크랭크 암만이면 비워 두세요. 파워미터·체인링까지 한 세트인 크랭크셋이면 함께 체크하면, 그 위치에는 따로 부품을 달지 않습니다."
+								: "체인링 일체형 파워미터라면 체크하세요. 체인링을 따로 바꿔 끼우는 스파이더형이면 비워 두고 체인링을 따로 등록합니다."}
+						</span>
+					</fieldset>
+				)}
 				<div className="boost-field">
 					추적 시작일
 					<DateInput
@@ -349,8 +431,19 @@ export function PartForm({
 						onChange={(e) => setInitial(e.target.value)}
 					/>
 				</label>
+				<label className="boost-field">
+					추적 시작 전 탄 시간 · 선택
+					<input
+						type="number"
+						min="0"
+						step="0.5"
+						value={initialHours}
+						placeholder="서스펜션처럼 시간으로 정비하는 부품"
+						onChange={(e) => setInitialHours(e.target.value)}
+					/>
+				</label>
 				<p className="boost-muted">
-					추적 시작 이후 라이딩은 별도로 더해집니다. 이미 사용 중인 부품이라면 이전 거리만
+					추적 시작 이후 라이딩은 별도로 더해집니다. 이미 사용 중인 부품이라면 이전 거리와 시간만
 					입력하세요.
 				</p>
 				<label className="boost-field">
