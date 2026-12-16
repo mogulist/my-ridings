@@ -1539,3 +1539,18 @@
 	color:var(--boost-muted);
 	font-size:12px;
 }
+
+.boost-day-presets {
+	grid-column:1 / -1;
+	display:flex;
+	flex-wrap:wrap;
+	justify-content:flex-end;
+	gap:6px;
+	margin-bottom:6px;
+}
+
+.boost-day-presets .boost-chip {
+	min-height:32px;
+	padding:4px 10px;
+	font-size:12px;
+}
