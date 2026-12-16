@@ -135,6 +135,17 @@ function MaintenanceCard({
 	const [menuOpen, setMenuOpen] = useState(false);
 	const state = status.state === "soon" || status.state === "due" ? status.state : undefined;
 	const [lead, other, ...rest] = readingsFor(status);
+	// Between hot waxes the drip top-up comes due first, so the shorter task is shown too.
+	const shorter = status.last
+		? ruleTasks(rule).filter(
+				(task) =>
+					task.id !== status.task.id &&
+					task.km &&
+					status.task.km &&
+					task.km < status.task.km &&
+					status.km < status.task.km,
+			)
+		: [];
 	const since = status.last
 		? `${ruleTasks(rule).length > 1 ? status.task.name : "마지막 정비"} ${shortDate.format(new Date(status.last))}`
 		: "기록 없음";
@@ -191,6 +202,16 @@ function MaintenanceCard({
 							<small>
 								{fraction(lead)}
 								{other && ` · ${remaining(other)}`}
+								{shorter.map((task) => {
+									const left = task.km! - status.km;
+									return (
+										<span key={task.id} className="boost-service-next">
+											{left > 0
+												? `${task.name}까지 ${metricFormat.format(left)}km`
+												: `${task.name} 할 때 · ${metricFormat.format(-left)}km 지남`}
+										</span>
+									);
+								})}
 							</small>
 						</p>
 						<progress

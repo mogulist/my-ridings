@@ -464,6 +464,7 @@ export function MaintenanceRecordForm({
 }: MaintenanceRecordFormProps) {
 	const { garage, activities, busy, save } = useWorkspace();
 	const tasks = ruleTasks(rule);
+	const recordedBefore = garage.services.some((event) => event.ruleId === rule.id);
 	// A stored part, such as a freshly waxed spare chain, often goes straight back on a bike.
 	const part = garage.parts.find((item) => item.id === rule.targetId && !item.retiredAt);
 	const slot = part ? onlySlotFor(part.kind) : undefined;
@@ -551,7 +552,7 @@ export function MaintenanceRecordForm({
 										<strong>{item.name}</strong>
 										<small>
 											{lifetime(item)}
-											{item.id === initialTaskId && " · 지난번에 한 작업"}
+											{recordedBefore && item.id === initialTaskId && " · 지난번에 한 작업"}
 										</small>
 									</span>
 								</label>

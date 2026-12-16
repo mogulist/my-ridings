@@ -1554,3 +1554,8 @@
 	padding:4px 10px;
 	font-size:12px;
 }
+
+.boost-service-next {
+	display:block;
+	color:var(--boost-ink);
+}
