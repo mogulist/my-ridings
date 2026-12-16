@@ -1,4 +1,5 @@
 "use client";
+import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
@@ -38,14 +39,15 @@ export function BikeDetailPage() {
 	return (
 		<>
 			<Link
-				className="boost-text boost-back-link"
+				className="boost-back"
 				href={`${base}/equipment/bikes`}
 				onNavigate={(event) => {
 					if (dirty.current && !window.confirm("작성 중인 자전거 정보를 버릴까요?"))
 						event.preventDefault();
 				}}
 			>
-				← 자전거 목록
+				<ChevronLeft size={18} strokeWidth={2.25} aria-hidden />
+				자전거 목록
 			</Link>
 			<div className="boost-page-title">
 				<h1>{bike.name}</h1>

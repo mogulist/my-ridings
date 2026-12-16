@@ -1,5 +1,6 @@
 "use client";
 import { GripVertical, X } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
 	type Configuration,
@@ -15,7 +16,6 @@ import {
 } from "@/lib/equipment";
 import type { StravaActivity } from "@/types/strava";
 import { sameConfiguration } from "../_lib/workbench-preset";
-import { useRouter } from "next/navigation";
 import { Modal } from "./Modal";
 import { PartIcon } from "./PartIcon";
 import { PresetUsageEditor, sameUsage, type Usage } from "./PresetUsage";
@@ -234,14 +234,6 @@ export function CombinationEditor({
 	);
 	return (
 		<>
-			<button
-				type="button"
-				className="boost-text boost-editor-back"
-				disabled={busy}
-				onClick={cancelPresetChanges}
-			>
-				← {editingOriginal || copy ? "조합 상세" : "조합 목록"}
-			</button>
 			<div className="boost-workspace">
 				<section
 					className="boost-build"

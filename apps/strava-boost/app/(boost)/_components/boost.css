@@ -1117,7 +1117,6 @@
 .boost-installation-history { margin-top:24px; padding-top:18px; border-top:1px solid var(--boost-line); }
 .boost-installation-history summary { cursor:pointer; color:var(--boost-muted); }
 .boost-installation-history > p { margin-top:12px; }
-.boost-editor-back { margin:4px 0 18px; }
 .boost-combination-name { margin-bottom:24px; }
 .boost-combination-savebar { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-top:24px; padding-top:24px; border-top:1px solid var(--boost-line); }
 .boost-combination-savebar > div { display:flex; gap:12px; margin-left:auto; }
@@ -1478,6 +1477,23 @@
 .boost-installation-history > .boost-slot-hint { margin:8px 0 28px; }
 .boost-installation-history > .boost-slot-more + .boost-slot-hint { margin-top:4px; }
 .boost-usage-grid { margin-top:14px; }
-.boost-back-link { display:inline-flex; margin-bottom:4px; }
 .boost-bike-start { margin-top:6px; }
 .boost-mount-suggest { align-self:flex-start; padding-left:0; }
+
+/* Back to the list: an icon plus the destination, pulled into the page's top padding. */
+.boost-back {
+	display:inline-flex;
+	align-items:center;
+	gap:2px;
+	margin:-22px 0 6px -8px;
+	padding:4px 10px 4px 4px;
+	min-height:32px;
+	border-radius:8px;
+	color:var(--boost-blue);
+	font-size:14px;
+	font-weight:600;
+	background:transparent;
+}
+.boost-back:hover:not(:disabled) { background:var(--boost-soft); }
+.boost-back svg { flex-shrink:0; }
+@media(max-width:720px) { .boost-back { margin-top:-12px; } }
