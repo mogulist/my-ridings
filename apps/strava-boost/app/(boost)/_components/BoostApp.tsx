@@ -46,7 +46,13 @@ export function BoostApp({
 		: relative.startsWith("/equipment")
 			? "equipment"
 			: "maintenance";
-	const [error, setError] = useState("");
+	const [loadError, setError] = useState("");
+	// A refused save belongs to the screen it came from: it clears when that dialog or page closes.
+	const [saveError, setSaveError] = useState("");
+	const error = loadError || saveError;
+	const clearSaveError = useCallback(() => setSaveError(""), []);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: clear on every page change
+	useEffect(() => setSaveError(""), [pathname]);
 	const [message, setMessage] = useState("");
 	const [loading, setLoading] = useState(!demo);
 	const [busy, setBusy] = useState(false);
@@ -147,7 +153,7 @@ export function BoostApp({
 			validateGarage(next);
 			saving.current = true;
 			setBusy(true);
-			setError("");
+			setSaveError("");
 			if (!demo) {
 				const result = await boostRequest<{ revision: number }>("garage", {
 					method: "PUT",
@@ -165,7 +171,7 @@ export function BoostApp({
 
 			return true;
 		} catch (e) {
-			setError(e instanceof Error ? e.message : "저장하지 못했습니다.");
+			setSaveError(e instanceof Error ? e.message : "저장하지 못했습니다.");
 			return false;
 		} finally {
 			saving.current = false;
@@ -249,7 +255,7 @@ export function BoostApp({
 		setModal("part");
 	}
 	return (
-		<SaveErrorContext.Provider value={error}>
+		<SaveErrorContext.Provider value={{ error: saveError, clear: clearSaveError }}>
 			<div className="boost-app">
 				<SiteShell
 					active={area}
@@ -306,6 +312,7 @@ export function BoostApp({
 										) {
 											dirty.current = false;
 											setLoading(true);
+											setSaveError("");
 											load()
 												.then(() => setError(""))
 												.catch((e) => setError(e.message))
