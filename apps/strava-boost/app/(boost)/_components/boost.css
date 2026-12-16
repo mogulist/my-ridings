@@ -1515,3 +1515,27 @@
 	max-width:420px;
 	margin-top:12px;
 }
+
+.boost-ending-parts {
+	display:grid;
+	gap:8px;
+}
+
+.boost-ending-part {
+	display:flex;
+	align-items:center;
+	justify-content:space-between;
+	gap:12px;
+	min-height:44px;
+	border-top:1px solid var(--boost-line);
+	padding-top:8px;
+}
+
+.boost-ending-part span {
+	display:grid;
+}
+
+.boost-ending-part small {
+	color:var(--boost-muted);
+	font-size:12px;
+}

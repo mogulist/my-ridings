@@ -612,6 +612,39 @@ export function installSince(
 	return mountFrom({ ...garage, parts }, bikeId, at, slot, partId);
 }
 
+export type EndingPartChoice = "store" | "retire" | "keep";
+
+/**
+ * Sorts out the parts still on a bike when it is sold or retired at `at`: each is taken off into
+ * storage, taken off and retired with the bike, or left on (sold with the bike, for example).
+ */
+export function endBikeParts(
+	garage: Garage,
+	bikeId: string,
+	at: string,
+	choices: Record<string, EndingPartChoice>,
+): Garage {
+	const mounted = configurationAt(garage, bikeId, at);
+	const off = (Object.keys(mounted) as Slot[]).filter(
+		(slot) => (choices[mounted[slot]!] ?? "keep") !== "keep",
+	);
+	if (!off.length) return garage;
+	const detached = recordInstallation(
+		garage,
+		bikeId,
+		at,
+		Object.fromEntries(off.map((slot) => [slot, null])),
+	);
+	return {
+		...detached,
+		parts: detached.parts.map((part) =>
+			choices[part.id] === "retire" && off.some((slot) => mounted[slot] === part.id)
+				? { ...part, retiredAt: at }
+				: part,
+		),
+	};
+}
+
 /**
  * Deletes one installation record, as if it had never been entered. Later records that only
  * changed some slots are rebuilt from the configuration before it, up to the next full record.

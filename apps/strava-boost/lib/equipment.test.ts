@@ -9,6 +9,7 @@ import {
 	configurationAt,
 	currentPlacement,
 	emptyGarage,
+	endBikeParts,
 	type Garage,
 	guessBikeType,
 	installedSince,
@@ -483,6 +484,18 @@ test("a bike unridden for a year suggests its last ride day as the end date", ()
 	g.bikes[0].usedUntil = "2024-11-30";
 	expect(bikeEndSuggestion(g, rides, "a", now)).toBeNull();
 	expect(bikeEndSuggestion(g, rides, "b", now)).toBeNull();
+});
+
+test("ending a bike stores, retires or leaves each mounted part in one change", () => {
+	const g = fixture();
+	const at = "2026-03-01T14:59:00Z";
+	const ended = endBikeParts(g, "a", at, { t1: "store", t2: "retire", c1: "keep" });
+	expect(configurationAt(ended, "a", at)).toEqual({ chain: "c1" });
+	expect(ended.installations).toHaveLength(2);
+	expect(ended.parts.find((p) => p.id === "t2")?.retiredAt).toBe(at);
+	expect(ended.parts.find((p) => p.id === "t1")?.retiredAt).toBeNull();
+	expect(() => validateGarage(ended)).not.toThrow();
+	expect(endBikeParts(g, "a", at, {})).toBe(g);
 });
 
 test("a backdated mount survives a later full record saved the same day", () => {

@@ -16,6 +16,7 @@ export function BikeDetailPage() {
 	const { bikeId: id } = useParams<{ bikeId: string }>();
 	const bike = garage.bikes.find((b) => b.id === id);
 	const [editingId, setEditingId] = useState<string | null>(null);
+	const [endDraft, setEndDraft] = useState<string>();
 	const dirty = useRef(false);
 	const updateDirty = useCallback(
 		(value: boolean) => {
@@ -82,7 +83,11 @@ export function BikeDetailPage() {
 						garage={garage}
 						save={save}
 						busy={busy}
-						close={() => setEditingId(null)}
+						initialUsedUntil={endDraft}
+						close={() => {
+							setEditingId(null);
+							setEndDraft(undefined);
+						}}
 						onDirty={updateDirty}
 					/>
 				) : (
@@ -136,18 +141,13 @@ export function BikeDetailPage() {
 											type="button"
 											className="boost-text"
 											disabled={busy}
-											onClick={() =>
-												void save({
-													...garage,
-													bikes: garage.bikes.map((item) =>
-														item.id === bike.id
-															? { ...item, usedUntil: localDateTime(new Date(end)).slice(0, 10) }
-															: item,
-													),
-												})
-											}
+											onClick={() => {
+												// Opens the form so the parts still on the bike are sorted out too.
+												setEndDraft(localDateTime(new Date(end)).slice(0, 10));
+												setEditingId(id);
+											}}
 										>
-											이날을 종료일로 저장
+											이날을 종료일로 정리
 										</button>
 									</span>
 								)}
