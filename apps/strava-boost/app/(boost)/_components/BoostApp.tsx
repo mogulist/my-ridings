@@ -21,11 +21,14 @@ import { WorkspaceContext } from "./WorkspaceContext";
 export function BoostApp({
 	demo = false,
 	initialData,
+	demoSession,
 	children,
 }: {
 	demo?: boolean;
 	children: ReactNode;
 	initialData?: { garage: Garage; activities: StravaActivity[] };
+	/** Which demo data is shown, and where demo changes are kept for the tab. */
+	demoSession?: { label?: string; onChange: (garage: Garage) => void; onExit: () => void };
 }) {
 	const [session, setSession] = useState<CloudSession | null>(
 		demo ? { configured: true, athleteId: 1 } : null,
@@ -153,6 +156,7 @@ export function BoostApp({
 				setRevision(result.revision);
 			}
 			setGarage(next);
+			if (demo) demoSession?.onChange(next);
 			setMessage(
 				demo
 					? "체험 화면에 반영했습니다. 실제 데이터는 변경하지 않습니다."
@@ -253,7 +257,7 @@ export function BoostApp({
 					onNavigate={() => !dirty.current || window.confirm("저장하지 않은 변경 사항을 버릴까요?")}
 					actions={
 						demo ? (
-							<Link href="/" className="trace-header-text">
+							<Link href="/" className="trace-header-text" onClick={demoSession?.onExit}>
 								체험 종료
 							</Link>
 						) : session?.athleteId ? (
@@ -285,7 +289,8 @@ export function BoostApp({
 						{area === "statistics" && <RideTabs base={base} current="assignments" />}
 						{demo && (
 							<div className="boost-demo-label">
-								체험용 데이터 · 변경은 실제 기록에 반영되지 않습니다.
+								{demoSession?.label ? `체험용 데이터(${demoSession.label})` : "체험용 데이터"} ·
+								변경은 실제 기록에 반영되지 않고 이 탭에만 남습니다.
 							</div>
 						)}
 						{error && (
