@@ -12,7 +12,12 @@ import {
 } from "@/lib/equipment";
 import { localDateTime } from "../_lib/local-date-time";
 import { PartForm } from "./EquipmentForms";
-import { type InstallTime, InstallTimeChoice, installTimeAt } from "./InstallTimeChoice";
+import {
+	defaultInstallTime,
+	type InstallTime,
+	InstallTimeChoice,
+	installTimeAt,
+} from "./InstallTimeChoice";
 import { Modal, ModalActions } from "./Modal";
 import { useWorkspace } from "./WorkspaceContext";
 
@@ -34,7 +39,9 @@ export function PartInstallationForm({ bikeId, slot, intent, close }: PartInstal
 		(record) => record.bikeId === bikeId && record.parts[slot],
 	);
 	const [time, setTime] = useState<InstallTime>(() =>
-		intent === "install" && firstPartHere && start ? { mode: "start" } : { mode: "now" },
+		intent === "install" && firstPartHere && start
+			? { mode: "start" }
+			: defaultInstallTime(garage.bikes.find((bike) => bike.id === bikeId)?.usedUntil),
 	);
 	const [timeTouched, setTimeTouched] = useState(false);
 	const [choice, setChoice] = useState(intent === "detach" ? "detach" : "");

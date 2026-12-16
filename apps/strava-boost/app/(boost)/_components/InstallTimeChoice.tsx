@@ -19,6 +19,16 @@ export function installTimeAt(choice: InstallTime, start: BikeStart | null, part
 	return new Date().toISOString();
 }
 
+/**
+ * Changes on a bike that is no longer ridden happened by its last day, not today, so the choice
+ * starts on that day's end instead of "now".
+ */
+export function defaultInstallTime(usedUntil: string | null | undefined): InstallTime {
+	if (!usedUntil) return { mode: "now" };
+	const end = Math.min(Date.parse(`${usedUntil}T23:59`), Date.now());
+	return { mode: "date", value: localDateTime(new Date(end)) };
+}
+
 const sourceLabels = { saved: "사용 시작일", firstRide: "첫 라이딩", firstInstall: "첫 장착 기록" };
 
 const dayLabel = (iso: string) =>

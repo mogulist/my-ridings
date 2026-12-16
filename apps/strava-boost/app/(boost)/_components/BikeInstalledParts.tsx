@@ -16,7 +16,12 @@ import {
 	slotsForBike,
 } from "@/lib/equipment";
 import type { StravaActivity } from "@/types/strava";
-import { type InstallTime, InstallTimeChoice, installTimeAt } from "./InstallTimeChoice";
+import {
+	defaultInstallTime,
+	type InstallTime,
+	InstallTimeChoice,
+	installTimeAt,
+} from "./InstallTimeChoice";
 import { Modal, ModalActions } from "./Modal";
 import { PartInstallationForm } from "./PartInstallationForm";
 
@@ -222,7 +227,9 @@ type BulkInstallationProps = {
 function BulkInstallation({ garage, bikeId, mode, busy, save, close }: BulkInstallationProps) {
 	const presets = garage.presets.filter((preset) => preset.bikeId === bikeId);
 	const [presetId, setPresetId] = useState(presets[0]?.id ?? "");
-	const [time, setTime] = useState<InstallTime>({ mode: "now" });
+	const [time, setTime] = useState<InstallTime>(() =>
+		defaultInstallTime(garage.bikes.find((bike) => bike.id === bikeId)?.usedUntil),
+	);
 	const [error, setError] = useState("");
 	const preset = presets.find((item) => item.id === presetId);
 
