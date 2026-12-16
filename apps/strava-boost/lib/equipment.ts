@@ -583,6 +583,61 @@ export function installSince(
 	};
 }
 
+/**
+ * Deletes one installation record, as if it had never been entered. Later records that only
+ * changed some slots are rebuilt from the configuration before it, up to the next full record.
+ */
+export function removeInstallation(garage: Garage, installationId: string): Garage {
+	const removed = garage.installations.find((record) => record.id === installationId);
+	if (!removed) return garage;
+	const time = Date.parse(removed.at);
+	const others = garage.installations.filter((record) => record.id !== installationId);
+	const rest = { ...garage, installations: others };
+	let installed = configurationAt(rest, removed.bikeId, removed.at);
+	const updated = new Map<string, Installation>();
+	const later = others
+		.filter((record) => record.bikeId === removed.bikeId && Date.parse(record.at) > time)
+		.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+	for (const next of later) {
+		if (!next.changedSlots) break;
+		installed = replaceSlots(installed, next.changedSlots, next.parts);
+		updated.set(next.id, { ...next, parts: installed });
+	}
+	return { ...rest, installations: others.map((record) => updated.get(record.id) ?? record) };
+}
+
+/** The change one record made, so it can be entered again at another time. */
+function installationChanges(garage: Garage, record: Installation) {
+	if (record.changedSlots)
+		return Object.fromEntries(
+			record.changedSlots.map((slot) => [slot, record.parts[slot] ?? null]),
+		) as Partial<Record<Slot, string | null>>;
+	if (!Object.keys(record.parts).length) return "detachAll" as const;
+	// A full record replaces every slot, including those it leaves empty.
+	const before = configurationAt(removeInstallation(garage, record.id), record.bikeId, record.at);
+	const changes: Partial<Record<Slot, string | null>> = {};
+	for (const slot of Object.keys({ ...before, ...record.parts }) as Slot[])
+		changes[slot] = record.parts[slot] ?? null;
+	return changes;
+}
+
+/** Moves one installation record to another time, keeping the parts it changed. */
+export function moveInstallation(garage: Garage, installationId: string, at: string): Garage {
+	const record = garage.installations.find((item) => item.id === installationId);
+	if (!record) return garage;
+	const changes = installationChanges(garage, record);
+	const rest = removeInstallation(garage, installationId);
+	const known = new Set(rest.installations.map((item) => item.id));
+	const moved = recordInstallation(rest, record.bikeId, at, changes);
+	// Keep the record's id unless it merged into another record at the same time.
+	return {
+		...moved,
+		installations: moved.installations.map((item) =>
+			known.has(item.id) ? item : { ...item, id: record.id },
+		),
+	};
+}
+
 export function assignmentFor(garage: Garage, activity: StravaActivity): Assignment | null {
 	if (!isRide(activity)) return null;
 	const explicit = garage.assignments.find((a) => a.activityId === activity.id);

@@ -8,17 +8,19 @@ import {
 	configurationAt,
 	currentPlacement,
 	emptyGarage,
+	type Garage,
 	installedSince,
 	installSince,
-	type Garage,
-	type TaskStatus,
+	moveInstallation,
 	onlySlotFor,
 	partDistance,
 	partPeriods,
 	preferredBikeId,
 	recordInstallation,
+	removeInstallation,
 	serviceProducts,
 	serviceStatus,
+	type TaskStatus,
 	validateConfiguration,
 	validateGarage,
 } from "./equipment";
@@ -409,6 +411,53 @@ test("backdating a handlebar installation keeps it through a later tire change u
 	expect(partPeriods(backdated, "bar1")).toEqual([
 		{ bikeId: "a", start: Date.parse("2026-02-03"), end: Date.parse("2026-02-15"), current: false },
 	]);
+});
+
+test("deleting a wrong mount lets the part go on the right bike, keeping later changes", () => {
+	const garage = fixture();
+	garage.parts.push({
+		id: "fork",
+		name: "포크",
+		kind: "fork",
+		startedAt: "2026-01-01",
+		initialKm: 0,
+		retiredAt: null,
+	});
+	const wrong = recordInstallation(garage, "a", "2026-02-05T00:00:00Z", { fork: "fork" });
+	const later = recordInstallation(wrong, "a", "2026-02-10T00:00:00Z", { chain: null });
+	expect(() =>
+		validateGarage(recordInstallation(later, "b", "2026-02-05T00:00:00Z", { fork: "fork" })),
+	).toThrow("동시에 장착");
+	const mistake = later.installations.find((i) => i.at === "2026-02-05T00:00:00Z")!;
+	const removed = removeInstallation(later, mistake.id);
+	expect(removed.installations).toHaveLength(2);
+	expect(configurationAt(removed, "a", "2026-02-11T00:00:00Z")).toEqual({
+		tire_front: "t1",
+		tire_rear: "t2",
+	});
+	const fixed = recordInstallation(removed, "b", "2026-02-05T00:00:00Z", { fork: "fork" });
+	expect(() => validateGarage(fixed)).not.toThrow();
+	expect(currentPlacement(fixed, "fork")?.bikeId).toBe("b");
+	expect(removeInstallation(later, "missing")).toBe(later);
+});
+
+test("moving a record keeps what it changed, for partial and full records alike", () => {
+	const garage = fixture();
+	const swap = recordInstallation(garage, "a", "2026-02-10T00:00:00Z", { chain: null });
+	const record = swap.installations.find((i) => i.at === "2026-02-10T00:00:00Z")!;
+	const moved = moveInstallation(swap, record.id, "2026-02-03T00:00:00Z");
+	expect(moved.installations).toHaveLength(2);
+	expect(moved.installations.map((i) => i.id).sort()).toEqual([record.id, "i1"].sort());
+	expect(configurationAt(moved, "a", "2026-02-04T00:00:00Z").chain).toBeUndefined();
+	expect(configurationAt(moved, "a", "2026-02-02T00:00:00Z").chain).toBe("c1");
+	const full = moveInstallation(garage, "i1", "2026-02-02T00:00:00Z");
+	expect(full.installations).toHaveLength(1);
+	expect(configurationAt(full, "a", "2026-02-01T12:00:00Z")).toEqual({});
+	expect(configurationAt(full, "a", "2026-02-03T00:00:00Z")).toEqual(garage.installations[0].parts);
+	expect(() => validateGarage(moveInstallation(garage, "i1", "2026-01-20T00:00:00Z"))).toThrow(
+		"사용 시작일",
+	);
+	expect(() => validateGarage(full)).not.toThrow();
 });
 
 test("the latest task's lifetime sets the next service, whichever task it was", () => {

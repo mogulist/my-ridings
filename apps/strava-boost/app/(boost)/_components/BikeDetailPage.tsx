@@ -3,12 +3,12 @@ import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
-import { bikeStart, bikeTypes, slots } from "@/lib/equipment";
+import { bikeStart, bikeTypes } from "@/lib/equipment";
 import { localDateTime } from "../_lib/local-date-time";
 import { BikeInstalledParts } from "./BikeInstalledParts";
 import { BikeUsageSummary } from "./BikeUsageSummary";
-import { ConfigurationSummary } from "./ConfigurationSummary";
 import { BikeForm } from "./EquipmentForms";
+import { InstallationHistory } from "./InstallationHistory";
 import { useWorkspace } from "./WorkspaceContext";
 
 export function BikeDetailPage() {
@@ -32,9 +32,6 @@ export function BikeDetailPage() {
 			</>
 		);
 	const start = bikeStart(garage, activities, bike.id);
-	const records = garage.installations
-		.filter((i) => i.bikeId === id)
-		.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 
 	return (
 		<>
@@ -153,27 +150,7 @@ export function BikeDetailPage() {
 				busy={busy}
 				save={save}
 			/>
-			<section>
-				<h2>장착 변경 이력</h2>
-				{records.length ? (
-					records.map((i) => (
-						<details key={i.id}>
-							<summary>
-								{new Date(i.at).toLocaleString("ko-KR")} ·{" "}
-								{i.changedSlots?.length === 1
-									? slots[i.changedSlots[0]].label +
-										(i.parts[i.changedSlots[0]] ? " 장착" : " 분리")
-									: Object.keys(i.parts).length
-										? "장착 구성"
-										: "모든 부품 분리"}
-							</summary>
-							<ConfigurationSummary garage={garage} parts={i.parts} />
-						</details>
-					))
-				) : (
-					<p>아직 장착 변경 기록이 없습니다.</p>
-				)}
-			</section>
+			<InstallationHistory garage={garage} bikeId={id} busy={busy} save={save} />
 		</>
 	);
 }

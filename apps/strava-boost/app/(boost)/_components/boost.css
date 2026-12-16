@@ -1500,3 +1500,18 @@
 .boost-part-includes .boost-chips { display:flex; flex-wrap:wrap; gap:4px 18px; }
 .boost-part-includes legend { margin-bottom:2px; }
 .boost-slot-covered { color:var(--boost-muted); font-size:14px; }
+
+.boost-install-record-actions {
+	display:flex;
+	flex-wrap:wrap;
+	align-items:center;
+	gap:16px;
+	margin-top:10px;
+}
+
+.boost-install-record-edit {
+	display:grid;
+	gap:10px;
+	max-width:420px;
+	margin-top:12px;
+}
