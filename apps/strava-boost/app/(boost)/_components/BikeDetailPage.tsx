@@ -3,7 +3,7 @@ import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
-import { bikeStart, bikeTypes, guessBikeType } from "@/lib/equipment";
+import { bikeEndSuggestion, bikeStart, bikeTypes, guessBikeType } from "@/lib/equipment";
 import { localDateTime } from "../_lib/local-date-time";
 import { BikeInstalledParts } from "./BikeInstalledParts";
 import { BikeUsageSummary } from "./BikeUsageSummary";
@@ -32,6 +32,7 @@ export function BikeDetailPage() {
 			</>
 		);
 	const start = bikeStart(garage, activities, bike.id);
+	const end = bikeEndSuggestion(garage, activities, bike.id);
 	const guessedType = bike.type ? undefined : guessBikeType(garage, activities, bike.id);
 
 	return (
@@ -124,6 +125,31 @@ export function BikeDetailPage() {
 									`시작일 미상 ~ ${bike.usedUntil}`
 								) : (
 									"미입력"
+								)}
+								{end && (
+									// A bike nobody has ridden for months was most likely sold or retired.
+									<span className="boost-start-suggestion">
+										<span>
+											마지막 라이딩 {new Date(end).toLocaleDateString("ko-KR")} · 1년 넘게 타지 않음
+										</span>
+										<button
+											type="button"
+											className="boost-text"
+											disabled={busy}
+											onClick={() =>
+												void save({
+													...garage,
+													bikes: garage.bikes.map((item) =>
+														item.id === bike.id
+															? { ...item, usedUntil: localDateTime(new Date(end)).slice(0, 10) }
+															: item,
+													),
+												})
+											}
+										>
+											이날을 종료일로 저장
+										</button>
+									</span>
 								)}
 							</dd>
 						</div>

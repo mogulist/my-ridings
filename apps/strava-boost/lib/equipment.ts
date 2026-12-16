@@ -507,6 +507,28 @@ export function recordInstallation(
 }
 
 /**
+ * The day of a bike's last ride when it has not been ridden for a year and has no end date,
+ * as a likely end date for a bike that was sold or retired. Null otherwise.
+ */
+export function bikeEndSuggestion(
+	garage: Garage,
+	activities: StravaActivity[],
+	bikeId: string,
+	now = Date.now(),
+) {
+	const bike = garage.bikes.find((item) => item.id === bikeId);
+	if (!bike || bike.usedUntil) return null;
+	let last = Number.NEGATIVE_INFINITY;
+	for (const activity of activities)
+		if (assignmentFor(garage, activity)?.bikeId === bikeId)
+			last = Math.max(last, activityTime(activity));
+	if (!Number.isFinite(last) || now - last < 365 * 86_400_000) return null;
+	const day = new Date(last);
+	day.setHours(0, 0, 0, 0);
+	return day.toISOString();
+}
+
+/**
  * When a bike started being ridden: its saved start date, otherwise the day of its first ride or
  * first installation record, whichever is earlier. Parts that came with the bike start here.
  */

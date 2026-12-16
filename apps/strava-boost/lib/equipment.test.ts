@@ -3,6 +3,7 @@ import type { StravaActivity } from "@/types/strava";
 import {
 	assignmentFor,
 	bikeChoices,
+	bikeEndSuggestion,
 	bikeStart,
 	compareServiceUrgency,
 	configurationAt,
@@ -470,6 +471,18 @@ test("ride sports suggest a bike type only with a clear majority of outdoor ride
 	const indoor = [4, 5, 6, 7].map((id) => sport(id, "VirtualRide"));
 	expect(guessBikeType(g, [...mtb, ...indoor], "a")).toBe("mtb");
 	expect(guessBikeType(g, mtb, "b")).toBeUndefined();
+});
+
+test("a bike unridden for a year suggests its last ride day as the end date", () => {
+	const g = fixture();
+	const rides = [ride(1, "2024-11-30T03:00:00Z"), ride(2, "2024-06-01T03:00:00Z")];
+	const now = Date.parse("2026-12-17T00:00:00Z");
+	const end = bikeEndSuggestion(g, rides, "a", now);
+	expect(end && new Date(end).toDateString()).toBe(new Date("2024-11-30T03:00:00Z").toDateString());
+	expect(bikeEndSuggestion(g, rides, "a", Date.parse("2025-06-01T00:00:00Z"))).toBeNull();
+	g.bikes[0].usedUntil = "2024-11-30";
+	expect(bikeEndSuggestion(g, rides, "a", now)).toBeNull();
+	expect(bikeEndSuggestion(g, rides, "b", now)).toBeNull();
 });
 
 test("a backdated mount survives a later full record saved the same day", () => {
