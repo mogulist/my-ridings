@@ -64,7 +64,13 @@ function chainServiceTypeForRule(rule: ServiceRule): ChainServiceType | undefine
 }
 
 const metricFormat = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 1 });
-const shortDate = new Intl.DateTimeFormat("ko-KR", { month: "numeric", day: "numeric" });
+const monthDay = new Intl.DateTimeFormat("ko-KR", { month: "numeric", day: "numeric" });
+const fullDate = new Intl.DateTimeFormat("ko-KR", { dateStyle: "medium" });
+/** Month and day this year; older dates keep their year so "12. 1." is never ambiguous. */
+const shortDate = {
+	format: (date: Date) =>
+		(date.getFullYear() === new Date().getFullYear() ? monthDay : fullDate).format(date),
+};
 
 type Reading = { value: number; limit: number; unit: string };
 
