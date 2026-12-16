@@ -765,12 +765,17 @@ export function partUsage(
 	activities: StravaActivity[],
 	partId: string,
 	since?: string,
+	/** Ends the count early, such as at the end of one installation period. */
+	before?: number,
 ): PartUsage {
 	const usage: PartUsage = { km: 0, hours: 0, rides: 0, skippedIndoorKm: 0, skippedIndoorRides: 0 };
 	const part = garage.parts.find((p) => p.id === partId);
 	if (!part) return usage;
 	const from = Math.max(Date.parse(part.startedAt), since ? Date.parse(since) : -Infinity);
-	const until = part.retiredAt ? Date.parse(part.retiredAt) : Infinity;
+	const until = Math.min(
+		part.retiredAt ? Date.parse(part.retiredAt) : Infinity,
+		before ?? Infinity,
+	);
 	let meters = 0;
 	let seconds = 0;
 	let skipped = 0;

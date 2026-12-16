@@ -8,6 +8,7 @@ import {
 	configurationAt,
 	type EndingPartChoice,
 	endBikeParts,
+	eventTask,
 	type Garage,
 	includableSlots,
 	kindAppliesIndoors,
@@ -337,6 +338,16 @@ export function PartForm({
 			Object.values(i.parts).includes(part.id),
 		);
 	const mounted = periods.find((period) => period.current);
+	const services = part
+		? garage.services
+				.flatMap((event) => {
+					const rule = garage.rules.find((item) => item.id === event.ruleId);
+					return rule?.targetId === part.id
+						? [{ event, name: rule.tasks ? eventTask(rule, event).name : rule.name }]
+						: [];
+				})
+				.sort((a, b) => Date.parse(b.event.at) - Date.parse(a.event.at))
+		: [];
 	const changed =
 		copying ||
 		name !== (part?.name ?? "") ||
@@ -437,12 +448,29 @@ export function PartForm({
 				)}
 				{editing && periods.length > 0 && (
 					<details className="boost-part-history">
-						<summary>자전거별 장착 이력</summary>
-						{periods.map((period) => (
-							<p key={`${period.bikeId}:${period.start}`}>
-								{garage.bikes.find((b) => b.id === period.bikeId)?.name}:{" "}
-								{new Date(period.start).toLocaleDateString("ko-KR")} ~{" "}
-								{period.current ? "현재" : new Date(period.end).toLocaleDateString("ko-KR")}
+						<summary>자전거별 장착 이력{services.length ? " · 정비 기록" : ""}</summary>
+						{periods.map((period) => {
+							// Distance ridden in this period only, so a move between bikes reads as one story.
+							const ridden = partUsage(
+								garage,
+								activities,
+								part!.id,
+								new Date(period.start).toISOString(),
+								period.current ? undefined : period.end,
+							);
+							return (
+								<p key={`${period.bikeId}:${period.start}`}>
+									{garage.bikes.find((b) => b.id === period.bikeId)?.name}:{" "}
+									{new Date(period.start).toLocaleDateString("ko-KR")} ~{" "}
+									{period.current ? "현재" : new Date(period.end).toLocaleDateString("ko-KR")} ·{" "}
+									{ridden.km.toLocaleString("ko-KR", { maximumFractionDigits: 0 })}km
+								</p>
+							);
+						})}
+						{services.map(({ event, name }) => (
+							<p key={event.id} className="boost-muted">
+								{new Date(event.at).toLocaleDateString("ko-KR")} · {name}
+								{event.product ? ` · ${event.product}` : ""}
 							</p>
 						))}
 					</details>

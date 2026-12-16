@@ -19,6 +19,7 @@ import {
 	onlySlotFor,
 	partDistance,
 	partPeriods,
+	partUsage,
 	preferredBikeId,
 	recordInstallation,
 	removeInstallation,
@@ -496,6 +497,15 @@ test("ending a bike stores, retires or leaves each mounted part in one change", 
 	expect(ended.parts.find((p) => p.id === "t1")?.retiredAt).toBeNull();
 	expect(() => validateGarage(ended)).not.toThrow();
 	expect(endBikeParts(g, "a", at, {})).toBe(g);
+});
+
+test("part usage can stop at the end of one period", () => {
+	const g = fixture();
+	const rides = [ride(1, "2026-02-02T00:00:00Z"), ride(2, "2026-02-20T00:00:00Z")];
+	expect(partUsage(g, rides, "c1", "2026-02-01T00:00:00Z").km).toBe(200);
+	expect(
+		partUsage(g, rides, "c1", "2026-02-01T00:00:00Z", Date.parse("2026-02-10T00:00:00Z")).km,
+	).toBe(100);
 });
 
 test("a backdated mount survives a later full record saved the same day", () => {
