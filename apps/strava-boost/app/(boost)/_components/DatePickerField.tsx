@@ -10,6 +10,11 @@ import "./ride-date-range.css";
 
 const DayPicker = dynamic(() => import("react-day-picker").then((module) => module.DayPicker));
 
+/** Earliest month the year list offers when the field sets no minimum. */
+const FIRST_MONTH = new Date(2000, 0, 1);
+
+const yearFormat = (year: Date) => `${year.getFullYear()}년`;
+
 export function todayAtMidnight() {
 	const today = new Date();
 	today.setHours(0, 0, 0, 0);
@@ -39,7 +44,8 @@ type DatePickerFieldProps = {
 
 /**
  * One date field that opens a calendar, so a date never takes three selects
- * and the calendar never sits open inside the form.
+ * and the calendar never sits open inside the form. Year and month lists jump
+ * straight to a far-off month instead of paging one month at a time.
  */
 export function DatePickerField({
 	value,
@@ -93,11 +99,15 @@ export function DatePickerField({
 						locale={ko}
 						classNames={calendarStyles}
 						className="boost-ride-calendar"
+						captionLayout="dropdown"
+						reverseYears
+						navLayout="after"
+						formatters={{ formatYearDropdown: yearFormat }}
 						month={month}
 						onMonthChange={setMonth}
 						selected={value}
 						disabled={min ? [{ before: min }, { after: last }] : { after: last }}
-						startMonth={min}
+						startMonth={min ?? FIRST_MONTH}
 						endMonth={last}
 						autoFocus
 						onSelect={(day) => {
