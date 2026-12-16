@@ -357,10 +357,7 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 													/>
 													일
 												</label>
-												<span
-													className="boost-day-presets"
-													aria-label={`${task.name} 기간 빠르게 고르기`}
-												>
+												<span className="boost-day-presets">
 													{[90, 180, 365, 730, 1095].map((days) => (
 														<button
 															key={days}

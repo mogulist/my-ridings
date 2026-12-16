@@ -51,8 +51,10 @@ export function BoostApp({
 	const [saveError, setSaveError] = useState("");
 	const error = loadError || saveError;
 	const clearSaveError = useCallback(() => setSaveError(""), []);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: clear on every page change
-	useEffect(() => setSaveError(""), [pathname]);
+	// Runs on every page change: a refusal belongs to the page it came from.
+	useEffect(() => {
+		if (pathname) setSaveError("");
+	}, [pathname]);
 	const [message, setMessage] = useState("");
 	const [loading, setLoading] = useState(!demo);
 	const [busy, setBusy] = useState(false);
