@@ -441,6 +441,17 @@ test("deleting a wrong mount lets the part go on the right bike, keeping later c
 	expect(removeInstallation(later, "missing")).toBe(later);
 });
 
+test("retiring before the day's detach time says when the part came off", () => {
+	const g = recordInstallation(fixture(), "a", "2026-03-01T14:50:00Z", { chain: null });
+	g.parts[2].retiredAt = "2026-03-01T00:00:00Z";
+	expect(() => validateGarage(g)).toThrow("분리했습니다. 사용 종료 일시를 그 뒤로");
+	g.parts[2].retiredAt = "2026-03-01T15:00:00Z";
+	expect(() => validateGarage(g)).not.toThrow();
+	g.parts[2].retiredAt = "2026-02-20T00:00:00Z";
+	g.installations = g.installations.slice(0, 1);
+	expect(() => validateGarage(g)).toThrow("먼저 분리하고 종료해 주세요");
+});
+
 test("moving a record keeps what it changed, for partial and full records alike", () => {
 	const garage = fixture();
 	const swap = recordInstallation(garage, "a", "2026-02-10T00:00:00Z", { chain: null });

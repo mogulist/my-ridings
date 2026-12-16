@@ -195,6 +195,19 @@ export function BikeForm({ garage, save, close, busy, bike, onDirty }: BikeFormP
 	);
 }
 
+/**
+ * A part taken off a bike later on the day it is retired is retired once it came off, so
+ * picking only the day never clashes with the detach time.
+ */
+function retireTime(value: string, periods: { end: number; current: boolean }[]) {
+	const retired = new Date(value);
+	const sameDay = periods
+		.filter((period) => !period.current && period.end > retired.getTime())
+		.map((period) => period.end)
+		.filter((end) => new Date(end).toDateString() === retired.toDateString());
+	return new Date(Math.max(retired.getTime(), ...sameDay)).toISOString();
+}
+
 export function PartForm({
 	garage,
 	activities,
@@ -282,7 +295,7 @@ export function PartForm({
 						initialKm: Number(initial),
 						initialHours: initialHours ? Number(initialHours) : undefined,
 						includes: keptIncludes.length ? keptIncludes : undefined,
-						retiredAt: editing && retired ? new Date(retired).toISOString() : null,
+						retiredAt: editing && retired ? retireTime(retired, periods) : null,
 						note: note.trim(),
 					};
 					if (

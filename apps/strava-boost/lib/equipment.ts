@@ -1065,8 +1065,20 @@ export function validateGarage(value: unknown): asserts value is Garage {
 	}
 	for (const part of g.parts.filter((p) => p.retiredAt)) {
 		for (const bike of g.bikes) {
-			if (Object.values(configurationAt(g, bike.id, part.retiredAt!)).includes(part.id))
-				throw new Error("사용 종료 전에 장착된 자전거에서 부품을 먼저 분리해 주세요.");
+			if (!Object.values(configurationAt(g, bike.id, part.retiredAt!)).includes(part.id)) continue;
+			const removed = g.installations
+				.filter(
+					(record) =>
+						record.bikeId === bike.id &&
+						Date.parse(record.at) > Date.parse(part.retiredAt!) &&
+						!Object.values(record.parts).includes(part.id),
+				)
+				.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0];
+			throw new Error(
+				removed
+					? `‘${part.name}’은(는) ${new Date(removed.at).toLocaleString("ko-KR")}에 ${bike.name}에서 분리했습니다. 사용 종료 일시를 그 뒤로 정해 주세요.`
+					: `‘${part.name}’이(가) ${bike.name}에 장착되어 있습니다. 자전거 상세에서 먼저 분리하고 종료해 주세요.`,
+			);
 		}
 	}
 	for (const r of g.rules) {
