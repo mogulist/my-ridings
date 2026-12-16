@@ -5,6 +5,7 @@ import {
 	bikeStart,
 	configurationAt,
 	installSince,
+	mountFrom,
 	recordInstallation,
 	type Slot,
 	slots,
@@ -14,6 +15,8 @@ import { PartForm } from "./EquipmentForms";
 import { type InstallTime, InstallTimeChoice, installTimeAt } from "./InstallTimeChoice";
 import { Modal, ModalActions } from "./Modal";
 import { useWorkspace } from "./WorkspaceContext";
+
+const dayText = (iso: string) => new Date(iso).toLocaleDateString("ko-KR");
 
 type PartInstallationFormProps = {
 	bikeId: string;
@@ -33,11 +36,21 @@ export function PartInstallationForm({ bikeId, slot, intent, close }: PartInstal
 	const [time, setTime] = useState<InstallTime>(() =>
 		intent === "install" && firstPartHere && start ? { mode: "start" } : { mode: "now" },
 	);
+	const [timeTouched, setTimeTouched] = useState(false);
 	const [choice, setChoice] = useState(intent === "detach" ? "detach" : "");
 	const [registering, setRegistering] = useState(false);
 	const [error, setError] = useState("");
+	const chosen = garage.parts.find((part) => part.id === choice);
+	// A start date after the bike's first day that the user typed (today is the form's default).
+	const typedLaterStart = (startedAt: string) =>
+		Boolean(start) &&
+		Date.parse(startedAt) - Date.parse(start!.at) >= 86_400_000 &&
+		Date.parse(startedAt) < new Date().setHours(0, 0, 0, 0);
+	// A part whose own start date is days after the bike's was not on it from the bike's first ride.
+	const partStart =
+		intent === "install" && chosen && typedLaterStart(chosen.startedAt) ? chosen.startedAt : null;
 	const fromStart = time.mode === "start" && choice !== "detach";
-	const at = installTimeAt(time, start);
+	const at = installTimeAt(time, start, partStart ?? undefined);
 	const now = new Date().toISOString();
 	const current = garage.parts.find(
 		(part) => part.id === configurationAt(garage, bikeId, at)[slot],
@@ -53,9 +66,20 @@ export function PartInstallationForm({ bikeId, slot, intent, close }: PartInstal
 		(part) =>
 			part.kind === slots[slot].kind &&
 			!occupied.has(part.id) &&
-			(fromStart || Date.parse(part.startedAt) <= Date.parse(at)) &&
+			// Each part brings its own start in this mode, so none is ruled out by another's date.
+			(fromStart || time.mode === "part" || Date.parse(part.startedAt) <= Date.parse(at)) &&
 			(!part.retiredAt || Date.parse(at) < Date.parse(part.retiredAt)),
 	);
+	function choose(id: string) {
+		setChoice(id);
+		setError("");
+		const part = garage.parts.find((item) => item.id === id);
+		const later = part ? typedLaterStart(part.startedAt) : false;
+		// Keep the date the user typed for the part unless they picked a time themselves.
+		if (!timeTouched && later && (time.mode === "start" || time.mode === "part"))
+			setTime({ mode: "part" });
+		if (!timeTouched && !later && time.mode === "part") setTime({ mode: "start" });
+	}
 	const canRecord =
 		choice === "detach" ? Boolean(current) : available.some((part) => part.id === choice);
 	const label = slots[slot].label;
@@ -69,7 +93,7 @@ export function PartInstallationForm({ bikeId, slot, intent, close }: PartInstal
 				busy={busy}
 				initialKind={slots[slot].kind}
 				initialDate={localDateTime(new Date(at)).slice(0, 10)}
-				onCreated={setChoice}
+				onCreated={choose}
 				close={() => setRegistering(false)}
 			/>
 		);
@@ -77,13 +101,12 @@ export function PartInstallationForm({ bikeId, slot, intent, close }: PartInstal
 	async function record() {
 		if (!canRecord || busy) return;
 		try {
-			const recordedAt = installTimeAt(time, start);
 			const changed =
 				choice === "detach"
-					? recordInstallation(garage, bikeId, recordedAt, { [slot]: null })
+					? recordInstallation(garage, bikeId, at, { [slot]: null })
 					: fromStart
-						? installSince(garage, bikeId, recordedAt, slot, choice)
-						: recordInstallation(garage, bikeId, recordedAt, { [slot]: choice });
+						? installSince(garage, bikeId, at, slot, choice)
+						: mountFrom(garage, bikeId, at, slot, choice);
 			if (await save(changed)) close();
 		} catch (cause) {
 			setError(cause instanceof Error ? cause.message : "장착 변경을 기록하지 못했습니다.");
@@ -120,10 +143,7 @@ export function PartInstallationForm({ bikeId, slot, intent, close }: PartInstal
 									required
 									disabled={busy}
 									value={choice}
-									onChange={(event) => {
-										setChoice(event.target.value);
-										setError("");
-									}}
+									onChange={(event) => choose(event.target.value)}
 								>
 									<option value="" disabled>
 										{available.length ? "부품 선택" : "장착할 수 있는 부품이 없습니다"}
@@ -150,14 +170,18 @@ export function PartInstallationForm({ bikeId, slot, intent, close }: PartInstal
 					value={time}
 					onChange={(next) => {
 						setTime(next);
+						setTimeTouched(true);
 						setError("");
 					}}
 					start={intent === "install" ? start : null}
+					partStart={partStart}
 					disabled={busy}
 				/>
 				{fromStart && (
 					<p className="boost-muted">
-						처음부터 함께한 부품으로 기록합니다. 부품의 사용 시작일이 더 늦으면 이날로 맞춥니다.
+						{partStart && chosen && start
+							? `처음부터 함께한 부품으로 기록하고, ${chosen.name}의 사용 시작일(${dayText(partStart)})을 ${dayText(start.at)}로 바꿉니다.`
+							: "처음부터 함께한 부품으로 기록합니다."}
 					</p>
 				)}
 				{error && (
