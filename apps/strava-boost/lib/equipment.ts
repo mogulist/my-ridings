@@ -1,4 +1,5 @@
 import type { StravaActivity } from "@/types/strava";
+import { countsCalendarDays } from "./maintenance-methods";
 
 /**
  * Every mounting position. The first nine existed from the start; the rest were added so
@@ -949,7 +950,13 @@ export function serviceStatus(
 			km += a.distance / 1000;
 			hours += (a.moving_time || 0) / 3600;
 		}
-	const used = usageDays(garage, part, Date.parse(last), now, task.calendarDays);
+	const used = usageDays(
+		garage,
+		part,
+		Date.parse(last),
+		now,
+		countsCalendarDays(rule.method, task),
+	);
 	const ratio = Math.max(
 		task.km ? km / task.km : 0,
 		task.days ? used.days / task.days : 0,

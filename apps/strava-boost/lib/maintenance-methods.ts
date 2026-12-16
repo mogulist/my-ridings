@@ -89,13 +89,24 @@ const suspensionMethods = (part: string): ServiceMethod[] => [
 		id: "lower-service",
 		name: "기본 정비(로어·에어캔)",
 		description: `${part}의 씰과 오일을 닦고 보충합니다. 탄 시간 기준이 일반적입니다.`,
-		tasks: [{ id: "lower-service", name: "기본 정비", km: null, days: 365, hours: 50 }],
+		tasks: [
+			{
+				id: "lower-service",
+				name: "기본 정비",
+				km: null,
+				days: 365,
+				hours: 50,
+				calendarDays: true,
+			},
+		],
 	},
 	{
 		id: "full-service",
 		name: "오버홀",
 		description: `${part}를 분해해 댐퍼까지 정비합니다.`,
-		tasks: [{ id: "full-service", name: "오버홀", km: null, days: 730, hours: 125 }],
+		tasks: [
+			{ id: "full-service", name: "오버홀", km: null, days: 730, hours: 125, calendarDays: true },
+		],
 	},
 ];
 
@@ -120,7 +131,7 @@ const powerMeterBattery: ServiceMethod = {
 	id: "pm-battery",
 	name: "파워미터 배터리",
 	description: "코인 배터리나 충전 주기를 놓쳐 기록이 끊기지 않게 챙깁니다.",
-	tasks: [{ id: "pm-battery", name: "배터리 교체·충전", km: null, days: 180 }],
+	tasks: [{ id: "pm-battery", name: "배터리 교체·충전", km: null, days: 180, calendarDays: true }],
 };
 
 Object.assign(serviceMethods, {
@@ -134,7 +145,9 @@ Object.assign(serviceMethods, {
 			id: "brake-bleed",
 			name: "블리딩·케이블 교체",
 			description: "유압 브레이크는 블리딩, 기계식은 케이블을 바꿉니다.",
-			tasks: [{ id: "brake-bleed", name: "블리딩·케이블 교체", km: null, days: 365 }],
+			tasks: [
+				{ id: "brake-bleed", name: "블리딩·케이블 교체", km: null, days: 365, calendarDays: true },
+			],
 		},
 	],
 	derailleur: [
@@ -168,7 +181,9 @@ Object.assign(serviceMethods, {
 			id: "battery-check",
 			name: "배터리·단자 점검",
 			description: "단자 청소와 충전 상태를 확인합니다.",
-			tasks: [{ id: "battery-check", name: "배터리 점검", km: null, days: 180 }],
+			tasks: [
+				{ id: "battery-check", name: "배터리 점검", km: null, days: 180, calendarDays: true },
+			],
 		},
 	],
 	motor: [
@@ -197,6 +212,17 @@ export function findServiceMethod(id: string | undefined) {
 }
 
 /** Copy a method's tasks so later catalog changes never rewrite a user's rule. */
+/**
+ * Whether a task counts every calendar day, for rules saved before the catalog marked aging work
+ * such as suspension oil and brake fluid. A task's own setting wins.
+ */
+export function countsCalendarDays(methodId: string | undefined, task: ServiceTask) {
+	if (task.calendarDays !== undefined) return task.calendarDays;
+	return Boolean(
+		findServiceMethod(methodId)?.tasks.find((item) => item.id === task.id)?.calendarDays,
+	);
+}
+
 export function methodTasks(method: ServiceMethod) {
 	return method.tasks.map((task) => ({ ...task }));
 }

@@ -635,6 +635,27 @@ test("a single-task rule stored before methods keeps its own name and thresholds
 	});
 });
 
+test("suspension oil ages in storage, even on rules saved before the catalog said so", () => {
+	const g = fixture();
+	g.installations.push({ id: "off", bikeId: "a", at: "2026-02-10T00:00:00Z", parts: {} });
+	const task = { id: "lower-service", name: "기본 정비", km: null, days: 365, hours: 50 };
+	const rule = {
+		id: "r",
+		targetId: "c1",
+		name: "기본 정비",
+		method: "lower-service",
+		km: null,
+		days: null,
+		tasks: [task],
+	};
+	g.rules = [rule];
+	g.services = [{ id: "s1", ruleId: "r", at: "2026-02-05T00:00:00Z", note: "" }];
+	const now = Date.parse("2026-02-25T00:00:00Z");
+	expect(serviceStatus(g, [], rule, now)).toMatchObject({ days: 20, daysBasis: "calendar" });
+	rule.tasks = [{ ...task, calendarDays: false } as typeof task];
+	expect(serviceStatus(g, [], rule, now)).toMatchObject({ days: 5, daysBasis: "mounted" });
+});
+
 test("service days skip storage unless the task follows the calendar", () => {
 	const g = fixture();
 	g.installations.push({ id: "off", bikeId: "a", at: "2026-02-10T00:00:00Z", parts: {} });
