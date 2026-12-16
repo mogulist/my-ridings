@@ -2,8 +2,14 @@
 
 import { useState } from "react";
 import {
+	type Bike,
 	type ChainServiceType,
+	configurationAt,
+	currentPlacement,
 	kindLabels,
+	onlySlotFor,
+	partPeriods,
+	recordInstallation,
 	ruleTasks,
 	type ServiceRule,
 	type ServiceTask,
@@ -17,12 +23,15 @@ import {
 	methodsFor,
 	methodTasks,
 } from "@/lib/maintenance-methods";
+import { localDateTime } from "../_lib/local-date-time";
 import { DatePickerField, todayAtMidnight } from "./DatePickerField";
 import {
 	applyMount,
 	defaultMount,
 	MaintenancePlacement,
 	type MountChoice,
+	mountFloor,
+	mountTime,
 } from "./MaintenancePlacement";
 import { Modal, ModalActions } from "./Modal";
 import { useWorkspace } from "./WorkspaceContext";
@@ -121,7 +130,9 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 		Boolean(tasks.length) &&
 		(rule || custom ? Boolean(name.trim()) : Boolean(method)) &&
 		(intervalsOptional ||
-			[...tasks, ...cleaning].every((task) => task.km || task.days || task.hours));
+			[...tasks, ...cleaning].every((task) => task.km || task.days || task.hours)) &&
+		// A part cannot go on a bike before that bike was in use.
+		!(part && mount?.bikeId && mount.date < mountFloor(garage, activities, part, mount.bikeId));
 
 	function changeTarget(id: string) {
 		setTargetId(id);
@@ -238,6 +249,7 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 							setError("");
 						}}
 						busy={busy}
+						suggestedDate={lastServiceAt}
 					/>
 				)}
 				{!rule && (
@@ -422,8 +434,20 @@ export function MaintenanceRecordForm({
 	targetName,
 	close,
 }: MaintenanceRecordFormProps) {
-	const { garage, busy, save } = useWorkspace();
+	const { garage, activities, busy, save } = useWorkspace();
 	const tasks = ruleTasks(rule);
+	// A stored part, such as a freshly waxed spare chain, often goes straight back on a bike.
+	const part = garage.parts.find((item) => item.id === rule.targetId && !item.retiredAt);
+	const slot = part ? onlySlotFor(part.kind) : undefined;
+	const stored = Boolean(part && slot && !currentPlacement(garage, part.id));
+	const lastBikeId = part
+		? partPeriods(garage, part.id)
+				.filter((period) =>
+					garage.bikes.some((bike) => bike.id === period.bikeId && !bike.usedUntil),
+				)
+				.sort((a, b) => b.end - a.end)[0]?.bikeId
+		: undefined;
+	const [mountBikeId, setMountBikeId] = useState("");
 	const [taskId, setTaskId] = useState(
 		tasks.some((task) => task.id === initialTaskId) ? initialTaskId! : tasks[0].id,
 	);
@@ -444,12 +468,26 @@ export function MaintenanceRecordForm({
 				onSubmit={async (event) => {
 					event.preventDefault();
 					if (busy || !at) return;
+					const date = localDateTime(at).slice(0, 10);
+					let next = garage;
+					if (stored && part && slot && mountBikeId) {
+						const floor = mountFloor(garage, activities, part, mountBikeId);
+						// Mounted the day it was serviced, or from the bike's start if that is later.
+						next = recordInstallation(
+							garage,
+							mountBikeId,
+							mountTime(part, date < floor ? floor : date),
+							{
+								[slot]: part.id,
+							},
+						);
+					}
 
 					if (
 						await save({
-							...garage,
+							...next,
 							services: [
-								...garage.services,
+								...next.services,
 								{
 									id: crypto.randomUUID(),
 									ruleId: rule.id,
@@ -498,6 +536,28 @@ export function MaintenanceRecordForm({
 					<legend>정비 날짜</legend>
 					<DatePickerField label="정비 날짜" required value={at} onChange={setAt} />
 				</fieldset>
+				{stored && part && slot && (
+					<MountAfterService
+						bikes={garage.bikes.filter((bike) => !bike.usedUntil)}
+						lastBikeId={lastBikeId}
+						value={mountBikeId}
+						onChange={setMountBikeId}
+						replacedName={
+							mountBikeId && at
+								? garage.parts.find(
+										(item) =>
+											item.id ===
+											configurationAt(
+												garage,
+												mountBikeId,
+												mountTime(part, localDateTime(at).slice(0, 10)),
+											)[slot],
+									)?.name
+								: undefined
+						}
+						busy={busy}
+					/>
+				)}
 				<div className="boost-field">
 					<label htmlFor="boost-service-product">사용한 제품 · 선택</label>
 					<input
@@ -548,5 +608,54 @@ export function MaintenanceRecordForm({
 				</ModalActions>
 			</form>
 		</Modal>
+	);
+}
+
+type MountAfterServiceProps = {
+	bikes: Bike[];
+	/** The bike the part was on last, offered first because spares rotate on one bike. */
+	lastBikeId?: string;
+	value: string;
+	onChange: (bikeId: string) => void;
+	replacedName?: string;
+	busy: boolean;
+};
+
+/** Mount a stored part on the service date, so rotating spares need no separate step. */
+function MountAfterService({
+	bikes,
+	lastBikeId,
+	value,
+	onChange,
+	replacedName,
+	busy,
+}: MountAfterServiceProps) {
+	const ordered = [...bikes].sort(
+		(a, b) => Number(b.id === lastBikeId) - Number(a.id === lastBikeId),
+	);
+	return (
+		<fieldset className="boost-field boost-service-date">
+			<legend>정비하고 바로 장착했나요? · 선택</legend>
+			<select
+				aria-label="장착한 자전거"
+				disabled={busy}
+				value={value}
+				onChange={(event) => onChange(event.target.value)}
+			>
+				<option value="">보관함에 그대로 둠</option>
+				{ordered.map((bike) => (
+					<option key={bike.id} value={bike.id}>
+						{bike.name}에 장착{bike.id === lastBikeId ? " · 지난번 자전거" : ""}
+					</option>
+				))}
+			</select>
+			<span className="boost-muted">
+				{value
+					? replacedName
+						? `정비 날짜에 장착하고, 그때 달려 있던 ‘${replacedName}’은 보관함으로 옮깁니다. 이후 라이딩은 이 부품으로 계산합니다.`
+						: "정비 날짜에 장착합니다. 이후 라이딩은 이 부품으로 계산합니다."
+					: "번갈아 쓰는 체인이라면 여기서 장착까지 한 번에 기록하세요. 조합에는 체인을 넣지 않아도 됩니다."}
+			</span>
+		</fieldset>
 	);
 }

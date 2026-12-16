@@ -1,14 +1,14 @@
 "use client";
-import { useState, useRef, useCallback } from "react";
-import { bikeStart, bikeTypes, slots } from "@/lib/equipment";
-import { BikeForm } from "./EquipmentForms";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useWorkspace } from "./WorkspaceContext";
+import { useCallback, useRef, useState } from "react";
+import { bikeStart, bikeTypes, slots } from "@/lib/equipment";
+import { localDateTime } from "../_lib/local-date-time";
 import { BikeInstalledParts } from "./BikeInstalledParts";
 import { BikeUsageSummary } from "./BikeUsageSummary";
 import { ConfigurationSummary } from "./ConfigurationSummary";
-import { localDateTime } from "../_lib/local-date-time";
+import { BikeForm } from "./EquipmentForms";
+import { useWorkspace } from "./WorkspaceContext";
 
 export function BikeDetailPage() {
 	const { garage, activities, busy, save, base, setDirty } = useWorkspace();
@@ -37,6 +37,16 @@ export function BikeDetailPage() {
 
 	return (
 		<>
+			<Link
+				className="boost-text boost-back-link"
+				href={`${base}/equipment/bikes`}
+				onNavigate={(event) => {
+					if (dirty.current && !window.confirm("작성 중인 자전거 정보를 버릴까요?"))
+						event.preventDefault();
+				}}
+			>
+				← 자전거 목록
+			</Link>
 			<div className="boost-page-title">
 				<h1>{bike.name}</h1>
 				<Link

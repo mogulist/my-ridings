@@ -1478,3 +1478,6 @@
 .boost-installation-history > .boost-slot-hint { margin:8px 0 28px; }
 .boost-installation-history > .boost-slot-more + .boost-slot-hint { margin-top:4px; }
 .boost-usage-grid { margin-top:14px; }
+.boost-back-link { display:inline-flex; margin-bottom:4px; }
+.boost-bike-start { margin-top:6px; }
+.boost-mount-suggest { align-self:flex-start; padding-left:0; }
