@@ -2,6 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { LogOut, RefreshCw } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { RideTabs, SiteShell } from "@/app/_components/SiteHeader";
 import { ActivityList } from "@/app/(statistics)/_components/ActivityList";
@@ -208,7 +209,8 @@ export default function Home() {
 							<span className="text-base text-gray-500 font-medium mt-1">스트라바 활동 통계</span>
 						</div>
 						<p className="text-gray-600 mb-8 text-sm sm:text-base">
-							Strava 계정으로 로그인하여 라이딩 통계를 확인하세요.
+							Strava 계정으로 로그인하여 라이딩 통계를 보고, 자전거별 부품 거리와 왁싱·정비 시기를
+							관리하세요.
 						</p>
 						<button
 							onClick={login}
@@ -216,6 +218,12 @@ export default function Home() {
 						>
 							Strava로 로그인
 						</button>
+						{/* People arriving for parts and maintenance can try it before connecting Strava. */}
+						<p className="mt-5 text-sm">
+							<Link href="/demo" className="text-[#0377b8] underline underline-offset-4">
+								로그인 없이 부품·정비 기록 둘러보기
+							</Link>
+						</p>
 					</div>
 				</div>
 			</SiteShell>
