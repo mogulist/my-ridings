@@ -70,9 +70,26 @@ export function PartInstallationForm({ bikeId, slot, intent, close }: PartInstal
 			(fromStart || time.mode === "part" || Date.parse(part.startedAt) <= Date.parse(at)) &&
 			(!part.retiredAt || Date.parse(at) < Date.parse(part.retiredAt)),
 	);
+	// Parts on another bike can be moved here in one save; a move happens at one moment, not "since".
+	const moveAt = time.mode === "now" || time.mode === "date" ? at : now;
+	const movable = garage.bikes.flatMap((bike) => {
+		if (bike.id === bikeId) return [];
+		return Object.entries(configurationAt(garage, bike.id, moveAt)).flatMap(([from, partId]) => {
+			const part = garage.parts.find((item) => item.id === partId);
+			return part?.kind === slots[slot].kind &&
+				(!part.retiredAt || Date.parse(moveAt) < Date.parse(part.retiredAt))
+				? [{ part, bike, slot: from as Slot }]
+				: [];
+		});
+	});
+	const move = movable.find((item) => item.part.id === choice);
 	function choose(id: string) {
 		setChoice(id);
 		setError("");
+		if (movable.some((item) => item.part.id === id)) {
+			if (time.mode === "start" || time.mode === "part") setTime({ mode: "now" });
+			return;
+		}
 		const part = garage.parts.find((item) => item.id === id);
 		const later = part ? typedLaterStart(part.startedAt) : false;
 		// Keep the date the user typed for the part unless they picked a time themselves.
@@ -81,7 +98,9 @@ export function PartInstallationForm({ bikeId, slot, intent, close }: PartInstal
 		if (!timeTouched && !later && time.mode === "part") setTime({ mode: "start" });
 	}
 	const canRecord =
-		choice === "detach" ? Boolean(current) : available.some((part) => part.id === choice);
+		choice === "detach"
+			? Boolean(current)
+			: Boolean(move) || available.some((part) => part.id === choice);
 	const label = slots[slot].label;
 
 	if (registering)
@@ -104,9 +123,17 @@ export function PartInstallationForm({ bikeId, slot, intent, close }: PartInstal
 			const changed =
 				choice === "detach"
 					? recordInstallation(garage, bikeId, at, { [slot]: null })
-					: fromStart
-						? installSince(garage, bikeId, at, slot, choice)
-						: mountFrom(garage, bikeId, at, slot, choice);
+					: move
+						? mountFrom(
+								recordInstallation(garage, move.bike.id, at, { [move.slot]: null }),
+								bikeId,
+								at,
+								slot,
+								choice,
+							)
+						: fromStart
+							? installSince(garage, bikeId, at, slot, choice)
+							: mountFrom(garage, bikeId, at, slot, choice);
 			if (await save(changed)) close();
 		} catch (cause) {
 			setError(cause instanceof Error ? cause.message : "장착 변경을 기록하지 못했습니다.");
@@ -146,13 +173,24 @@ export function PartInstallationForm({ bikeId, slot, intent, close }: PartInstal
 									onChange={(event) => choose(event.target.value)}
 								>
 									<option value="" disabled>
-										{available.length ? "부품 선택" : "장착할 수 있는 부품이 없습니다"}
+										{available.length || movable.length
+											? "부품 선택"
+											: "장착할 수 있는 부품이 없습니다"}
 									</option>
 									{available.map((part) => (
 										<option key={part.id} value={part.id}>
 											{part.name}
 										</option>
 									))}
+									{movable.length > 0 && (
+										<optgroup label="다른 자전거에서 옮기기">
+											{movable.map(({ part, bike }) => (
+												<option key={part.id} value={part.id}>
+													{part.name} · {bike.name}에서
+												</option>
+											))}
+										</optgroup>
+									)}
 								</select>
 								<button
 									className="boost-secondary"
@@ -177,6 +215,12 @@ export function PartInstallationForm({ bikeId, slot, intent, close }: PartInstal
 					partStart={partStart}
 					disabled={busy}
 				/>
+				{move && (
+					<p className="boost-muted">
+						{move.bike.name}에서 분리하고 같은 시각에 이 자전거에 장착합니다. 누적 거리와 정비
+						주기는 이어집니다.
+					</p>
+				)}
 				{fromStart && (
 					<p className="boost-muted">
 						{partStart && chosen && start
