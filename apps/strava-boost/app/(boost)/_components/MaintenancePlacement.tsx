@@ -6,9 +6,9 @@ import {
 	configurationAt,
 	currentPlacement,
 	type Garage,
+	mountFrom,
 	onlySlotFor,
 	type Part,
-	recordInstallation,
 	slotsForBike,
 } from "@/lib/equipment";
 import type { StravaActivity } from "@/types/strava";
@@ -71,9 +71,7 @@ export function defaultMount(
 export function applyMount(garage: Garage, part: Part, mount: MountChoice | null) {
 	const slot = onlySlotFor(part.kind);
 	if (!mount?.bikeId || !slot) return garage;
-	return recordInstallation(garage, mount.bikeId, mountTime(part, mount.date), {
-		[slot]: part.id,
-	});
+	return mountFrom(garage, mount.bikeId, mountTime(part, mount.date), slot, part.id);
 }
 
 type MaintenancePlacementProps = {

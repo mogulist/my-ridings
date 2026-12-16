@@ -11,6 +11,7 @@ import {
 	type Garage,
 	installedSince,
 	installSince,
+	mountFrom,
 	moveInstallation,
 	onlySlotFor,
 	partDistance,
@@ -450,6 +451,30 @@ test("retiring before the day's detach time says when the part came off", () => 
 	g.parts[2].retiredAt = "2026-02-20T00:00:00Z";
 	g.installations = g.installations.slice(0, 1);
 	expect(() => validateGarage(g)).toThrow("먼저 분리하고 종료해 주세요");
+});
+
+test("a backdated mount survives a later full record saved the same day", () => {
+	const g = fixture();
+	g.parts.push({
+		id: "bar",
+		name: "핸들바",
+		kind: "handlebar",
+		startedAt: "2026-01-01",
+		initialKm: 0,
+		retiredAt: null,
+	});
+	g.installations.push({
+		id: "full",
+		bikeId: "a",
+		at: "2026-02-01T14:29:00Z",
+		parts: { tire_front: "t1", tire_rear: "t2", chain: "c1" },
+	});
+	const plain = recordInstallation(g, "a", "2026-02-01T05:00:00Z", { handlebar: "bar" });
+	expect(configurationAt(plain, "a", "2026-02-02T00:00:00Z").handlebar).toBeUndefined();
+	const mounted = mountFrom(g, "a", "2026-02-01T05:00:00Z", "handlebar", "bar");
+	expect(configurationAt(mounted, "a", "2026-02-02T00:00:00Z").handlebar).toBe("bar");
+	expect(mounted.parts.find((p) => p.id === "bar")?.startedAt).toBe("2026-01-01");
+	expect(() => validateGarage(mounted)).not.toThrow();
 });
 
 test("moving a record keeps what it changed, for partial and full records alike", () => {

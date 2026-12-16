@@ -549,23 +549,11 @@ export function installedSince(garage: Garage, bikeId: string, slot: Slot, now =
 }
 
 /**
- * Installs a part as having been on the bike since `at`, such as a part that came with the bike.
- * A part registered later has its start date moved back so its distance counts from then.
+ * Mounts a part from `at`, keeping it through later full records of the bike that leave its slot
+ * empty only because they were saved before this backdated mount.
  */
-export function installSince(
-	garage: Garage,
-	bikeId: string,
-	at: string,
-	slot: Slot,
-	partId: string,
-) {
-	const parts = garage.parts.map((part) =>
-		part.id === partId && Date.parse(part.startedAt) > Date.parse(at)
-			? { ...part, startedAt: at }
-			: part,
-	);
-	const installed = recordInstallation({ ...garage, parts }, bikeId, at, { [slot]: partId });
-	// Older full records would otherwise drop it: keep it until the slot is next set or cleared.
+export function mountFrom(garage: Garage, bikeId: string, at: string, slot: Slot, partId: string) {
+	const installed = recordInstallation(garage, bikeId, at, { [slot]: partId });
 	const later = installed.installations
 		.filter((record) => record.bikeId === bikeId && Date.parse(record.at) > Date.parse(at))
 		.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
@@ -581,6 +569,25 @@ export function installSince(
 			carried.has(record.id) ? { ...record, parts: { ...record.parts, [slot]: partId } } : record,
 		),
 	};
+}
+
+/**
+ * Installs a part as having been on the bike since `at`, such as a part that came with the bike.
+ * A part registered later has its start date moved back so its distance counts from then.
+ */
+export function installSince(
+	garage: Garage,
+	bikeId: string,
+	at: string,
+	slot: Slot,
+	partId: string,
+) {
+	const parts = garage.parts.map((part) =>
+		part.id === partId && Date.parse(part.startedAt) > Date.parse(at)
+			? { ...part, startedAt: at }
+			: part,
+	);
+	return mountFrom({ ...garage, parts }, bikeId, at, slot, partId);
 }
 
 /**
