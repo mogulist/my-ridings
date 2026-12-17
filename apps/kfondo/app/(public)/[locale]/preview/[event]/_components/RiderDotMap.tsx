@@ -35,7 +35,14 @@ const COLOR_VAR: Record<Gender, string> = {
   U: "--kf-unknown",
 };
 
-function computeLayout(points: RiderPoint[], width: number, maxHeight: number): Layout | null {
+/** 공유 카드처럼 작은 그림에서는 점을 더 작게(minD), 높이를 더 낮게(minHeight) 쓴다 */
+export function computeLayout(
+  points: RiderPoint[],
+  width: number,
+  maxHeight: number,
+  opts: { minD?: number; maxD?: number; minHeight?: number } = {},
+): Layout | null {
+  const { minD = 2, maxD = 4, minHeight = 96 } = opts;
   if (points.length === 0 || width <= 0) return null;
   const minMs = points[0].ms;
   const maxMs = points[points.length - 1].ms;
@@ -46,9 +53,9 @@ function computeLayout(points: RiderPoint[], width: number, maxHeight: number): 
     PAD_X + ((ms - startH * 3600000) / ((endH - startH) * 3600000)) * plotW;
 
   // 가장 높은 열이 maxHeight 안에 들어갈 때까지 점을 줄인다 (지름 4px → 2px)
-  let d = 4;
+  let d = maxD;
   let colCounts: Map<number, number> = new Map();
-  for (; d >= 2; d -= 0.25) {
+  for (; d >= minD; d -= 0.25) {
     colCounts = new Map();
     let peak = 0;
     for (const p of points) {
@@ -59,11 +66,11 @@ function computeLayout(points: RiderPoint[], width: number, maxHeight: number): 
     }
     if (peak * d * 0.9 + PAD_Y * 2 <= maxHeight) break;
   }
-  d = Math.max(2, d);
+  d = Math.max(minD, d);
   const rowStep = d * 0.9;
   let peak = 0;
   for (const n of colCounts.values()) peak = Math.max(peak, n);
-  const height = Math.max(96, Math.min(maxHeight, peak * rowStep + PAD_Y * 2));
+  const height = Math.max(minHeight, Math.min(maxHeight, peak * rowStep + PAD_Y * 2));
   const centerY = height / 2;
 
   const xs = new Float32Array(points.length);

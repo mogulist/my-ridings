@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { PreviewCourse, PreviewEdition, TrendCell } from "../_lib/load-preview-data";
 import { formatCount, formatPct, formatRank } from "../_lib/format";
+import { MyRecordCard } from "./MyRecordCard";
 import { RiderDotMap, type Gender, type RiderPoint } from "./RiderDotMap";
 
 type SortedJson = Record<string, number[]>;
@@ -46,6 +47,8 @@ function buildPoints(json: SortedJson, key: string) {
 }
 
 type Props = {
+  eventName: string;
+  eventId: string;
   course: PreviewCourse;
   editions: PreviewEdition[];
   trend: TrendCell[];
@@ -56,7 +59,7 @@ type Props = {
   forceReducedMotion: boolean;
 };
 
-export function ResultsSection({ course, editions, trend, year, onYear, myMs, devState, forceReducedMotion }: Props) {
+export function ResultsSection({ eventName, eventId, course, editions, trend, year, onYear, myMs, devState, forceReducedMotion }: Props) {
   const [gender, setGender] = useState<GenderFilter>("all");
   const [state, setState] = useState<
     { kind: "loading" } | { kind: "error"; url: string } | { kind: "ready"; json: SortedJson; url: string }
@@ -127,8 +130,28 @@ export function ResultsSection({ course, editions, trend, year, onYear, myMs, de
     return [...bins.entries()].sort((a, b) => b[1] - a[1])[0][0];
   }, [shown]);
 
+  const groupLabel = gender === "all" ? "완주자" : gender === "M" ? "남자 완주자" : "여자 완주자";
+
   return (
     <div className="space-y-4">
+      {/* 공유용 내 기록 카드: 기록을 넣으면 결과 맨 위에 나온다 */}
+      {me && shown && edition && effective === "ready" ? (
+        <div className="space-y-2">
+          <MyRecordCard
+            eventName={eventName}
+            eventId={eventId}
+            courseName={course.name}
+            distanceKm={course.distanceKm}
+            year={year}
+            date={edition.date}
+            groupLabel={groupLabel}
+            points={shown.pts}
+            me={me}
+          />
+          <p className="text-center text-xs text-muted-foreground">이 카드를 캡처해 공유할 수 있어요</p>
+        </div>
+      ) : null}
+
       {/* 연도: 최신이 먼저 */}
       <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1" role="tablist" aria-label="연도">
         {yearsWithCourse.map((e) => {
@@ -264,7 +287,7 @@ export function ResultsSection({ course, editions, trend, year, onYear, myMs, de
           />
           {/* 그림과 같은 내용의 글 요약 */}
           <figcaption className="text-sm kf-num">
-            {gender === "all" ? "완주자" : gender === "M" ? "남자 완주자" : "여자 완주자"}{" "}
+            {groupLabel}{" "}
             {formatCount(shown.pts.length)}
             {peakHour != null ? `, 가장 많은 사람이 ${peakHour}~${peakHour + 1}시간 사이에 들어왔습니다.` : "."}
           </figcaption>

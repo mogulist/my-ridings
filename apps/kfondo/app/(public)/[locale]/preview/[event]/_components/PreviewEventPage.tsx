@@ -99,6 +99,13 @@ export function PreviewEventPage({ data }: { data: PreviewData }) {
     }
     setInputError(null);
     setMyMs(ms);
+    // 기록을 넣으면 공유 카드가 보이게 내려 준다 (카드가 이미 다 보이면 움직이지 않음)
+    window.setTimeout(() => {
+      const reduce = dev.reducedMotion || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      document
+        .getElementById("my-record-card")
+        ?.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+    }, 120);
   };
 
   // ── 영역들 ──────────────────────────────────────────────
@@ -244,6 +251,8 @@ export function PreviewEventPage({ data }: { data: PreviewData }) {
   const results = (
     <Section id="s-results" title={`${resultYear} 결과 · ${course.name}`}>
       <ResultsSection
+        eventName={data.name}
+        eventId={data.eventId}
         course={course}
         editions={data.editions}
         trend={trend}
