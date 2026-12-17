@@ -12,9 +12,9 @@
     sans-serif;
   font-feature-settings: "ss06";
 
-  /* 강조색은 하나. 흰 글자와 대비 5.2:1 */
-  --kf-accent: #c2410c;
-  --kf-accent-soft: #fff1e8;
+  /* 강조색은 하나. 기존 사이트 로고·기록 카드의 에메랄드 톤. 흰 글자와 대비 5.5:1 (emerald-700) */
+  --kf-accent: #047857;
+  --kf-accent-soft: #ecfdf5;
   --kf-on-accent: #ffffff;
 
   /* 성별: Okabe-Ito 파랑과 붉은 보라. 빨강·초록 짝을 피한다 */
@@ -33,9 +33,9 @@
 
 .dark .kf-preview,
 .kf-preview.dark {
-  --kf-accent: #fb923c;
-  --kf-accent-soft: #3a2314;
-  --kf-on-accent: #1c1007;
+  --kf-accent: #34d399;
+  --kf-accent-soft: #0b2e24;
+  --kf-on-accent: #052e1f;
 
   --kf-male: #56b4e9;
   --kf-female: #e59cc8;

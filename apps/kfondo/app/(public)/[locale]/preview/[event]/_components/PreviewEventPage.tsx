@@ -150,31 +150,38 @@ export function PreviewEventPage({ data }: { data: PreviewData }) {
     </div>
   ) : null;
 
+  const single = courseLines.length === 1;
   const coursePicker = (
     <section aria-labelledby="s-course" className="space-y-2">
       <h2 id="s-course" className="text-sm font-semibold text-muted-foreground">
-        코스 <span className="font-normal">· {latest.year}년 기준</span>
+        {single ? "코스" : `코스 ${courseLines.length}개`} <span className="font-normal">· {latest.year}년 기준</span>
       </h2>
-      <div role="radiogroup" aria-labelledby="s-course" className="divide-y rounded-lg border">
+      <div
+        role={single ? undefined : "radiogroup"}
+        aria-labelledby={single ? undefined : "s-course"}
+        className="divide-y rounded-lg border"
+      >
         {courseLines.map(({ course: c, density, climbs, supplies, cancelled }) => {
           const selected = c.id === course.id;
+          const Row = single ? "div" : "button";
           return (
-            <button
+            <Row
               key={c.id}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              onClick={() => setCourseId(c.id)}
-              className={`flex w-full items-center gap-3 px-3 py-3 text-left ${selected ? "bg-muted/60" : ""}`}
+              {...(single
+                ? {}
+                : { type: "button" as const, role: "radio", "aria-checked": selected, onClick: () => setCourseId(c.id) })}
+              className={`flex w-full items-center gap-3 px-3 py-3 text-left ${selected && !single ? "bg-muted/60" : ""}`}
             >
-              <span
-                className={`flex size-5 shrink-0 items-center justify-center rounded-full border-2 ${
-                  selected ? "border-foreground" : "border-muted-foreground/50"
-                }`}
-                aria-hidden="true"
-              >
-                {selected ? <span className="size-2.5 rounded-full bg-foreground" /> : null}
-              </span>
+              {single ? null : (
+                <span
+                  className={`flex size-5 shrink-0 items-center justify-center rounded-full border-2 ${
+                    selected ? "border-foreground" : "border-muted-foreground/50"
+                  }`}
+                  aria-hidden="true"
+                >
+                  {selected ? <span className="size-2.5 rounded-full bg-foreground" /> : null}
+                </span>
+              )}
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-baseline gap-x-2">
                   <span className="font-semibold">{c.name}</span>
@@ -194,10 +201,13 @@ export function PreviewEventPage({ data }: { data: PreviewData }) {
                   {supplies != null ? <span className="kf-fake-tag">보급 수는 예시</span> : null}
                 </span>
               </span>
-            </button>
+            </Row>
           );
         })}
       </div>
+      {single ? null : (
+        <p className="text-xs text-muted-foreground">코스를 고르면 아래 결과와 코스 상세가 그 코스로 바뀌어요.</p>
+      )}
     </section>
   );
 

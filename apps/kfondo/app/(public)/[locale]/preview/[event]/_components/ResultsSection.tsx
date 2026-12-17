@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { PreviewCourse, PreviewEdition, TrendCell } from "../_lib/load-preview-data";
-import { formatCount, formatPct, formatRank } from "../_lib/format";
+import { formatCount, formatDiff, formatDurationCs, formatPct, formatRank } from "../_lib/format";
 import { MyRecordCard } from "./MyRecordCard";
 import { RiderDotMap, type Gender, type RiderPoint } from "./RiderDotMap";
 
@@ -147,6 +147,13 @@ export function ResultsSection({ eventName, eventId, course, editions, trend, ye
             groupLabel={groupLabel}
             points={shown.pts}
             me={me}
+            // 출발자 수가 완주자 수와 같으면 같은 숫자가 두 번 나오므로 뺀다
+            pctByStarters={
+              gender === "all" && cell?.starters && cell.starters !== shown.base.length
+                ? ((me.rank - 1) / cell.starters) * 100
+                : null
+            }
+            starters={gender === "all" ? (cell?.starters ?? null) : null}
           />
           <p className="text-center text-xs text-muted-foreground">이 카드를 캡처해 공유할 수 있어요</p>
         </div>
@@ -247,8 +254,14 @@ export function ResultsSection({ eventName, eventId, course, editions, trend, ye
             </button>
           ))}
         </div>
-        <span className="text-xs text-muted-foreground">점 하나가 완주자 한 명</span>
       </div>
+
+      {/* 점 지도 읽는 법: 위아래 위치에는 뜻이 없다는 것을 먼저 알려 준다 */}
+      <ul className="space-y-0.5 text-xs text-muted-foreground">
+        <li>· 점 하나가 완주자 한 명이에요.</li>
+        <li>· 가로는 완주 시간이에요. 왼쪽일수록 빨리 들어왔어요.</li>
+        <li>· 같은 시간대에 들어온 사람이 많을수록 점이 위아래로 높게 쌓여요. 위·아래 위치 자체에는 뜻이 없어요.</li>
+      </ul>
 
       {effective === "loading" ? (
         <div className="space-y-2" aria-busy="true" aria-label="점 지도 불러오는 중">
@@ -299,6 +312,50 @@ export function ResultsSection({ eventName, eventId, course, editions, trend, ye
           ) : null}
         </figure>
       ) : null}
+
+      {me && shown && effective === "ready" ? (
+        <NearbyRecords base={shown.base} myMs={me.ms} rank={me.rank} groupLabel={groupLabel} />
+      ) : null}
     </div>
+  );
+}
+
+/** 내 기록 앞뒤 10명. 기존 기록 찾기 결과 화면과 같은 범위 */
+function NearbyRecords({ base, myMs, rank, groupLabel }: { base: number[]; myMs: number; rank: number; groupLabel: string }) {
+  const firstSlower = base.findIndex((v) => v > myMs);
+  const cut = firstSlower === -1 ? base.length : firstSlower;
+  const faster = base.slice(Math.max(0, cut - 10), cut);
+  const slower = base.slice(cut, cut + 10);
+  const rows = [
+    ...faster.map((ms) => ({ ms, mine: false })),
+    { ms: myMs, mine: true },
+    ...slower.map((ms) => ({ ms, mine: false })),
+  ];
+  return (
+    <section aria-labelledby="s-nearby" className="max-w-md space-y-2">
+      <h3 id="s-nearby" className="text-sm font-semibold">
+        내 기록 주변 <span className="font-normal text-muted-foreground">· {groupLabel} 앞뒤 10명</span>
+      </h3>
+      <ol className="divide-y rounded-lg border kf-num">
+        {rows.map((r, i) => (
+          <li
+            key={i}
+            className={`grid grid-cols-[4.5rem_1fr_auto] items-center gap-2 px-3 text-sm ${r.mine ? "py-2 font-semibold" : "py-1.5"}`}
+            style={r.mine ? { background: "var(--kf-accent-soft)" } : undefined}
+            aria-current={r.mine ? "true" : undefined}
+          >
+            {/* 다른 사람 순위는 내 기록이 끼면 하나씩 밀려 헷갈리므로 내 순위만 적는다 */}
+            <span className={r.mine ? "" : "text-muted-foreground"}>{r.mine ? formatRank(rank) : ""}</span>
+            <span style={r.mine ? { color: "var(--kf-accent)" } : undefined}>
+              {r.mine ? formatDurationCs(r.ms).replace(/\.00$/, "") : formatDurationCs(r.ms)}
+            </span>
+            <span className={`text-xs ${r.mine ? "" : "text-muted-foreground"}`} style={r.mine ? { color: "var(--kf-accent)" } : undefined}>
+              {r.mine ? "내 기록" : formatDiff(r.ms - myMs)}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p className="text-xs text-muted-foreground">이름과 배번은 보여 주지 않아요.</p>
+    </section>
   );
 }

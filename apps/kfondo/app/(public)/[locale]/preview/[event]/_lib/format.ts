@@ -35,6 +35,24 @@ export function formatDuration(ms: number): string {
   return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
+/** 주변 기록처럼 0.01초까지 가려야 할 때: 7:22:19.07 */
+export function formatDurationCs(ms: number): string {
+  const cs = Math.floor((ms % 1000) / 10);
+  return `${formatDuration(ms)}.${String(cs).padStart(2, "0")}`;
+}
+
+/** 내 기록과의 차이: -7:40, +1:26, +1:02:03 */
+export function formatDiff(diffMs: number): string {
+  const sign = diffMs >= 0 ? "+" : "-";
+  const abs = Math.floor(Math.abs(diffMs) / 1000);
+  const h = Math.floor(abs / 3600);
+  const m = Math.floor((abs % 3600) / 60);
+  const s = abs % 60;
+  return h > 0
+    ? `${sign}${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
+    : `${sign}${m}:${String(s).padStart(2, "0")}`;
+}
+
 export const formatKm = (km: number) => `${km.toFixed(1)}km`;
 export const formatM = (m: number) => `${Math.round(m).toLocaleString("ko-KR")}m`;
 export const formatGrade = (pct: number) => `${pct.toFixed(1)}%`;

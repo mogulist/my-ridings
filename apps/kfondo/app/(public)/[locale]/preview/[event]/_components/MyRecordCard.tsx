@@ -15,6 +15,9 @@ type Props = {
   groupLabel: string;
   points: RiderPoint[];
   me: { ms: number; rank: number; pct: number; ahead: number; behind: number };
+  /** 출발자 기준 상위 %. 기존 카드의 "참가자 기준"과 같은 계산. 성별을 고르면 없음 */
+  pctByStarters: number | null;
+  starters: number | null;
 };
 
 /**
@@ -22,7 +25,7 @@ type Props = {
  * 이 카드 하나만 잘라도 어느 대회·코스·연도의 기록인지 알 수 있게 한다.
  * 이름과 배번은 넣지 않는다. 점 그림은 움직이지 않는 판이다.
  */
-export function MyRecordCard({ eventName, eventId, courseName, distanceKm, year, date, groupLabel, points, me }: Props) {
+export function MyRecordCard({ eventName, eventId, courseName, distanceKm, year, date, groupLabel, points, me, pctByStarters, starters }: Props) {
   const total = me.ahead + me.behind;
   return (
     <article
@@ -44,20 +47,25 @@ export function MyRecordCard({ eventName, eventId, courseName, distanceKm, year,
           <p className="text-4xl font-bold tracking-tight kf-num">{formatDuration(me.ms)}</p>
         </div>
 
-        <dl className="grid grid-cols-2 gap-3 kf-num">
+        <dl className={`grid gap-3 kf-num ${pctByStarters != null ? "grid-cols-3" : "grid-cols-2"}`}>
           <div>
             <dt className="text-xs text-muted-foreground">순위</dt>
-            <dd className="text-xl font-bold">
-              {formatRank(me.rank)}
-              <span className="ml-1 text-sm font-normal text-muted-foreground">/ {formatCount(total)}</span>
-            </dd>
+            <dd className="text-xl font-bold">{formatRank(me.rank)}</dd>
+            <dd className="text-[11px] text-muted-foreground">{groupLabel} {formatCount(total)}</dd>
           </div>
           <div>
-            <dt className="text-xs text-muted-foreground">상위</dt>
+            <dt className="text-xs text-muted-foreground">완주자 기준</dt>
             <dd className="text-xl font-bold" style={{ color: "var(--kf-accent)" }}>
-              {formatPct(me.pct)}
+              상위 {formatPct(me.pct)}
             </dd>
           </div>
+          {pctByStarters != null && starters != null ? (
+            <div>
+              <dt className="text-xs text-muted-foreground">출발자 기준</dt>
+              <dd className="text-xl font-bold">상위 {formatPct(pctByStarters)}</dd>
+              <dd className="text-[11px] text-muted-foreground">{formatCount(starters)}</dd>
+            </div>
+          ) : null}
         </dl>
 
         <MiniDotStrip points={points} meMs={me.ms} />
@@ -66,7 +74,7 @@ export function MyRecordCard({ eventName, eventId, courseName, distanceKm, year,
         </p>
       </div>
       <footer className="flex items-center justify-between border-t px-5 py-2.5 text-xs text-muted-foreground">
-        <span className="font-semibold text-foreground">kfondo.cc</span>
+        <span className="font-semibold" style={{ color: "var(--kf-accent)" }}>kfondo.cc</span>
         <span>kfondo.cc/{eventId}</span>
       </footer>
     </article>
