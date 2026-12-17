@@ -64,7 +64,13 @@ function chainServiceTypeForRule(rule: ServiceRule): ChainServiceType | undefine
 }
 
 const metricFormat = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 1 });
-const shortDate = new Intl.DateTimeFormat("ko-KR", { month: "numeric", day: "numeric" });
+const monthDay = new Intl.DateTimeFormat("ko-KR", { month: "numeric", day: "numeric" });
+const fullDate = new Intl.DateTimeFormat("ko-KR", { dateStyle: "medium" });
+/** Month and day this year; older dates keep their year so "12. 1." is never ambiguous. */
+const shortDate = {
+	format: (date: Date) =>
+		(date.getFullYear() === new Date().getFullYear() ? monthDay : fullDate).format(date),
+};
 
 type Reading = { value: number; limit: number; unit: string };
 
@@ -129,6 +135,17 @@ function MaintenanceCard({
 	const [menuOpen, setMenuOpen] = useState(false);
 	const state = status.state === "soon" || status.state === "due" ? status.state : undefined;
 	const [lead, other, ...rest] = readingsFor(status);
+	// Between hot waxes the drip top-up comes due first, so the shorter task is shown too.
+	const shorter = status.last
+		? ruleTasks(rule).filter(
+				(task) =>
+					task.id !== status.task.id &&
+					task.km &&
+					status.task.km &&
+					task.km < status.task.km &&
+					status.km < status.task.km,
+			)
+		: [];
 	const since = status.last
 		? `${ruleTasks(rule).length > 1 ? status.task.name : "마지막 정비"} ${shortDate.format(new Date(status.last))}`
 		: "기록 없음";
@@ -185,6 +202,16 @@ function MaintenanceCard({
 							<small>
 								{fraction(lead)}
 								{other && ` · ${remaining(other)}`}
+								{shorter.map((task) => {
+									const left = task.km! - status.km;
+									return (
+										<span key={task.id} className="boost-service-next">
+											{left > 0
+												? `${task.name}까지 ${metricFormat.format(left)}km`
+												: `${task.name} 할 때 · ${metricFormat.format(-left)}km 지남`}
+										</span>
+									);
+								})}
 							</small>
 						</p>
 						<progress
@@ -398,8 +425,9 @@ export function Maintenance() {
 					</div>
 					<p className="boost-footnote">
 						위에서부터 정비가 임박한 순서입니다. 거리와 기간 중 기준에 더 가까운 쪽을 표시하며, 정비
-						후 거리는 해당 부품을 사용한 라이딩으로, 장착 기간은 자전거에 장착되어 있던 날만
-						계산합니다.
+						후 거리는 해당 부품을 사용한 라이딩으로, 기간은 자전거에 장착되어 있던 날만 계산합니다.
+						서스펜션 오일·브레이크액·실란트·배터리처럼 타지 않아도 낡는 정비는 보관 중에도 날짜를
+						셉니다.
 					</p>
 				</section>
 			)}

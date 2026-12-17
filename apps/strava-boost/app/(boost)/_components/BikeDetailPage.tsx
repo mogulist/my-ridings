@@ -3,12 +3,12 @@ import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
-import { bikeStart, bikeTypes, slots } from "@/lib/equipment";
+import { bikeEndSuggestion, bikeStart, bikeTypes, guessBikeType } from "@/lib/equipment";
 import { localDateTime } from "../_lib/local-date-time";
 import { BikeInstalledParts } from "./BikeInstalledParts";
 import { BikeUsageSummary } from "./BikeUsageSummary";
-import { ConfigurationSummary } from "./ConfigurationSummary";
 import { BikeForm } from "./EquipmentForms";
+import { InstallationHistory } from "./InstallationHistory";
 import { useWorkspace } from "./WorkspaceContext";
 
 export function BikeDetailPage() {
@@ -16,6 +16,7 @@ export function BikeDetailPage() {
 	const { bikeId: id } = useParams<{ bikeId: string }>();
 	const bike = garage.bikes.find((b) => b.id === id);
 	const [editingId, setEditingId] = useState<string | null>(null);
+	const [endDraft, setEndDraft] = useState<string>();
 	const dirty = useRef(false);
 	const updateDirty = useCallback(
 		(value: boolean) => {
@@ -32,9 +33,8 @@ export function BikeDetailPage() {
 			</>
 		);
 	const start = bikeStart(garage, activities, bike.id);
-	const records = garage.installations
-		.filter((i) => i.bikeId === id)
-		.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+	const end = bikeEndSuggestion(garage, activities, bike.id);
+	const guessedType = bike.type ? undefined : guessBikeType(garage, activities, bike.id);
 
 	return (
 		<>
@@ -83,7 +83,11 @@ export function BikeDetailPage() {
 						garage={garage}
 						save={save}
 						busy={busy}
-						close={() => setEditingId(null)}
+						initialUsedUntil={endDraft}
+						close={() => {
+							setEditingId(null);
+							setEndDraft(undefined);
+						}}
 						onDirty={updateDirty}
 					/>
 				) : (
@@ -127,11 +131,57 @@ export function BikeDetailPage() {
 								) : (
 									"미입력"
 								)}
+								{end && (
+									// A bike nobody has ridden for months was most likely sold or retired.
+									<span className="boost-start-suggestion">
+										<span>
+											마지막 라이딩 {new Date(end).toLocaleDateString("ko-KR")} · 1년 넘게 타지 않음
+										</span>
+										<button
+											type="button"
+											className="boost-text"
+											disabled={busy}
+											onClick={() => {
+												// Opens the form so the parts still on the bike are sorted out too.
+												setEndDraft(localDateTime(new Date(end)).slice(0, 10));
+												setEditingId(id);
+											}}
+										>
+											이날을 종료일로 정리
+										</button>
+									</span>
+								)}
 							</dd>
 						</div>
 						<div>
 							<dt>종류</dt>
-							<dd>{bike.type ? bikeTypes[bike.type] : "미입력 · 정보 수정에서 고르기"}</dd>
+							<dd>
+								{bike.type ? (
+									bikeTypes[bike.type]
+								) : guessedType ? (
+									// Strava gear has no type; the ride sports are the best hint.
+									<span className="boost-start-suggestion">
+										<span>{bikeTypes[guessedType]}로 보입니다 · 라이딩 종목 기준</span>
+										<button
+											type="button"
+											className="boost-text"
+											disabled={busy}
+											onClick={() =>
+												void save({
+													...garage,
+													bikes: garage.bikes.map((item) =>
+														item.id === bike.id ? { ...item, type: guessedType } : item,
+													),
+												})
+											}
+										>
+											이 종류로 저장
+										</button>
+									</span>
+								) : (
+									"미입력 · 정보 수정에서 고르기"
+								)}
+							</dd>
 						</div>
 						<div>
 							<dt>Strava 자전거 ID</dt>
@@ -153,27 +203,7 @@ export function BikeDetailPage() {
 				busy={busy}
 				save={save}
 			/>
-			<section>
-				<h2>장착 변경 이력</h2>
-				{records.length ? (
-					records.map((i) => (
-						<details key={i.id}>
-							<summary>
-								{new Date(i.at).toLocaleString("ko-KR")} ·{" "}
-								{i.changedSlots?.length === 1
-									? slots[i.changedSlots[0]].label +
-										(i.parts[i.changedSlots[0]] ? " 장착" : " 분리")
-									: Object.keys(i.parts).length
-										? "장착 구성"
-										: "모든 부품 분리"}
-							</summary>
-							<ConfigurationSummary garage={garage} parts={i.parts} />
-						</details>
-					))
-				) : (
-					<p>아직 장착 변경 기록이 없습니다.</p>
-				)}
-			</section>
+			<InstallationHistory garage={garage} bikeId={id} busy={busy} save={save} />
 		</>
 	);
 }

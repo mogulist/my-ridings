@@ -3,15 +3,30 @@
 import { localDateTime } from "../_lib/local-date-time";
 import { DateInput } from "./DateInput";
 
-export type InstallTime = { mode: "now" } | { mode: "start" } | { mode: "date"; value: string };
+export type InstallTime =
+	| { mode: "now" }
+	| { mode: "start" }
+	| { mode: "part" }
+	| { mode: "date"; value: string };
 
 export type BikeStart = { at: string; source: "saved" | "firstRide" | "firstInstall" };
 
 /** The moment an installation choice stands for, as an ISO string. */
-export function installTimeAt(choice: InstallTime, start: BikeStart | null) {
+export function installTimeAt(choice: InstallTime, start: BikeStart | null, partStart?: string) {
 	if (choice.mode === "start" && start) return start.at;
+	if (choice.mode === "part" && partStart) return partStart;
 	if (choice.mode === "date" && choice.value) return new Date(choice.value).toISOString();
 	return new Date().toISOString();
+}
+
+/**
+ * Changes on a bike that is no longer ridden happened by its last day, not today, so the choice
+ * starts on that day's end instead of "now".
+ */
+export function defaultInstallTime(usedUntil: string | null | undefined): InstallTime {
+	if (!usedUntil) return { mode: "now" };
+	const end = Math.min(Date.parse(`${usedUntil}T23:59`), Date.now());
+	return { mode: "date", value: localDateTime(new Date(end)) };
 }
 
 const sourceLabels = { saved: "사용 시작일", firstRide: "첫 라이딩", firstInstall: "첫 장착 기록" };
@@ -24,6 +39,8 @@ type InstallTimeChoiceProps = {
 	onChange: (value: InstallTime) => void;
 	/** Offered as "since the bike's first day" when known; leave out where it does not apply. */
 	start?: BikeStart | null;
+	/** The chosen part's own start, offered when it is later than the bike's. */
+	partStart?: string | null;
 	disabled?: boolean;
 };
 
@@ -31,7 +48,13 @@ type InstallTimeChoiceProps = {
  * Most changes happen now, and parts that came with the bike have been there from its first day,
  * so a date is only typed for the remaining case.
  */
-export function InstallTimeChoice({ value, onChange, start, disabled }: InstallTimeChoiceProps) {
+export function InstallTimeChoice({
+	value,
+	onChange,
+	start,
+	partStart,
+	disabled,
+}: InstallTimeChoiceProps) {
 	return (
 		<fieldset className="boost-service-date boost-install-time">
 			<legend>언제부터</legend>
@@ -50,6 +73,21 @@ export function InstallTimeChoice({ value, onChange, start, disabled }: InstallT
 							<small>
 								{dayLabel(start.at)} · {sourceLabels[start.source]}
 							</small>
+						</span>
+					</label>
+				)}
+				{partStart && (
+					<label className="boost-method-option">
+						<input
+							type="radio"
+							name="install-time"
+							disabled={disabled}
+							checked={value.mode === "part"}
+							onChange={() => onChange({ mode: "part" })}
+						/>
+						<span>
+							<strong>부품 사용 시작일부터</strong>
+							<small>{dayLabel(partStart)} · 부품에 입력한 날짜</small>
 						</span>
 					</label>
 				)}

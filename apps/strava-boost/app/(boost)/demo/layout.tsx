@@ -1,11 +1,11 @@
-import { Suspense, type ReactNode } from "react";
-import { BoostApp } from "../_components/BoostApp";
-import { demoData } from "./_lib/demo-data";
-export const dynamic = "force-dynamic";
+import { type ReactNode, Suspense } from "react";
+import { DemoApp } from "./_lib/DemoApp";
+
+// Demo data is built in the browser, so this layout stays static and cacheable.
 export default function DemoLayout({ children }: { children: ReactNode }) {
 	return (
-		<BoostApp demo initialData={demoData()}>
+		<DemoApp>
 			<Suspense>{children}</Suspense>
-		</BoostApp>
+		</DemoApp>
 	);
 }

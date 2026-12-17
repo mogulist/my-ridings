@@ -3,22 +3,29 @@ import type { StravaActivity } from "@/types/strava";
 import {
 	assignmentFor,
 	bikeChoices,
+	bikeEndSuggestion,
 	bikeStart,
 	compareServiceUrgency,
 	configurationAt,
 	currentPlacement,
 	emptyGarage,
+	endBikeParts,
+	type Garage,
+	guessBikeType,
 	installedSince,
 	installSince,
-	type Garage,
-	type TaskStatus,
+	mountFrom,
+	moveInstallation,
 	onlySlotFor,
 	partDistance,
 	partPeriods,
+	partUsage,
 	preferredBikeId,
 	recordInstallation,
+	removeInstallation,
 	serviceProducts,
 	serviceStatus,
+	type TaskStatus,
 	validateConfiguration,
 	validateGarage,
 } from "./equipment";
@@ -411,6 +418,139 @@ test("backdating a handlebar installation keeps it through a later tire change u
 	]);
 });
 
+test("deleting a wrong mount lets the part go on the right bike, keeping later changes", () => {
+	const garage = fixture();
+	garage.parts.push({
+		id: "fork",
+		name: "포크",
+		kind: "fork",
+		startedAt: "2026-01-01",
+		initialKm: 0,
+		retiredAt: null,
+	});
+	const wrong = recordInstallation(garage, "a", "2026-02-05T00:00:00Z", { fork: "fork" });
+	const later = recordInstallation(wrong, "a", "2026-02-10T00:00:00Z", { chain: null });
+	expect(() =>
+		validateGarage(recordInstallation(later, "b", "2026-02-05T00:00:00Z", { fork: "fork" })),
+	).toThrow("동시에 장착");
+	const mistake = later.installations.find((i) => i.at === "2026-02-05T00:00:00Z")!;
+	const removed = removeInstallation(later, mistake.id);
+	expect(removed.installations).toHaveLength(2);
+	expect(configurationAt(removed, "a", "2026-02-11T00:00:00Z")).toEqual({
+		tire_front: "t1",
+		tire_rear: "t2",
+	});
+	const fixed = recordInstallation(removed, "b", "2026-02-05T00:00:00Z", { fork: "fork" });
+	expect(() => validateGarage(fixed)).not.toThrow();
+	expect(currentPlacement(fixed, "fork")?.bikeId).toBe("b");
+	expect(removeInstallation(later, "missing")).toBe(later);
+});
+
+test("retiring before the day's detach time says when the part came off", () => {
+	const g = recordInstallation(fixture(), "a", "2026-03-01T14:50:00Z", { chain: null });
+	g.parts[2].retiredAt = "2026-03-01T00:00:00Z";
+	expect(() => validateGarage(g)).toThrow("분리했습니다. 사용 종료 일시를 그 뒤로");
+	g.parts[2].retiredAt = "2026-03-01T15:00:00Z";
+	expect(() => validateGarage(g)).not.toThrow();
+	g.parts[2].retiredAt = "2026-02-20T00:00:00Z";
+	g.installations = g.installations.slice(0, 1);
+	expect(() => validateGarage(g)).toThrow("먼저 분리하고 종료해 주세요");
+});
+
+test("ride sports suggest a bike type only with a clear majority of outdoor rides", () => {
+	const g = fixture();
+	const sport = (id: number, sport_type: string, gear = "b1") => ({
+		...ride(id, `2026-03-0${id}T00:00:00Z`, 1000, gear),
+		sport_type,
+	});
+	const mtb = [1, 2, 3].map((id) => sport(id, "MountainBikeRide"));
+	expect(guessBikeType(g, mtb, "a")).toBe("mtb");
+	expect(guessBikeType(g, mtb.slice(0, 2), "a")).toBeUndefined();
+	expect(guessBikeType(g, [...mtb, sport(4, "Ride"), sport(5, "Ride")], "a")).toBe("mtb");
+	expect(
+		guessBikeType(g, [...mtb, sport(4, "Ride"), sport(5, "Ride"), sport(6, "Ride")], "a"),
+	).toBeUndefined();
+	const indoor = [4, 5, 6, 7].map((id) => sport(id, "VirtualRide"));
+	expect(guessBikeType(g, [...mtb, ...indoor], "a")).toBe("mtb");
+	expect(guessBikeType(g, mtb, "b")).toBeUndefined();
+});
+
+test("a bike unridden for a year suggests its last ride day as the end date", () => {
+	const g = fixture();
+	const rides = [ride(1, "2024-11-30T03:00:00Z"), ride(2, "2024-06-01T03:00:00Z")];
+	const now = Date.parse("2026-12-17T00:00:00Z");
+	const end = bikeEndSuggestion(g, rides, "a", now);
+	expect(end && new Date(end).toDateString()).toBe(new Date("2024-11-30T03:00:00Z").toDateString());
+	expect(bikeEndSuggestion(g, rides, "a", Date.parse("2025-06-01T00:00:00Z"))).toBeNull();
+	g.bikes[0].usedUntil = "2024-11-30";
+	expect(bikeEndSuggestion(g, rides, "a", now)).toBeNull();
+	expect(bikeEndSuggestion(g, rides, "b", now)).toBeNull();
+});
+
+test("ending a bike stores, retires or leaves each mounted part in one change", () => {
+	const g = fixture();
+	const at = "2026-03-01T14:59:00Z";
+	const ended = endBikeParts(g, "a", at, { t1: "store", t2: "retire", c1: "keep" });
+	expect(configurationAt(ended, "a", at)).toEqual({ chain: "c1" });
+	expect(ended.installations).toHaveLength(2);
+	expect(ended.parts.find((p) => p.id === "t2")?.retiredAt).toBe(at);
+	expect(ended.parts.find((p) => p.id === "t1")?.retiredAt).toBeNull();
+	expect(() => validateGarage(ended)).not.toThrow();
+	expect(endBikeParts(g, "a", at, {})).toBe(g);
+});
+
+test("part usage can stop at the end of one period", () => {
+	const g = fixture();
+	const rides = [ride(1, "2026-02-02T00:00:00Z"), ride(2, "2026-02-20T00:00:00Z")];
+	expect(partUsage(g, rides, "c1", "2026-02-01T00:00:00Z").km).toBe(200);
+	expect(
+		partUsage(g, rides, "c1", "2026-02-01T00:00:00Z", Date.parse("2026-02-10T00:00:00Z")).km,
+	).toBe(100);
+});
+
+test("a backdated mount survives a later full record saved the same day", () => {
+	const g = fixture();
+	g.parts.push({
+		id: "bar",
+		name: "핸들바",
+		kind: "handlebar",
+		startedAt: "2026-01-01",
+		initialKm: 0,
+		retiredAt: null,
+	});
+	g.installations.push({
+		id: "full",
+		bikeId: "a",
+		at: "2026-02-01T14:29:00Z",
+		parts: { tire_front: "t1", tire_rear: "t2", chain: "c1" },
+	});
+	const plain = recordInstallation(g, "a", "2026-02-01T05:00:00Z", { handlebar: "bar" });
+	expect(configurationAt(plain, "a", "2026-02-02T00:00:00Z").handlebar).toBeUndefined();
+	const mounted = mountFrom(g, "a", "2026-02-01T05:00:00Z", "handlebar", "bar");
+	expect(configurationAt(mounted, "a", "2026-02-02T00:00:00Z").handlebar).toBe("bar");
+	expect(mounted.parts.find((p) => p.id === "bar")?.startedAt).toBe("2026-01-01");
+	expect(() => validateGarage(mounted)).not.toThrow();
+});
+
+test("moving a record keeps what it changed, for partial and full records alike", () => {
+	const garage = fixture();
+	const swap = recordInstallation(garage, "a", "2026-02-10T00:00:00Z", { chain: null });
+	const record = swap.installations.find((i) => i.at === "2026-02-10T00:00:00Z")!;
+	const moved = moveInstallation(swap, record.id, "2026-02-03T00:00:00Z");
+	expect(moved.installations).toHaveLength(2);
+	expect(moved.installations.map((i) => i.id).sort()).toEqual([record.id, "i1"].sort());
+	expect(configurationAt(moved, "a", "2026-02-04T00:00:00Z").chain).toBeUndefined();
+	expect(configurationAt(moved, "a", "2026-02-02T00:00:00Z").chain).toBe("c1");
+	const full = moveInstallation(garage, "i1", "2026-02-02T00:00:00Z");
+	expect(full.installations).toHaveLength(1);
+	expect(configurationAt(full, "a", "2026-02-01T12:00:00Z")).toEqual({});
+	expect(configurationAt(full, "a", "2026-02-03T00:00:00Z")).toEqual(garage.installations[0].parts);
+	expect(() => validateGarage(moveInstallation(garage, "i1", "2026-01-20T00:00:00Z"))).toThrow(
+		"사용 시작일",
+	);
+	expect(() => validateGarage(full)).not.toThrow();
+});
+
 test("the latest task's lifetime sets the next service, whichever task it was", () => {
 	const g = fixture();
 	const rule = {
@@ -503,6 +643,27 @@ test("a single-task rule stored before methods keeps its own name and thresholds
 		km: 300,
 		days: 30,
 	});
+});
+
+test("suspension oil ages in storage, even on rules saved before the catalog said so", () => {
+	const g = fixture();
+	g.installations.push({ id: "off", bikeId: "a", at: "2026-02-10T00:00:00Z", parts: {} });
+	const task = { id: "lower-service", name: "기본 정비", km: null, days: 365, hours: 50 };
+	const rule = {
+		id: "r",
+		targetId: "c1",
+		name: "기본 정비",
+		method: "lower-service",
+		km: null,
+		days: null,
+		tasks: [task],
+	};
+	g.rules = [rule];
+	g.services = [{ id: "s1", ruleId: "r", at: "2026-02-05T00:00:00Z", note: "" }];
+	const now = Date.parse("2026-02-25T00:00:00Z");
+	expect(serviceStatus(g, [], rule, now)).toMatchObject({ days: 20, daysBasis: "calendar" });
+	rule.tasks = [{ ...task, calendarDays: false } as typeof task];
+	expect(serviceStatus(g, [], rule, now)).toMatchObject({ days: 5, daysBasis: "mounted" });
 });
 
 test("service days skip storage unless the task follows the calendar", () => {

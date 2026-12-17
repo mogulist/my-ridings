@@ -17,6 +17,7 @@ import {
 	validateGarage,
 } from "@/lib/equipment";
 import {
+	countsCalendarDays,
 	customMethod,
 	deepCleanMethod,
 	findServiceMethod,
@@ -58,12 +59,19 @@ type MaintenanceRuleFormProps = {
 
 type Interval = { km: string; days: string; hours: string };
 
+/** "3년" or "6개월" for whole years or months of days, so 1,095 days need no arithmetic. */
+function daysInUnits(days: number) {
+	if (days >= 365 && days % 365 === 0) return `${days / 365}년`;
+	if (days >= 30 && days < 365 && days % 30 === 0) return `${days / 30}개월`;
+	return "";
+}
+
 /** "400km", "60일", "50시간" or a combination; empty when the task has no lifetime yet. */
 function intervalText(task: ServiceTask) {
 	return [
 		task.km && `${task.km}km`,
 		task.hours && `${task.hours}시간`,
-		task.days && `${task.days}일`,
+		task.days && (daysInUnits(task.days) || `${task.days}일`),
 	]
 		.filter(Boolean)
 		.join(" / ");
@@ -349,6 +357,19 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 													/>
 													일
 												</label>
+												<span className="boost-day-presets">
+													{[90, 180, 365, 730, 1095].map((days) => (
+														<button
+															key={days}
+															type="button"
+															className="boost-chip"
+															aria-pressed={value.days === String(days)}
+															onClick={() => set({ days: String(days) })}
+														>
+															{daysInUnits(days)}
+														</button>
+													))}
+												</span>
 											</div>
 										);
 									})}
@@ -356,7 +377,11 @@ export function MaintenanceRuleForm({ setup, targetName, close }: MaintenanceRul
 								<p className="boost-muted">
 									마지막에 한 작업의 거리·탄 시간·기간 중 먼저 도달한 쪽으로 안내합니다. 비운 칸은
 									쓰지 않습니다. 탄 시간은 Strava 이동 시간이고, 기간은{" "}
-									{part ? "자전거에 장착된 날만" : "날짜로"} 셉니다.
+									{!part ||
+									tasks.every((task) => countsCalendarDays(rule?.method ?? methodId, task))
+										? "보관 중에도 날짜로"
+										: "자전거에 장착된 날만"}{" "}
+									셉니다.
 								</p>
 							</>
 						) : (
@@ -436,6 +461,7 @@ export function MaintenanceRecordForm({
 }: MaintenanceRecordFormProps) {
 	const { garage, activities, busy, save } = useWorkspace();
 	const tasks = ruleTasks(rule);
+	const recordedBefore = garage.services.some((event) => event.ruleId === rule.id);
 	// A stored part, such as a freshly waxed spare chain, often goes straight back on a bike.
 	const part = garage.parts.find((item) => item.id === rule.targetId && !item.retiredAt);
 	const slot = part ? onlySlotFor(part.kind) : undefined;
@@ -523,7 +549,7 @@ export function MaintenanceRecordForm({
 										<strong>{item.name}</strong>
 										<small>
 											{lifetime(item)}
-											{item.id === initialTaskId && " · 지난번에 한 작업"}
+											{recordedBefore && item.id === initialTaskId && " · 지난번에 한 작업"}
 										</small>
 									</span>
 								</label>

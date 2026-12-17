@@ -3,6 +3,9 @@ import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { currentPlacement, kindLabels, type PartKind, partUsage } from "@/lib/equipment";
 import { PartIcon } from "./PartIcon";
+
+const dateText = (date: string | number) => new Date(date).toLocaleDateString("ko-KR");
+
 import { useWorkspace } from "./WorkspaceContext";
 
 export function PartsPage() {
@@ -93,7 +96,13 @@ export function PartsPage() {
 												? `${bikeName(placement.bikeId)}에 장착`
 												: "보관 중"}
 									</span>{" "}
-									· {new Date(p.startedAt).toLocaleDateString("ko-KR")}부터
+									{/* The date says what it is, so a tracking start never reads as a mount date. */}
+									·{" "}
+									{p.retiredAt
+										? `${dateText(p.startedAt)} ~ ${dateText(p.retiredAt)}`
+										: placement
+											? `${dateText(placement.since)} 장착`
+											: `추적 ${dateText(p.startedAt)}부터`}
 								</small>
 							</span>
 							<b>

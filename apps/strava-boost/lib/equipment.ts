@@ -1,4 +1,5 @@
 import type { StravaActivity } from "@/types/strava";
+import { countsCalendarDays } from "./maintenance-methods";
 
 /**
  * Every mounting position. The first nine existed from the start; the rest were added so
@@ -507,6 +508,28 @@ export function recordInstallation(
 }
 
 /**
+ * The day of a bike's last ride when it has not been ridden for a year and has no end date,
+ * as a likely end date for a bike that was sold or retired. Null otherwise.
+ */
+export function bikeEndSuggestion(
+	garage: Garage,
+	activities: StravaActivity[],
+	bikeId: string,
+	now = Date.now(),
+) {
+	const bike = garage.bikes.find((item) => item.id === bikeId);
+	if (!bike || bike.usedUntil) return null;
+	let last = Number.NEGATIVE_INFINITY;
+	for (const activity of activities)
+		if (assignmentFor(garage, activity)?.bikeId === bikeId)
+			last = Math.max(last, activityTime(activity));
+	if (!Number.isFinite(last) || now - last < 365 * 86_400_000) return null;
+	const day = new Date(last);
+	day.setHours(0, 0, 0, 0);
+	return day.toISOString();
+}
+
+/**
  * When a bike started being ridden: its saved start date, otherwise the day of its first ride or
  * first installation record, whichever is earlier. Parts that came with the bike start here.
  */
@@ -549,23 +572,11 @@ export function installedSince(garage: Garage, bikeId: string, slot: Slot, now =
 }
 
 /**
- * Installs a part as having been on the bike since `at`, such as a part that came with the bike.
- * A part registered later has its start date moved back so its distance counts from then.
+ * Mounts a part from `at`, keeping it through later full records of the bike that leave its slot
+ * empty only because they were saved before this backdated mount.
  */
-export function installSince(
-	garage: Garage,
-	bikeId: string,
-	at: string,
-	slot: Slot,
-	partId: string,
-) {
-	const parts = garage.parts.map((part) =>
-		part.id === partId && Date.parse(part.startedAt) > Date.parse(at)
-			? { ...part, startedAt: at }
-			: part,
-	);
-	const installed = recordInstallation({ ...garage, parts }, bikeId, at, { [slot]: partId });
-	// Older full records would otherwise drop it: keep it until the slot is next set or cleared.
+export function mountFrom(garage: Garage, bikeId: string, at: string, slot: Slot, partId: string) {
+	const installed = recordInstallation(garage, bikeId, at, { [slot]: partId });
 	const later = installed.installations
 		.filter((record) => record.bikeId === bikeId && Date.parse(record.at) > Date.parse(at))
 		.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
@@ -582,6 +593,147 @@ export function installSince(
 		),
 	};
 }
+
+/**
+ * Installs a part as having been on the bike since `at`, such as a part that came with the bike.
+ * A part registered later has its start date moved back so its distance counts from then.
+ */
+export function installSince(
+	garage: Garage,
+	bikeId: string,
+	at: string,
+	slot: Slot,
+	partId: string,
+) {
+	const parts = garage.parts.map((part) =>
+		part.id === partId && Date.parse(part.startedAt) > Date.parse(at)
+			? { ...part, startedAt: at }
+			: part,
+	);
+	return mountFrom({ ...garage, parts }, bikeId, at, slot, partId);
+}
+
+export type EndingPartChoice = "store" | "retire" | "keep";
+
+/**
+ * Sorts out the parts still on a bike when it is sold or retired at `at`: each is taken off into
+ * storage, taken off and retired with the bike, or left on (sold with the bike, for example).
+ */
+export function endBikeParts(
+	garage: Garage,
+	bikeId: string,
+	at: string,
+	choices: Record<string, EndingPartChoice>,
+): Garage {
+	const mounted = configurationAt(garage, bikeId, at);
+	const off = (Object.keys(mounted) as Slot[]).filter(
+		(slot) => (choices[mounted[slot]!] ?? "keep") !== "keep",
+	);
+	if (!off.length) return garage;
+	const detached = recordInstallation(
+		garage,
+		bikeId,
+		at,
+		Object.fromEntries(off.map((slot) => [slot, null])),
+	);
+	return {
+		...detached,
+		parts: detached.parts.map((part) =>
+			choices[part.id] === "retire" && off.some((slot) => mounted[slot] === part.id)
+				? { ...part, retiredAt: at }
+				: part,
+		),
+	};
+}
+
+/**
+ * Deletes one installation record, as if it had never been entered. Later records that only
+ * changed some slots are rebuilt from the configuration before it, up to the next full record.
+ */
+export function removeInstallation(garage: Garage, installationId: string): Garage {
+	const removed = garage.installations.find((record) => record.id === installationId);
+	if (!removed) return garage;
+	const time = Date.parse(removed.at);
+	const others = garage.installations.filter((record) => record.id !== installationId);
+	const rest = { ...garage, installations: others };
+	let installed = configurationAt(rest, removed.bikeId, removed.at);
+	const updated = new Map<string, Installation>();
+	const later = others
+		.filter((record) => record.bikeId === removed.bikeId && Date.parse(record.at) > time)
+		.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+	for (const next of later) {
+		if (!next.changedSlots) break;
+		installed = replaceSlots(installed, next.changedSlots, next.parts);
+		updated.set(next.id, { ...next, parts: installed });
+	}
+	return { ...rest, installations: others.map((record) => updated.get(record.id) ?? record) };
+}
+
+/** The change one record made, so it can be entered again at another time. */
+function installationChanges(garage: Garage, record: Installation) {
+	if (record.changedSlots)
+		return Object.fromEntries(
+			record.changedSlots.map((slot) => [slot, record.parts[slot] ?? null]),
+		) as Partial<Record<Slot, string | null>>;
+	if (!Object.keys(record.parts).length) return "detachAll" as const;
+	// A full record replaces every slot, including those it leaves empty.
+	const before = configurationAt(removeInstallation(garage, record.id), record.bikeId, record.at);
+	const changes: Partial<Record<Slot, string | null>> = {};
+	for (const slot of Object.keys({ ...before, ...record.parts }) as Slot[])
+		changes[slot] = record.parts[slot] ?? null;
+	return changes;
+}
+
+/** Moves one installation record to another time, keeping the parts it changed. */
+export function moveInstallation(garage: Garage, installationId: string, at: string): Garage {
+	const record = garage.installations.find((item) => item.id === installationId);
+	if (!record) return garage;
+	const changes = installationChanges(garage, record);
+	const rest = removeInstallation(garage, installationId);
+	const known = new Set(rest.installations.map((item) => item.id));
+	const moved = recordInstallation(rest, record.bikeId, at, changes);
+	// Keep the record's id unless it merged into another record at the same time.
+	return {
+		...moved,
+		installations: moved.installations.map((item) =>
+			known.has(item.id) ? item : { ...item, id: record.id },
+		),
+	};
+}
+
+const sportBikeTypes: Record<string, BikeType> = {
+	Ride: "road",
+	GravelRide: "gravel",
+	MountainBikeRide: "mtb",
+	EMountainBikeRide: "emtb",
+	EBikeRide: "emtb",
+};
+
+/**
+ * The kind of bike its outdoor rides point to, such as an MTB for mostly MountainBikeRide, or
+ * undefined with too few rides or no clear majority. Strava gear carries no type of its own.
+ */
+export function guessBikeType(
+	garage: Garage,
+	activities: StravaActivity[],
+	bikeId: string,
+): BikeType | undefined {
+	const counts = new Map<BikeType, number>();
+	let total = 0;
+	for (const activity of activities) {
+		if (isIndoorRide(activity) || assignmentFor(garage, activity)?.bikeId !== bikeId) continue;
+		const type = sportBikeTypes[activity.sport_type || activity.type];
+		if (!type) continue;
+		counts.set(type, (counts.get(type) ?? 0) + 1);
+		total++;
+	}
+	const [type, count] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? [];
+	return type && total >= 3 && count! / total >= 0.6 ? type : undefined;
+}
+
+/** The bike's saved type, or the one its rides suggest. */
+export const bikeTypeOrGuess = (garage: Garage, activities: StravaActivity[], bike: Bike) =>
+	bike.type ?? guessBikeType(garage, activities, bike.id);
 
 export function assignmentFor(garage: Garage, activity: StravaActivity): Assignment | null {
 	if (!isRide(activity)) return null;
@@ -613,12 +765,17 @@ export function partUsage(
 	activities: StravaActivity[],
 	partId: string,
 	since?: string,
+	/** Ends the count early, such as at the end of one installation period. */
+	before?: number,
 ): PartUsage {
 	const usage: PartUsage = { km: 0, hours: 0, rides: 0, skippedIndoorKm: 0, skippedIndoorRides: 0 };
 	const part = garage.parts.find((p) => p.id === partId);
 	if (!part) return usage;
 	const from = Math.max(Date.parse(part.startedAt), since ? Date.parse(since) : -Infinity);
-	const until = part.retiredAt ? Date.parse(part.retiredAt) : Infinity;
+	const until = Math.min(
+		part.retiredAt ? Date.parse(part.retiredAt) : Infinity,
+		before ?? Infinity,
+	);
 	let meters = 0;
 	let seconds = 0;
 	let skipped = 0;
@@ -798,7 +955,13 @@ export function serviceStatus(
 			km += a.distance / 1000;
 			hours += (a.moving_time || 0) / 3600;
 		}
-	const used = usageDays(garage, part, Date.parse(last), now, task.calendarDays);
+	const used = usageDays(
+		garage,
+		part,
+		Date.parse(last),
+		now,
+		countsCalendarDays(rule.method, task),
+	);
 	const ratio = Math.max(
 		task.km ? km / task.km : 0,
 		task.days ? used.days / task.days : 0,
@@ -1010,8 +1173,20 @@ export function validateGarage(value: unknown): asserts value is Garage {
 	}
 	for (const part of g.parts.filter((p) => p.retiredAt)) {
 		for (const bike of g.bikes) {
-			if (Object.values(configurationAt(g, bike.id, part.retiredAt!)).includes(part.id))
-				throw new Error("사용 종료 전에 장착된 자전거에서 부품을 먼저 분리해 주세요.");
+			if (!Object.values(configurationAt(g, bike.id, part.retiredAt!)).includes(part.id)) continue;
+			const removed = g.installations
+				.filter(
+					(record) =>
+						record.bikeId === bike.id &&
+						Date.parse(record.at) > Date.parse(part.retiredAt!) &&
+						!Object.values(record.parts).includes(part.id),
+				)
+				.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0];
+			throw new Error(
+				removed
+					? `‘${part.name}’은(는) ${new Date(removed.at).toLocaleString("ko-KR")}에 ${bike.name}에서 분리했습니다. 사용 종료 일시를 그 뒤로 정해 주세요.`
+					: `‘${part.name}’이(가) ${bike.name}에 장착되어 있습니다. 자전거 상세에서 먼저 분리하고 종료해 주세요.`,
+			);
 		}
 	}
 	for (const r of g.rules) {

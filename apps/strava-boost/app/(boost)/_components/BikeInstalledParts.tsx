@@ -3,6 +3,8 @@
 import { ChevronDown, Layers, Plus } from "lucide-react";
 import { useState } from "react";
 import {
+	bikeTypeOrGuess,
+	bikeTypes,
 	configurationAt,
 	coveredSlots,
 	type Garage,
@@ -14,7 +16,12 @@ import {
 	slotsForBike,
 } from "@/lib/equipment";
 import type { StravaActivity } from "@/types/strava";
-import { type InstallTime, InstallTimeChoice, installTimeAt } from "./InstallTimeChoice";
+import {
+	defaultInstallTime,
+	type InstallTime,
+	InstallTimeChoice,
+	installTimeAt,
+} from "./InstallTimeChoice";
 import { Modal, ModalActions } from "./Modal";
 import { PartInstallationForm } from "./PartInstallationForm";
 
@@ -49,7 +56,10 @@ export function BikeInstalledParts({
 	const installed = configurationAt(garage, bikeId, new Date().toISOString());
 	const installedCount = Object.keys(installed).length;
 	const bike = garage.bikes.find((item) => item.id === bikeId);
-	const typical = new Set(slotsForBike(bike));
+	// Until a type is saved, the bike's ride sports pick the rows, so an MTB shows its fork.
+	const typical = new Set(
+		slotsForBike(bike && { type: bikeTypeOrGuess(garage, activities, bike) }),
+	);
 	// The bike type decides the default list; a mounted part always keeps its row.
 	const visible = (Object.keys(slots) as Slot[]).filter(
 		(slot) => typical.has(slot) || installed[slot],
@@ -177,8 +187,9 @@ export function BikeInstalledParts({
 			)}
 			{!bike?.type && (
 				<p className="boost-muted boost-slot-hint">
-					기본 정보에서 자전거 종류를 고르면 포크·쇽·배터리처럼 그 자전거에 맞는 위치를 먼저 보여
-					줍니다.
+					{bike && bikeTypeOrGuess(garage, activities, bike)
+						? `라이딩 종목을 보고 ${bikeTypes[bikeTypeOrGuess(garage, activities, bike)!]}에 맞는 위치를 먼저 보여 줍니다. 기본 정보에서 종류를 저장하면 이 안내가 사라집니다.`
+						: "기본 정보에서 자전거 종류를 고르면 포크·쇽·배터리처럼 그 자전거에 맞는 위치를 먼저 보여 줍니다."}
 				</p>
 			)}
 			{partChange && (
@@ -216,7 +227,9 @@ type BulkInstallationProps = {
 function BulkInstallation({ garage, bikeId, mode, busy, save, close }: BulkInstallationProps) {
 	const presets = garage.presets.filter((preset) => preset.bikeId === bikeId);
 	const [presetId, setPresetId] = useState(presets[0]?.id ?? "");
-	const [time, setTime] = useState<InstallTime>({ mode: "now" });
+	const [time, setTime] = useState<InstallTime>(() =>
+		defaultInstallTime(garage.bikes.find((bike) => bike.id === bikeId)?.usedUntil),
+	);
 	const [error, setError] = useState("");
 	const preset = presets.find((item) => item.id === presetId);
 

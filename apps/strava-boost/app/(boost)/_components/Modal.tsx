@@ -1,7 +1,10 @@
 "use client";
 import { X } from "lucide-react";
 import { createContext, useContext, useLayoutEffect, useRef } from "react";
-export const SaveErrorContext = createContext("");
+export const SaveErrorContext = createContext<{ error: string; clear: () => void }>({
+	error: "",
+	clear: () => {},
+});
 const CancelModalContext = createContext<() => void>(() => {});
 
 export function ModalActions({ children, busy }: { children: React.ReactNode; busy: boolean }) {
@@ -38,7 +41,7 @@ export function Modal({
 }) {
 	const ref = useRef<HTMLDialogElement>(null);
 	const dirty = useRef(false);
-	const error = useContext(SaveErrorContext);
+	const { error, clear: clearError } = useContext(SaveErrorContext);
 	function requestClose() {
 		if (busy) return;
 		if ((hasChanges ?? dirty.current) && !window.confirm("작성 중인 내용을 버리고 닫을까요?"))
@@ -49,8 +52,12 @@ export function Modal({
 		const dialog = ref.current;
 		dialog?.showModal();
 		dialog?.querySelector<HTMLElement>("input,select,textarea")?.focus();
-		return () => dialog?.close();
-	}, []);
+		return () => {
+			dialog?.close();
+			// A refusal shown in this dialog should not follow the user after it closes.
+			clearError();
+		};
+	}, [clearError]);
 	return (
 		<dialog
 			ref={ref}

@@ -5,6 +5,10 @@ import {
 	type Bike,
 	type BikeType,
 	bikeTypes,
+	configurationAt,
+	type EndingPartChoice,
+	endBikeParts,
+	eventTask,
 	type Garage,
 	includableSlots,
 	kindAppliesIndoors,
@@ -29,15 +33,44 @@ type BikeFormProps = {
 	busy: boolean;
 	bike?: Bike;
 	onDirty?: (value: boolean) => void;
+	/** Prefills the end date, such as the last ride of a bike nobody rides any more. */
+	initialUsedUntil?: string;
 };
 
-export function BikeForm({ garage, save, close, busy, bike, onDirty }: BikeFormProps) {
+const endingChoices: Record<EndingPartChoice, string> = {
+	store: "보관함으로",
+	retire: "같이 사용 종료",
+	keep: "자전거와 함께 둠",
+};
+
+/** The end of the bike's last day, or now when that day is today. */
+const endOfDay = (day: string) =>
+	new Date(Math.min(Date.parse(`${day}T23:59`), Date.now())).toISOString();
+
+export function BikeForm({
+	garage,
+	save,
+	close,
+	busy,
+	bike,
+	onDirty,
+	initialUsedUntil,
+}: BikeFormProps) {
 	const [original] = useState(bike);
 	const [name, setName] = useState(bike?.name ?? "");
 	const [gear, setGear] = useState(bike?.stravaGearId ?? "");
 	const [type, setType] = useState<BikeType | "">(bike?.type ?? "");
 	const [usedFrom, setUsedFrom] = useState(bike?.usedFrom ?? "");
-	const [usedUntil, setUsedUntil] = useState(bike?.usedUntil ?? "");
+	const [usedUntil, setUsedUntil] = useState(initialUsedUntil ?? bike?.usedUntil ?? "");
+	const [ending, setEnding] = useState<Record<string, EndingPartChoice>>({});
+	// Parts still on the bike when it is newly ended: ask where each goes instead of leaving them on.
+	const endAt = usedUntil ? endOfDay(usedUntil) : "";
+	const mountedAtEnd =
+		bike && endAt && usedUntil !== (bike.usedUntil ?? "")
+			? Object.values(configurationAt(garage, bike.id, endAt)).flatMap(
+					(id) => garage.parts.find((part) => part.id === id) ?? [],
+				)
+			: [];
 	const [note, setNote] = useState(bike?.note ?? "");
 	const hasChanges =
 		name !== (original?.name ?? "") ||
@@ -45,7 +78,8 @@ export function BikeForm({ garage, save, close, busy, bike, onDirty }: BikeFormP
 		type !== (original?.type ?? "") ||
 		usedFrom !== (original?.usedFrom ?? "") ||
 		usedUntil !== (original?.usedUntil ?? "") ||
-		note !== (original?.note ?? "");
+		note !== (original?.note ?? "") ||
+		(!!initialUsedUntil && !original?.usedUntil);
 	const changedElsewhere =
 		original &&
 		bike &&
@@ -78,12 +112,23 @@ export function BikeForm({ garage, save, close, busy, bike, onDirty }: BikeFormP
 					usedUntil: usedUntil || null,
 					note: note.trim(),
 				};
+				const withParts =
+					bike && mountedAtEnd.length
+						? endBikeParts(
+								garage,
+								bike.id,
+								endAt,
+								Object.fromEntries(
+									mountedAtEnd.map((part) => [part.id, ending[part.id] ?? "store"]),
+								),
+							)
+						: garage;
 				if (
 					await save({
-						...garage,
+						...withParts,
 						bikes: bike
-							? garage.bikes.map((b) => (b.id === bike.id ? next : b))
-							: [...garage.bikes, next],
+							? withParts.bikes.map((b) => (b.id === bike.id ? next : b))
+							: [...withParts.bikes, next],
 					})
 				)
 					close();
@@ -152,6 +197,38 @@ export function BikeForm({ garage, save, close, busy, bike, onDirty }: BikeFormP
 					max={localDateTime(new Date()).slice(0, 10)}
 				/>
 			</div>
+			{mountedAtEnd.length > 0 && (
+				<fieldset className="boost-field boost-ending-parts">
+					<legend>종료일에 달려 있던 부품</legend>
+					{mountedAtEnd.map((part) => (
+						<label key={part.id} className="boost-ending-part">
+							<span>
+								{part.name}
+								<small>{kindLabels[part.kind]}</small>
+							</span>
+							<select
+								disabled={busy}
+								value={ending[part.id] ?? "store"}
+								onChange={(e) =>
+									setEnding({ ...ending, [part.id]: e.target.value as EndingPartChoice })
+								}
+							>
+								{(Object.entries(endingChoices) as [EndingPartChoice, string][]).map(
+									([value, label]) => (
+										<option key={value} value={value}>
+											{label}
+										</option>
+									),
+								)}
+							</select>
+						</label>
+					))}
+					<span className="boost-muted">
+						보관함으로 옮긴 부품은 나중에 다른 자전거에 장착할 수 있습니다. 자전거와 함께 판 부품은
+						'같이 사용 종료'를 고르세요.
+					</span>
+				</fieldset>
+			)}
 			<label className="boost-field">
 				구매·판매 메모 · 선택
 				<textarea
@@ -193,6 +270,19 @@ export function BikeForm({ garage, save, close, busy, bike, onDirty }: BikeFormP
 			{form}
 		</Modal>
 	);
+}
+
+/**
+ * A part taken off a bike later on the day it is retired is retired once it came off, so
+ * picking only the day never clashes with the detach time.
+ */
+function retireTime(value: string, periods: { end: number; current: boolean }[]) {
+	const retired = new Date(value);
+	const sameDay = periods
+		.filter((period) => !period.current && period.end > retired.getTime())
+		.map((period) => period.end)
+		.filter((end) => new Date(end).toDateString() === retired.toDateString());
+	return new Date(Math.max(retired.getTime(), ...sameDay)).toISOString();
 }
 
 export function PartForm({
@@ -248,6 +338,16 @@ export function PartForm({
 			Object.values(i.parts).includes(part.id),
 		);
 	const mounted = periods.find((period) => period.current);
+	const services = part
+		? garage.services
+				.flatMap((event) => {
+					const rule = garage.rules.find((item) => item.id === event.ruleId);
+					return rule?.targetId === part.id
+						? [{ event, name: rule.tasks ? eventTask(rule, event).name : rule.name }]
+						: [];
+				})
+				.sort((a, b) => Date.parse(b.event.at) - Date.parse(a.event.at))
+		: [];
 	const changed =
 		copying ||
 		name !== (part?.name ?? "") ||
@@ -282,7 +382,7 @@ export function PartForm({
 						initialKm: Number(initial),
 						initialHours: initialHours ? Number(initialHours) : undefined,
 						includes: keptIncludes.length ? keptIncludes : undefined,
-						retiredAt: editing && retired ? new Date(retired).toISOString() : null,
+						retiredAt: editing && retired ? retireTime(retired, periods) : null,
 						note: note.trim(),
 					};
 					if (
@@ -348,12 +448,29 @@ export function PartForm({
 				)}
 				{editing && periods.length > 0 && (
 					<details className="boost-part-history">
-						<summary>자전거별 장착 이력</summary>
-						{periods.map((period) => (
-							<p key={`${period.bikeId}:${period.start}`}>
-								{garage.bikes.find((b) => b.id === period.bikeId)?.name}:{" "}
-								{new Date(period.start).toLocaleDateString("ko-KR")} ~{" "}
-								{period.current ? "현재" : new Date(period.end).toLocaleDateString("ko-KR")}
+						<summary>자전거별 장착 이력{services.length ? " · 정비 기록" : ""}</summary>
+						{periods.map((period) => {
+							// Distance ridden in this period only, so a move between bikes reads as one story.
+							const ridden = partUsage(
+								garage,
+								activities,
+								part!.id,
+								new Date(period.start).toISOString(),
+								period.current ? undefined : period.end,
+							);
+							return (
+								<p key={`${period.bikeId}:${period.start}`}>
+									{garage.bikes.find((b) => b.id === period.bikeId)?.name}:{" "}
+									{new Date(period.start).toLocaleDateString("ko-KR")} ~{" "}
+									{period.current ? "현재" : new Date(period.end).toLocaleDateString("ko-KR")} ·{" "}
+									{ridden.km.toLocaleString("ko-KR", { maximumFractionDigits: 0 })}km
+								</p>
+							);
+						})}
+						{services.map(({ event, name }) => (
+							<p key={event.id} className="boost-muted">
+								{new Date(event.at).toLocaleDateString("ko-KR")} · {name}
+								{event.product ? ` · ${event.product}` : ""}
 							</p>
 						))}
 					</details>

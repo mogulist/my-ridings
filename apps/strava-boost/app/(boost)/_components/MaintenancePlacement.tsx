@@ -3,12 +3,13 @@
 import {
 	bikeChoices,
 	bikeStart,
+	bikeTypeOrGuess,
 	configurationAt,
 	currentPlacement,
 	type Garage,
+	mountFrom,
 	onlySlotFor,
 	type Part,
-	recordInstallation,
 	slotsForBike,
 } from "@/lib/equipment";
 import type { StravaActivity } from "@/types/strava";
@@ -62,7 +63,12 @@ export function defaultMount(
 		(bike) => slot && !configurationAt(garage, bike.id, new Date().toISOString())[slot],
 	);
 	// A fork belongs on the MTB rather than on the most-ridden road bike.
-	const free = freeBikes.find((bike) => slot && slotsForBike(bike).includes(slot)) ?? freeBikes[0];
+	// Bikes imported from Strava have no type yet, so their rides tell an MTB from a road bike.
+	const free =
+		freeBikes.find(
+			(bike) =>
+				slot && slotsForBike({ type: bikeTypeOrGuess(garage, activities, bike) }).includes(slot),
+		) ?? freeBikes[0];
 	const bikeId = free?.id ?? "";
 	return { bikeId, date: mountFloor(garage, activities, part, bikeId) };
 }
@@ -71,9 +77,7 @@ export function defaultMount(
 export function applyMount(garage: Garage, part: Part, mount: MountChoice | null) {
 	const slot = onlySlotFor(part.kind);
 	if (!mount?.bikeId || !slot) return garage;
-	return recordInstallation(garage, mount.bikeId, mountTime(part, mount.date), {
-		[slot]: part.id,
-	});
+	return mountFrom(garage, mount.bikeId, mountTime(part, mount.date), slot, part.id);
 }
 
 type MaintenancePlacementProps = {
