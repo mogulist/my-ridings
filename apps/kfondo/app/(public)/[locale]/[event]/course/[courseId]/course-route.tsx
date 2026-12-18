@@ -33,7 +33,7 @@ export async function renderCoursePage({ locale, event: slug, courseId, year }: 
   const { key, ...rest } = props;
   return (
     <EventShell>
-      <EventHeader eventTitle={props.eventName} />
+      <EventHeader eventTitle={props.eventName} eventId={slug} page="course" width="max-w-6xl" />
       <CoursePage key={key} {...rest} />
     </EventShell>
   );

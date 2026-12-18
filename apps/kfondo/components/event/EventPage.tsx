@@ -17,6 +17,7 @@ import { SingleYearTable, TrendChart } from "./TrendChart";
 import { ScrollRow } from "./ScrollRow";
 import { ReactionBar, ReactionSummary, useReactions } from "./Reactions";
 import { useFmt } from "./use-fmt";
+import { LanguageSuggestion } from "@/components/language-suggestion";
 
 const STATUS_KEYS = ["upcoming", "completed", "cancelled", "ready", "preparing", "not_collected"] as const;
 
@@ -156,6 +157,7 @@ export function EventPage({ data: realData }: { data: EventData }) {
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 pt-4 pb-28">
+      <LanguageSuggestion className="mb-2" />
       <div className="space-y-8">
         {/* 1. 요약 */}
         <header className="space-y-3 pt-2">
@@ -176,7 +178,7 @@ export function EventPage({ data: realData }: { data: EventData }) {
               <span className="text-muted-foreground">{t("nextTbd")}</span>
             )}
           </div>
-          <h1 className="text-3xl font-bold tracking-tight">{data.name}</h1>
+          <h1 id="page-title" className="text-3xl font-bold tracking-tight">{data.name}</h1>
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-base kf-num">
             <span>{fmt.date(latest.date)}</span>
             <span className="text-muted-foreground">·</span>

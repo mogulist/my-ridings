@@ -36,7 +36,7 @@ export default async function EventPage({ params }: Props) {
 
   return (
     <EventShell>
-      <EventHeader eventTitle={data.name} />
+      <EventHeader eventTitle={data.name} eventId={eventSlug} page="event" width="max-w-3xl" />
       <EventPageView data={data} />
     </EventShell>
   );

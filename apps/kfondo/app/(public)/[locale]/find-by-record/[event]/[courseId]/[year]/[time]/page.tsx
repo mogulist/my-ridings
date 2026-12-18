@@ -58,7 +58,7 @@ const ResultPage = async (props: Props) => {
   return (
     <EventShell>
       <TrackResultViewed eventId={eventId} courseId={courseId} year={year} time={time} recordScope={recordScope} />
-      <EventHeader eventTitle={eventName} />
+      <EventHeader eventTitle={eventName} eventId={eventId} page="result" width="max-w-2xl" />
       <ResultView
         eventId={eventId}
         eventName={eventName}

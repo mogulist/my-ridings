@@ -412,5 +412,19 @@
       "courseTitleLatest": "{name} {course} 코스 | K-Fondo",
       "courseDescription": "{name} {course} {year} 코스의 거리, 상승고도, 고도 프로필과 오르막을 확인하세요."
     }
+  },
+  "nav": {
+    "back": "뒤로",
+    "toEvent": "대회 페이지로",
+    "toHome": "대회 목록으로",
+    "menu": "메뉴",
+    "shareGroup": "이 페이지 공유",
+    "share": "공유하기",
+    "copyLink": "링크 복사",
+    "eventList": "대회 목록",
+    "language": "언어",
+    "changeLanguage": "언어 바꾸기",
+    "home": "K-Fondo 홈",
+    "close": "닫기"
   }
 }
