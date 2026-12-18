@@ -1,7 +1,5 @@
 import type { CourseSupplyStationRow } from "@/lib/database.types";
 import {
-  applyEnglish,
-  collectEnglishItems,
   copyAsDrafts,
   emptyDraft,
   findPreviousSupplies,
@@ -145,21 +143,3 @@ describe("insertByKm", () => {
   });
 });
 
-describe("영어 칸 채우기", () => {
-  it("비어 있는 영어 칸만 모으고, 그사이 입력된 칸은 덮어쓰지 않는다", () => {
-    const a = { ...emptyDraft(), name: "1보급소: 안동호 보트 선착장", note: "물만 제공" };
-    const b = { ...emptyDraft(), name: "2보급소", name_en: "Aid 2" };
-    const items = collectEnglishItems([a, b]);
-    expect(items.map((i) => i.id)).toEqual([`${a.key}:name`, `${a.key}:note`]);
-
-    const typed = { ...a, note_en: "Water only" };
-    const { drafts, filled } = applyEnglish([typed, b], [
-      { id: `${a.key}:name`, english: "Aid station 1: Andong Lake boat dock" },
-      { id: `${a.key}:note`, english: "Water only (AI)" },
-    ]);
-    expect(filled).toBe(1);
-    expect(drafts[0].name_en).toBe("Aid station 1: Andong Lake boat dock");
-    expect(drafts[0].note_en).toBe("Water only");
-    expect(drafts[1]).toBe(b);
-  });
-});

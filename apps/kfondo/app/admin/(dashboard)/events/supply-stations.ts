@@ -199,38 +199,3 @@ export function insertByKm(drafts: SupplyDraft[], draft: SupplyDraft): SupplyDra
   return at < 0 ? [...drafts, draft] : [...drafts.slice(0, at), draft, ...drafts.slice(at)];
 }
 
-/** 영어 칸이 비어 있고 한국어가 있는 칸만 번역 요청으로 모은다. id는 "줄키:칸" */
-export function collectEnglishItems(drafts: SupplyDraft[]) {
-  return drafts.flatMap((d) => [
-    ...(d.name.trim() && !d.name_en.trim()
-      ? [{ id: `${d.key}:name`, text: d.name, kind: "point_name" as const }]
-      : []),
-    ...(d.note.trim() && !d.note_en.trim()
-      ? [{ id: `${d.key}:note`, text: d.note, kind: "note" as const }]
-      : []),
-  ]);
-}
-
-/** 번역 결과를 채운다. 기다리는 동안 사람이 영어를 입력한 칸은 덮어쓰지 않는다 */
-export function applyEnglish(
-  drafts: SupplyDraft[],
-  results: { id: string; english: string }[],
-): { drafts: SupplyDraft[]; filled: number } {
-  const byId = new Map(results.map((r) => [r.id, r.english]));
-  let filled = 0;
-  const next = drafts.map((d) => {
-    const name = byId.get(`${d.key}:name`);
-    const note = byId.get(`${d.key}:note`);
-    const patch: Partial<SupplyDraft> = {};
-    if (name && !d.name_en.trim()) {
-      patch.name_en = name;
-      filled++;
-    }
-    if (note && !d.note_en.trim()) {
-      patch.note_en = note;
-      filled++;
-    }
-    return Object.keys(patch).length ? { ...d, ...patch } : d;
-  });
-  return { drafts: next, filled };
-}

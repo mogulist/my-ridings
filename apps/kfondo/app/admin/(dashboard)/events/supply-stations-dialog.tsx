@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Languages, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -22,12 +22,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { createClient } from "@/lib/supabase/client";
-import { suggestEnglishAction } from "@/app/actions/suggest-english";
 import type { SupplyKind } from "@/lib/database.types";
 import {
   SUPPLY_KIND_LABELS,
-  applyEnglish,
-  collectEnglishItems,
   copyAsDrafts,
   emptyDraft,
   findPreviousSupplies,
@@ -95,7 +92,6 @@ function SupplyEditor({
     sortByKm(existing).map(toDraft),
   );
   const [saving, setSaving] = useState(false);
-  const [translating, setTranslating] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
   /** 프로필 클릭으로 위치를 옮길 줄 */
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -157,34 +153,6 @@ function SupplyEditor({
     const error = found.find((i) => !i.warning);
     if (error) return showErrors ? error : null;
     return found[0] ?? null;
-  }
-
-  const englishItems = useMemo(() => collectEnglishItems(drafts), [drafts]);
-
-  async function fillEnglish() {
-    setTranslating(true);
-    try {
-      const res = await suggestEnglishAction(
-        englishItems,
-        `${year}년 ${course.name} 코스의 보급소`,
-      );
-      if (!res.ok) {
-        toast.error(res.message);
-        return;
-      }
-      // 기다리는 동안 바뀐 입력을 기준으로 채운다(그사이 사람이 입력한 칸은 그대로)
-      setDrafts((prev) => applyEnglish(prev, res.items).drafts);
-      if (res.items.length > 0) {
-        toast.success("영어 추천을 채웠습니다. 저장 전에 확인하세요.");
-      } else {
-        toast.error("번역 결과가 비어 있습니다.");
-      }
-    } catch (err) {
-      console.error(err);
-      toast.error("번역에 실패했습니다.");
-    } finally {
-      setTranslating(false);
-    }
   }
 
   async function handleSave() {
@@ -403,32 +371,15 @@ function SupplyEditor({
           })
         )}
 
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setDrafts((prev) => [...prev, emptyDraft()])}
-          >
-            <Plus className="mr-1 h-4 w-4" />
-            보급소 추가
-          </Button>
-          {/* 영어 칸이 빈 줄이 있을 때만: AI가 추천을 채우고, 저장 전에 사람이 확인한다 */}
-          {englishItems.length > 0 ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={fillEnglish}
-              disabled={translating}
-            >
-              <Languages className="mr-1 h-4 w-4" />
-              {translating
-                ? "번역 중..."
-                : `영어 칸 채우기 (${englishItems.length})`}
-            </Button>
-          ) : null}
-        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => setDrafts((prev) => [...prev, emptyDraft()])}
+        >
+          <Plus className="mr-1 h-4 w-4" />
+          보급소 추가
+        </Button>
       </div>
 
       <DialogFooter className="shrink-0 border-t pt-4">
