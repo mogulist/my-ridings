@@ -80,47 +80,64 @@ export function DotHistogram({ rows, me, dataKey, still, forceReducedMotion, com
   return (
     <div ref={wrapRef} className="relative w-full select-none">
       {rows.map((row, ri) => (
-        <HistogramBand
-          key={row.id}
-          row={row}
-          index={ri}
-          layout={layout}
-          width={width}
-          labelH={labelH}
-          compact={compact}
-          me={me && me.rowId === row.id ? me : null}
-          dimOthers={Boolean(me)}
-          dataKey={`${dataKey}-${row.id}`}
-          reduced={reduced}
-          still={still}
-          theme={resolvedTheme}
-          cursorMs={activeCursor && activeCursor.rowId === row.id ? activeCursor.ms : null}
-          windowMs={windowMs}
-          onCursor={(ms) => setCursor(ms == null ? null : { key: dataKey, rowId: row.id, ms })}
-        />
+        <div key={row.id}>
+          <HistogramBand
+            row={row}
+            index={ri}
+            layout={layout}
+            width={width}
+            labelH={labelH}
+            compact={compact}
+            me={me && me.rowId === row.id ? me : null}
+            dimOthers={Boolean(me)}
+            dataKey={`${dataKey}-${row.id}`}
+            reduced={reduced}
+            still={still}
+            theme={resolvedTheme}
+            cursorMs={activeCursor && activeCursor.rowId === row.id ? activeCursor.ms : null}
+            windowMs={windowMs}
+            onCursor={(ms) => setCursor(ms == null ? null : { key: dataKey, rowId: row.id, ms })}
+          />
+          {/* 시간축: 줄마다 같은 눈금이라 같은 시간이 세로로 맞는다. 점이 없는 줄(취소)은 생략 */}
+          {row.plotHeight > 0 ? <TimeAxis layout={layout} width={width} compact={compact} tickEvery={tickEvery} /> : null}
+        </div>
       ))}
 
-      {/* 공통 시간축 (1시간 간격) */}
-      <div className={`relative ${compact ? "h-4" : "h-6"}`} aria-hidden="true">
-        {layout?.ticks.map((t, i) =>
-          i % tickEvery === 0 ? (
-            <span
-              key={t.hour}
-              className={`absolute top-0.5 -translate-x-1/2 whitespace-nowrap text-muted-foreground kf-num ${
-                compact ? "text-[9px]" : "text-[11px]"
-              }`}
-              style={{ left: Math.max(compact ? 14 : 20, Math.min(width - (compact ? 14 : 22), t.x)) }}
-            >
-              {t.label}
-            </span>
-          ) : null,
-        )}
-      </div>
       {!still ? (
         <p className="mt-1 text-xs text-muted-foreground">
           {activeCursor ? "‹ ›로 구간을 옮기거나 다시 누르고 좌우로 움직여 보세요." : "차트를 누른 채 좌우로 움직이면 그 시간대 인원과 누적 인원이 나와요."}
         </p>
       ) : null}
+    </div>
+  );
+}
+
+function TimeAxis({
+  layout,
+  width,
+  compact,
+  tickEvery,
+}: {
+  layout: HistogramLayout | null;
+  width: number;
+  compact?: boolean;
+  tickEvery: number;
+}) {
+  return (
+    <div className={`relative ${compact ? "h-4" : "h-5"}`} aria-hidden="true">
+      {layout?.ticks.map((t, i) =>
+        i % tickEvery === 0 ? (
+          <span
+            key={t.hour}
+            className={`absolute top-0.5 -translate-x-1/2 whitespace-nowrap text-muted-foreground kf-num ${
+              compact ? "text-[9px]" : "text-[11px]"
+            }`}
+            style={{ left: Math.max(compact ? 14 : 20, Math.min(width - (compact ? 14 : 22), t.x)) }}
+          >
+            {t.label}
+          </span>
+        ) : null,
+      )}
     </div>
   );
 }
@@ -255,6 +272,20 @@ function HistogramBand({
       ctx.moveTo(layout?.padL ?? 0, baseY);
       ctx.lineTo(width - 8, baseY);
       ctx.stroke();
+      // 정시 세로선: 줄 사이에서 같은 시간을 맞춰 보게
+      if (layout) {
+        ctx.save();
+        ctx.globalAlpha = 0.7;
+        ctx.setLineDash([2, 3]);
+        ctx.beginPath();
+        for (const t of layout.ticks) {
+          if (t.x < layout.padL || t.x > width - 8) continue;
+          ctx.moveTo(Math.round(t.x) + 0.5, labelH);
+          ctx.lineTo(Math.round(t.x) + 0.5, baseY);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
       ctx.globalAlpha = alpha;
       for (const g of ["M", "F", "U"] as Gender[]) {
         ctx.fillStyle = colors[g];
@@ -364,7 +395,7 @@ function HistogramBand({
 
 
   return (
-    <div className={`relative ${index > 0 ? (compact ? "mt-1" : "mt-3") : ""}`} style={{ height }}>
+    <div className={`relative ${index > 0 ? (compact ? "mt-0.5" : "mt-2") : ""}`} style={{ height }}>
       <canvas
         ref={canvasRef}
         className={`absolute inset-0 ${still ? "" : "touch-pan-y"}`}

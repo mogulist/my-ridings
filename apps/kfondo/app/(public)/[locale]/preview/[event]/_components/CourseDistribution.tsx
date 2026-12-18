@@ -152,7 +152,7 @@ export function CourseDistribution({
         forceReducedMotion={reducedMotion}
       />
       <figcaption className="text-sm text-muted-foreground kf-num">
-        {summary} 미완주는 점에 넣지 않았어요. 점을 누르면 그 기록의 시간과 순위가 보여요(이름·배번은 없음).
+        {summary} 미완주는 점에 넣지 않았어요. 이름·배번은 보여 주지 않아요.
       </figcaption>
     </figure>
   );
