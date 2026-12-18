@@ -36,6 +36,8 @@ export type HistogramRow = {
   maxLevel: number;
   /** 칸마다 쌓인 점 수 */
   colHeights: number[];
+  /** 축 끝(endMs)을 넘어 점으로 그리지 않은 사람 수 */
+  overflow: number;
 };
 
 export type HistogramLayout = {
@@ -52,12 +54,29 @@ export type HistogramLayout = {
   rows: HistogramRow[];
 };
 
+/** 느린 쪽 0.5%는 축 범위를 정할 때 빼고 본다 */
+const TAIL_CUT = 0.005;
+
 const GENDER_ORDER: Record<Gender, number> = { M: 0, F: 1, U: 2 };
 
 export function computeHistogram(
   rows: HistogramRowInput[],
   width: number,
-  { padL = 8, padR = 8, shareUnit = true }: { padL?: number; padR?: number; shareUnit?: boolean } = {},
+  {
+    padL = 8,
+    padR = 8,
+    shareUnit = true,
+    tailCut = TAIL_CUT,
+    includeMs,
+  }: {
+    padL?: number;
+    padR?: number;
+    shareUnit?: boolean;
+    /** 느린 쪽 끝에서 축 범위에 넣지 않을 비율. 극단값 몇 명 때문에 축이 길어지지 않게 */
+    tailCut?: number;
+    /** 축에 꼭 넣을 시간(내 기록) */
+    includeMs?: number;
+  } = {},
 ): HistogramLayout | null {
   const nonEmpty = rows.filter((r) => r.pts.length > 0);
   if (nonEmpty.length === 0 || width <= padL + padR + 20) return null;
@@ -66,7 +85,13 @@ export function computeHistogram(
   let maxMs = -Infinity;
   for (const r of nonEmpty) {
     minMs = Math.min(minMs, r.pts[0].ms);
-    maxMs = Math.max(maxMs, r.pts[r.pts.length - 1].ms);
+    // 빠른 쪽은 자르지 않는다(상위권이 중요). 느린 쪽은 tailCut만큼 뺀 지점까지
+    const lastIn = Math.max(0, Math.ceil(r.pts.length * (1 - tailCut)) - 1);
+    maxMs = Math.max(maxMs, r.pts[lastIn].ms);
+  }
+  if (includeMs != null) {
+    minMs = Math.min(minMs, includeMs);
+    maxMs = Math.max(maxMs, includeMs);
   }
   const startH = Math.floor(minMs / HOUR);
   const endH = Math.max(startH + 1, Math.ceil(maxMs / HOUR));
@@ -93,10 +118,15 @@ export function computeHistogram(
   // 칸마다 사람 모으기
   const binned = rows.map((r) => {
     const bins: RiderPoint[][] = Array.from({ length: cols }, () => []);
-    for (const p of r.pts) bins[colOf(p.ms)].push(p);
+    let overflow = 0;
+    for (const p of r.pts) {
+      // 축 끝을 넘은 기록은 점으로 그리지 않고 수만 센다
+      if (p.ms >= endMs) overflow++;
+      else bins[colOf(p.ms)].push(p);
+    }
     const peak = bins.reduce((m, b) => Math.max(m, b.length), 0);
     const levelsFit = Math.max(1, Math.floor(r.plotHeight / pitch));
-    return { bins, unitNeeded: Math.max(1, Math.ceil(peak / levelsFit)), plotHeight: r.plotHeight };
+    return { bins, overflow, unitNeeded: Math.max(1, Math.ceil(peak / levelsFit)), plotHeight: r.plotHeight };
   });
 
   // 높이가 같은 줄끼리는 같은 단위를 써서 높이를 서로 비교할 수 있게 한다
@@ -106,7 +136,7 @@ export function computeHistogram(
       : b.unitNeeded,
   );
 
-  const outRows: HistogramRow[] = binned.map(({ bins }, ri) => {
+  const outRows: HistogramRow[] = binned.map(({ bins, overflow }, ri) => {
     const unit = units[ri];
     const dots: Dot[] = [];
     const colHeights: number[] = [];
@@ -133,7 +163,7 @@ export function computeHistogram(
       colHeights.push(level);
       maxLevel = Math.max(maxLevel, level);
     });
-    return { dots, unit, maxLevel, colHeights };
+    return { dots, unit, maxLevel, colHeights, overflow };
   });
 
   const ticks: HistogramLayout["ticks"] = [];

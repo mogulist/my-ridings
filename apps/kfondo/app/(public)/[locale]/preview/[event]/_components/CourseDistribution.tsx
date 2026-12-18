@@ -50,6 +50,8 @@ export function CourseDistribution({
   me,
 }: Props) {
   const narrow = useIsNarrow();
+  // 결과 페이지 휴대폰: 처음엔 내 종목만 폭 전체로(시간 해상도), 누르면 다른 종목과 같은 축으로
+  const [showAll, setShowAll] = useState(false);
   const { state, current, stale, retry } = sorted;
 
   const records = useMemo(() => {
@@ -89,6 +91,8 @@ export function CourseDistribution({
   const orderedRows = emphasisCourseId
     ? [...rows].sort((a, b) => Number(b.id === emphasisCourseId) - Number(a.id === emphasisCourseId))
     : rows;
+  const canFocus = Boolean(emphasisCourseId) && narrow && rows.filter((r) => r.plotHeight > 0).length > 1;
+  const visibleRows = canFocus && !showAll ? orderedRows.filter((r) => r.id === emphasisCourseId) : orderedRows;
 
   const effective: DevState | "ready" =
     devState !== "normal"
@@ -146,11 +150,20 @@ export function CourseDistribution({
         <span className="text-xs text-muted-foreground">높을수록 그 시간에 들어온 사람이 많아요</span>
       </div>
       <DotHistogram
-        rows={orderedRows}
+        rows={visibleRows}
         me={me ? { rowId: me.courseId, ms: me.ms, rank: me.rank } : null}
         dataKey={`${state.kind === "ready" ? state.url : ""}-${courseCount}`}
         forceReducedMotion={reducedMotion}
       />
+      {canFocus ? (
+        <button
+          type="button"
+          onClick={() => setShowAll((v) => !v)}
+          className="flex h-10 w-full items-center justify-center rounded-md border text-sm"
+        >
+          {showAll ? "내 종목만 크게 보기" : "다른 종목과 같은 시간축으로 보기"}
+        </button>
+      ) : null}
       <figcaption className="text-sm text-muted-foreground kf-num">
         {summary} 미완주는 점에 넣지 않았어요. 이름·배번은 보여 주지 않아요.
       </figcaption>

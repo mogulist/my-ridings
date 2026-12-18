@@ -210,12 +210,12 @@ export function EventPage({ data }: { data: PreviewData }) {
         {/* 4. 내 기록 찾기: 완료된 대회만. 입력하면 결과 페이지로 */}
         {!isUpcoming && findYears.length > 0 ? (
           <section aria-labelledby="s-find" id="find" className="space-y-3 rounded-lg border p-4">
-            <h2 id="s-find" className="font-semibold">
+            <h2 id="s-find" className="text-lg font-semibold">
               내 기록 찾기
             </h2>
             <form onSubmit={submit} className="space-y-3">
               {latest.courses.length > 1 ? (
-                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="종목">
+                <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="종목">
                   {findCourses.map((c) => (
                     <button
                       key={c.id}
@@ -223,7 +223,7 @@ export function EventPage({ data }: { data: PreviewData }) {
                       role="radio"
                       aria-checked={c.id === findCourseId}
                       onClick={() => setFindCourseId(c.id)}
-                      className={`h-11 rounded-md border px-4 text-sm ${
+                      className={`h-9 rounded-md border px-3 text-sm ${
                         c.id === findCourseId ? "border-foreground bg-foreground font-semibold text-background" : ""
                       }`}
                     >
@@ -240,7 +240,7 @@ export function EventPage({ data }: { data: PreviewData }) {
                   id="find-year"
                   value={findYear}
                   onChange={(e) => setFindYear(Number(e.target.value))}
-                  className="h-12 shrink-0 rounded-md border bg-background px-2 text-base kf-num"
+                  className="h-10 shrink-0 rounded-md border bg-background px-2 text-base sm:text-sm kf-num"
                 >
                   {findYears.map((e) => (
                     <option key={e.year} value={e.year}>
@@ -260,7 +260,7 @@ export function EventPage({ data }: { data: PreviewData }) {
                   onChange={(e) => setTimeInput(e.target.value)}
                   aria-invalid={inputError ? true : undefined}
                   aria-describedby={inputError ? "find-time-error" : undefined}
-                  className="h-12 min-w-0 flex-1 rounded-md border bg-background px-3 text-lg kf-num"
+                  className="h-10 min-w-0 flex-1 rounded-md border bg-background px-3 text-base sm:text-sm kf-num"
                 />
               </div>
               {inputError ? (
@@ -271,7 +271,7 @@ export function EventPage({ data }: { data: PreviewData }) {
               <button
                 type="submit"
                 disabled={navigating}
-                className="h-12 w-full rounded-md bg-emerald-600 font-semibold text-white hover:bg-emerald-700 disabled:opacity-70"
+                className="h-10 w-full rounded-md bg-emerald-600 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-70"
               >
                 {navigating ? "순위 계산 중…" : "내 순위 보기"}
               </button>

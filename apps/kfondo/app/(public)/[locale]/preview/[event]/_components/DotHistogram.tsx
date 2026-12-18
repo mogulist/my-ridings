@@ -63,8 +63,8 @@ export function DotHistogram({ rows, me, dataKey, still, forceReducedMotion, com
   }, []);
 
   const layout = useMemo(
-    () => computeHistogram(rows.map((r) => ({ pts: r.pts, plotHeight: r.plotHeight })), width),
-    [rows, width],
+    () => computeHistogram(rows.map((r) => ({ pts: r.pts, plotHeight: r.plotHeight })), width, { includeMs: me?.ms }),
+    [rows, width, me?.ms],
   );
 
   // 드래그 커서: 한 줄에만. 연도·종목이 바뀌면 지운다
@@ -420,6 +420,18 @@ function HistogramBand({
           </span>
         ) : null}
       </div>
+
+      {/* 축 끝을 넘은 기록: 점 대신 수만 */}
+      {hl && hl.overflow > 0 && layout ? (
+        <span
+          className={`pointer-events-none absolute right-2 whitespace-nowrap text-muted-foreground kf-num ${
+            compact ? "text-[9px]" : "text-[11px]"
+          }`}
+          style={{ bottom: 4 }}
+        >
+          {Math.round(layout.endMs / 3600000)}시간 넘음 {hl.overflow.toLocaleString("ko-KR")}명 →
+        </span>
+      ) : null}
 
       {/* 내 점 */}
       {meGeom && me ? (
