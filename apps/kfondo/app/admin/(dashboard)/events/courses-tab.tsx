@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Pencil, Trash2 } from "lucide-react";
+import { GlassWater, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -27,7 +27,8 @@ import { useRouter } from "next/navigation";
 import { revalidateHomePage, revalidateEventPage } from "@/app/actions/revalidate";
 import { toast } from "sonner";
 import { CourseFormDialog } from "./course-form-dialog";
-import type { EventEditionWithCourses } from "./types";
+import { SupplyStationsDialog } from "./supply-stations-dialog";
+import type { CourseWithSupplies, EventEditionWithCourses } from "./types";
 import type { CourseRow } from "@/lib/database.types";
 
 type CoursesTabProps = {
@@ -39,8 +40,12 @@ export function CoursesTab({ eventSlug, editions }: CoursesTabProps) {
   const router = useRouter();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingCourse, setEditingCourse] = useState<CourseRow | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<CourseRow | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<CourseWithSupplies | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [supplyTarget, setSupplyTarget] = useState<{
+    course: CourseWithSupplies;
+    year: number;
+  } | null>(null);
 
   const sortedEditions = [...editions].sort((a, b) => b.year - a.year);
 
@@ -109,13 +114,14 @@ export function CoursesTab({ eventSlug, editions }: CoursesTabProps) {
                     <TableHead>고도 (m)</TableHead>
                     <TableHead>접수 인원</TableHead>
                     <TableHead className="w-[72px] text-center">KOM</TableHead>
+                    <TableHead className="w-[96px]">보급소</TableHead>
                     <TableHead className="w-[100px]">작업</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {edition.courses.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={7} className="text-center text-muted-foreground">
+                      <TableCell colSpan={8} className="text-center text-muted-foreground">
                         코스가 없습니다.
                       </TableCell>
                     </TableRow>
@@ -138,6 +144,17 @@ export function CoursesTab({ eventSlug, editions }: CoursesTabProps) {
                         <TableCell>{course.registered_count}명</TableCell>
                         <TableCell className="text-center text-muted-foreground">
                           {course.has_kom ? "○" : "—"}
+                        </TableCell>
+                        <TableCell>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setSupplyTarget({ course, year: edition.year })}
+                            aria-label={`${edition.year}년 ${course.name} 보급소 편집`}
+                          >
+                            <GlassWater className="mr-1 h-4 w-4" />
+                            {course.course_supply_stations?.length ?? 0}곳
+                          </Button>
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-2">
@@ -182,6 +199,18 @@ export function CoursesTab({ eventSlug, editions }: CoursesTabProps) {
         }}
       />
 
+      <SupplyStationsDialog
+        open={Boolean(supplyTarget)}
+        onOpenChange={(open) => !open && setSupplyTarget(null)}
+        editions={sortedEditions}
+        target={supplyTarget}
+        onSaved={async () => {
+          // 보급소는 대회·코스 페이지에만 보인다. 홈은 다시 만들지 않는다
+          await revalidateEventPage(eventSlug);
+          router.refresh();
+        }}
+      />
+
       <AlertDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
@@ -189,7 +218,12 @@ export function CoursesTab({ eventSlug, editions }: CoursesTabProps) {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>코스 삭제</AlertDialogTitle>
-            <AlertDialogDescription>이 코스를 삭제하시겠습니까?</AlertDialogDescription>
+            <AlertDialogDescription>
+              이 코스를 삭제하시겠습니까?
+              {deleteTarget?.course_supply_stations?.length
+                ? ` 보급소 ${deleteTarget.course_supply_stations.length}곳도 함께 삭제됩니다.`
+                : ""}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>취소</AlertDialogCancel>

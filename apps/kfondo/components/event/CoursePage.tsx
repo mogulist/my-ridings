@@ -151,7 +151,7 @@ export function CoursePage({
         km: s.km,
         name: s.name,
         eleM: eleAt(s.km),
-        kind: `${t("supply")} · ${tp(`supplyKind.${s.kind}`)}${s.cutoff ? ` · ${tp("cutoff", { v0: s.cutoff })}` : ""}`,
+        kind: `${t("supply")} · ${tp(`supplyKind.${s.kind}`)}${s.cutoff ? ` · ${tp("cutoff", { v0: s.cutoff })}` : ""}${s.note ? ` · ${s.note}` : ""}`,
         fake: s.isFake,
       })),
       { km: profile.totalKm, name: t("finish"), eleM: profile.ele[profile.ele.length - 1], kind: "", fake: false },

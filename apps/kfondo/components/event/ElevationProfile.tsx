@@ -278,7 +278,17 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact 
             const open = openSupply === s.id;
             return (
               <g key={s.id}>
-                <line x1={x} x2={x} y1={TOP} y2={geom.base} stroke="var(--kf-fake)" strokeDasharray="2 3" pointerEvents="none" />
+                {/* 예시 데이터만 노란 점선, 실제 보급소는 회색 점선 */}
+                <line
+                  x1={x}
+                  x2={x}
+                  y1={TOP}
+                  y2={geom.base}
+                  stroke={s.isFake ? "var(--kf-fake)" : undefined}
+                  className={s.isFake ? undefined : "stroke-muted-foreground/60"}
+                  strokeDasharray="2 3"
+                  pointerEvents="none"
+                />
                 <path
                   d={`M${x - 5},${top} L${x + 5},${top} L${x + 3.5},${top + 9} L${x - 3.5},${top + 9} Z`}
                   className={open ? "fill-foreground stroke-foreground" : "fill-background stroke-foreground"}
@@ -331,6 +341,7 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact 
           <span className="text-muted-foreground">
             {t(`supplyKind.${supplyOpen.kind}`)}
             {supplyOpen.cutoff ? ` · ${t("cutoff", { v0: supplyOpen.cutoff })}` : ""}
+            {supplyOpen.note ? ` · ${supplyOpen.note}` : ""}
           </span>
           {supplyOpen.isFake ? <span className="kf-fake-tag">{t("fake")}</span> : null}
         </p>

@@ -32,6 +32,11 @@ export function localizeEvent(event: Event, locale: Locale): Event {
             originalName: course.originalName ?? course.name,
             name:
               translated(course.originalName ?? course.name, course.nameEn, locale) ?? course.name,
+            supplies: course.supplies?.map((s) => ({
+              ...s,
+              name: translated(s.name, s.nameEn, locale) ?? s.name,
+              note: translated(s.note, s.noteEn, locale),
+            })),
           })),
         },
       ]),

@@ -7,14 +7,34 @@ import type { Locale } from "@/i18n/routing";
 
 import { supabase, isSupabaseEnabled } from "../supabase";
 import type { Event, EventYearDetail, RaceCategory } from "../types";
-import type { EventRow, EventEditionRow, CourseRow } from "../database.types";
+import type {
+  EventRow,
+  EventEditionRow,
+  CourseRow,
+  CourseSupplyStationRow,
+} from "../database.types";
 
 // DB Row들을 조합하여 Event 객체로 변환
 type EventWithRelations = EventRow & {
   event_editions: (EventEditionRow & {
-    courses: CourseRow[];
+    // 보급소는 대회 단건 조회에서만 함께 불러온다
+    courses: (CourseRow & { course_supply_stations?: CourseSupplyStationRow[] })[];
   })[];
 };
+
+function mapSupply(row: CourseSupplyStationRow) {
+  return {
+    id: row.id,
+    name: row.name,
+    nameEn: row.name_en?.trim() || undefined,
+    km: row.km,
+    kind: row.kind,
+    cutoff: row.cutoff?.trim() || undefined,
+    note: row.note?.trim() || undefined,
+    noteEn: row.note_en?.trim() || undefined,
+    sourceUrl: row.source_url?.trim() || undefined,
+  };
+}
 
 function mapRowToEvent(row: EventWithRelations): Event {
   // yearDetails 객체 재구성
@@ -46,6 +66,9 @@ function mapRowToEvent(row: EventWithRelations): Event {
           rideWithGpsUrl: course.ride_with_gps_url?.trim() || undefined,
           gpxBlobUrl: course.gpx_blob_url?.trim() || undefined,
           hasKom: course.has_kom === true,
+          supplies: course.course_supply_stations
+            ? [...course.course_supply_stations].sort((a, b) => a.km - b.km).map(mapSupply)
+            : undefined,
         })) || []
       ).sort((a, b) => (COURSE_TYPE_ORDER[a.id] ?? 99) - (COURSE_TYPE_ORDER[b.id] ?? 99));
 
@@ -136,7 +159,7 @@ export async function getEventById(
 
   const { data, error } = await supabase
     .from("events")
-    .select("*, event_editions(*, courses(*))")
+    .select("*, event_editions(*, courses(*, course_supply_stations(*)))")
     .eq("slug", eventSlug) // id 대신 slug로 조회
     .single();
 

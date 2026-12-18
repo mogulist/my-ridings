@@ -1,0 +1,340 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { createClient } from "@/lib/supabase/client";
+import type { SupplyKind } from "@/lib/database.types";
+import {
+  SUPPLY_KIND_LABELS,
+  copyAsDrafts,
+  emptyDraft,
+  findPreviousSupplies,
+  planSave,
+  sortByKm,
+  toDraft,
+  validateDrafts,
+  type SupplyDraft,
+} from "./supply-stations";
+import type { CourseWithSupplies, EventEditionWithCourses } from "./types";
+
+type Props = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  editions: EventEditionWithCourses[];
+  /** 편집할 코스와 그 코스의 연도 */
+  target: { course: CourseWithSupplies; year: number } | null;
+  onSaved: () => Promise<void> | void;
+};
+
+export function SupplyStationsDialog({
+  open,
+  onOpenChange,
+  editions,
+  target,
+  onSaved,
+}: Props) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="flex max-h-[85dvh] min-h-0 max-w-3xl flex-col gap-4 overflow-hidden">
+        {/* 창을 닫으면 내용이 사라지므로, 열 때마다 저장된 값으로 새로 시작한다 */}
+        {target ? (
+          <SupplyEditor
+            key={target.course.id}
+            course={target.course}
+            year={target.year}
+            editions={editions}
+            onClose={() => onOpenChange(false)}
+            onSaved={onSaved}
+          />
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function SupplyEditor({
+  course,
+  year,
+  editions,
+  onClose,
+  onSaved,
+}: {
+  course: CourseWithSupplies;
+  year: number;
+  editions: EventEditionWithCourses[];
+  onClose: () => void;
+  onSaved: () => Promise<void> | void;
+}) {
+  const existing = useMemo(() => course.course_supply_stations ?? [], [course]);
+  const [drafts, setDrafts] = useState<SupplyDraft[]>(() =>
+    sortByKm(existing).map(toDraft),
+  );
+  const [saving, setSaving] = useState(false);
+  const [showErrors, setShowErrors] = useState(false);
+
+  const previous = useMemo(
+    () => findPreviousSupplies(editions, year, course),
+    [editions, year, course],
+  );
+
+  const issues = useMemo(
+    () => validateDrafts(drafts, course.distance),
+    [drafts, course.distance],
+  );
+  const errors = issues.filter((i) => !i.warning);
+
+  function update(key: string, patch: Partial<SupplyDraft>) {
+    setDrafts((prev) =>
+      prev.map((d) => (d.key === key ? { ...d, ...patch } : d)),
+    );
+  }
+
+  function issueFor(key: string, field: "name" | "km" | "cutoff") {
+    const found = issues.filter((i) => i.key === key && i.field === field);
+    const error = found.find((i) => !i.warning);
+    if (error) return showErrors ? error : null;
+    return found[0] ?? null;
+  }
+
+  async function handleSave() {
+    if (errors.length > 0) {
+      setShowErrors(true);
+      toast.error("입력을 확인하세요.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const supabase = createClient();
+      const { upserts, deleteIds } = planSave(course.id, drafts, existing);
+      if (upserts.length > 0) {
+        const { error } = await supabase
+          .from("course_supply_stations")
+          .upsert(upserts as never, { onConflict: "id" });
+        if (error) throw error;
+      }
+      if (deleteIds.length > 0) {
+        const { error } = await supabase
+          .from("course_supply_stations")
+          .delete()
+          .in("id", deleteIds);
+        if (error) throw error;
+      }
+      toast.success("보급소가 저장되었습니다.");
+      await onSaved();
+      onClose();
+    } catch (err) {
+      console.error(err);
+      toast.error("저장에 실패했습니다.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <DialogHeader className="shrink-0">
+        <DialogTitle>
+          보급소 · {year}년 {course.name}
+        </DialogTitle>
+        <DialogDescription>
+          주최 측 안내의 km를 그대로 입력합니다. 코스 거리 {course.distance}km.
+          저장하면 km 순으로 정렬됩니다.
+        </DialogDescription>
+      </DialogHeader>
+
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-1 pb-1">
+        {drafts.length === 0 ? (
+          <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
+            <p>등록된 보급소가 없습니다.</p>
+            {previous ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setDrafts(copyAsDrafts(previous.rows))}
+              >
+                {previous.year}년 보급소 {previous.rows.length}곳 불러오기
+              </Button>
+            ) : null}
+          </div>
+        ) : (
+          drafts.map((d, i) => {
+            const nameIssue = issueFor(d.key, "name");
+            const kmIssue = issueFor(d.key, "km");
+            const cutoffIssue = issueFor(d.key, "cutoff");
+            return (
+              <div key={d.key} className="space-y-3 rounded-lg border p-3">
+                <div className="grid grid-cols-[88px_1fr_96px_88px_36px] items-start gap-2">
+                  <Field label="km *" issue={kmIssue}>
+                    <Input
+                      type="number"
+                      inputMode="decimal"
+                      step={0.1}
+                      min={0}
+                      value={d.km}
+                      onChange={(e) => update(d.key, { km: e.target.value })}
+                      aria-label={`${i + 1}번 보급소 km`}
+                    />
+                  </Field>
+                  <Field label="이름 *" issue={nameIssue}>
+                    <Input
+                      value={d.name}
+                      placeholder="예: 구룡령 보급소"
+                      onChange={(e) => update(d.key, { name: e.target.value })}
+                    />
+                  </Field>
+                  <Field label="종류">
+                    <Select
+                      value={d.kind}
+                      onValueChange={(v) =>
+                        update(d.key, { kind: v as SupplyKind })
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(Object.keys(SUPPLY_KIND_LABELS) as SupplyKind[]).map(
+                          (k) => (
+                            <SelectItem key={k} value={k}>
+                              {SUPPLY_KIND_LABELS[k]}
+                            </SelectItem>
+                          ),
+                        )}
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                  <Field label="컷오프" issue={cutoffIssue}>
+                    <Input
+                      value={d.cutoff}
+                      placeholder="11:30"
+                      inputMode="numeric"
+                      onChange={(e) =>
+                        update(d.key, { cutoff: e.target.value })
+                      }
+                    />
+                  </Field>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="mt-6 text-destructive hover:text-destructive"
+                    onClick={() =>
+                      setDrafts((prev) => prev.filter((x) => x.key !== d.key))
+                    }
+                    aria-label={`${i + 1}번 보급소 삭제`}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <Field label="이름 (영어)">
+                    <Input
+                      lang="en"
+                      value={d.name_en}
+                      placeholder="Guryongnyeong aid station"
+                      onChange={(e) =>
+                        update(d.key, { name_en: e.target.value })
+                      }
+                    />
+                  </Field>
+                  <Field label="출처 링크">
+                    <Input
+                      type="url"
+                      value={d.source_url}
+                      placeholder="https://..."
+                      onChange={(e) =>
+                        update(d.key, { source_url: e.target.value })
+                      }
+                    />
+                  </Field>
+                  <Field label="메모">
+                    <Input
+                      value={d.note}
+                      onChange={(e) => update(d.key, { note: e.target.value })}
+                    />
+                  </Field>
+                  <Field label="메모 (영어)">
+                    <Input
+                      lang="en"
+                      value={d.note_en}
+                      onChange={(e) =>
+                        update(d.key, { note_en: e.target.value })
+                      }
+                    />
+                  </Field>
+                </div>
+              </div>
+            );
+          })
+        )}
+
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => setDrafts((prev) => [...prev, emptyDraft()])}
+        >
+          <Plus className="mr-1 h-4 w-4" />
+          보급소 추가
+        </Button>
+      </div>
+
+      <DialogFooter className="shrink-0 border-t pt-4">
+        <Button type="button" variant="outline" onClick={onClose}>
+          취소
+        </Button>
+        <Button type="button" onClick={handleSave} disabled={saving}>
+          {saving ? "저장 중..." : "저장"}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+function Field({
+  label,
+  issue,
+  children,
+}: {
+  label: string;
+  issue?: { message: string; warning?: boolean } | null;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="space-y-1">
+      <Label className="text-xs text-muted-foreground">{label}</Label>
+      {children}
+      {issue ? (
+        <p
+          className={
+            issue.warning
+              ? "text-xs text-amber-600"
+              : "text-xs text-destructive"
+          }
+        >
+          {issue.message}
+        </p>
+      ) : null}
+    </div>
+  );
+}

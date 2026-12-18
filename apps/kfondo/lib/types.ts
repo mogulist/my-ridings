@@ -92,6 +92,22 @@ export type RaceCategory = {
   gpxBlobUrl?: string;
   /** 에디션에 KOM Blob이 있을 때 이 코스에만 [전체/KOM] 노출 */
   hasKom?: boolean;
+  /** 그해 이 코스의 보급소(km 순). 대회 단건 조회에서만 채운다 */
+  supplies?: SupplyStation[];
+};
+
+/** 코스 보급소. 위치는 km, 지도 좌표는 화면에서 GPX로 계산한다 */
+export type SupplyStation = {
+  id: string;
+  name: string;
+  nameEn?: string;
+  km: number;
+  kind: "water" | "snack" | "meal";
+  /** 통과 제한 시각 "HH:MM" */
+  cutoff?: string;
+  note?: string;
+  noteEn?: string;
+  sourceUrl?: string;
 };
 
 // 연도별 대회 정보

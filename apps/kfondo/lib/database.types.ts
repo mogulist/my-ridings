@@ -171,10 +171,58 @@ export type Database = {
           updated_at?: string;
         };
       };
+      course_supply_stations: {
+        Row: {
+          id: string;
+          course_id: string;
+          name: string;
+          name_en: string | null;
+          km: number;
+          kind: SupplyKind;
+          cutoff: string | null;
+          note: string | null;
+          note_en: string | null;
+          source_url: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          course_id: string;
+          name: string;
+          name_en?: string | null;
+          km: number;
+          kind: SupplyKind;
+          cutoff?: string | null;
+          note?: string | null;
+          note_en?: string | null;
+          source_url?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          course_id?: string;
+          name?: string;
+          name_en?: string | null;
+          km?: number;
+          kind?: SupplyKind;
+          cutoff?: string | null;
+          note?: string | null;
+          note_en?: string | null;
+          source_url?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+      };
     };
   };
 };
 
+/** 보급소 종류: 물, 간식, 식사 */
+export type SupplyKind = "water" | "snack" | "meal";
+
 export type EventRow = Database["public"]["Tables"]["events"]["Row"];
 export type EventEditionRow = Database["public"]["Tables"]["event_editions"]["Row"];
 export type CourseRow = Database["public"]["Tables"]["courses"]["Row"];
+export type CourseSupplyStationRow = Database["public"]["Tables"]["course_supply_stations"]["Row"];

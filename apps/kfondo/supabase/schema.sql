@@ -4,6 +4,7 @@
 
 -- 기존 테이블 삭제 (초기화)
 DROP TABLE IF EXISTS records; -- Phase 3에서 제거됨
+DROP TABLE IF EXISTS course_supply_stations;
 DROP TABLE IF EXISTS courses;
 DROP TABLE IF EXISTS event_editions;
 DROP TABLE IF EXISTS events;
@@ -101,3 +102,28 @@ ALTER TABLE public.events ADD COLUMN IF NOT EXISTS meta_description_en text;
 ALTER TABLE public.event_editions ADD COLUMN IF NOT EXISTS comment_en text;
 ALTER TABLE public.event_editions ADD COLUMN IF NOT EXISTS notice_en text;
 ALTER TABLE public.courses ADD COLUMN IF NOT EXISTS name_en text;
+
+-- 5. 코스별 보급소 (위치는 km, 좌표는 화면에서 GPX로 계산)
+-- 관리자 쓰기 정책은 admin_schema.sql에 있다.
+CREATE TABLE course_supply_stations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  course_id UUID NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+  name_en TEXT,
+  km DOUBLE PRECISION NOT NULL CHECK (km >= 0),
+  kind TEXT NOT NULL CHECK (kind IN ('water', 'snack', 'meal')),
+  cutoff TEXT CHECK (cutoff ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'), -- 통과 제한 시각 "HH:MM"
+  note TEXT,
+  note_en TEXT,
+  source_url TEXT, -- 주최 측 안내 출처
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX idx_course_supply_stations_course_km ON course_supply_stations(course_id, km);
+CREATE TRIGGER update_course_supply_stations_updated_at BEFORE UPDATE ON course_supply_stations FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+ALTER TABLE course_supply_stations ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Allow public read access on course_supply_stations" ON course_supply_stations FOR SELECT USING (true);
+-- 테이블 권한: anon은 공개 읽기, authenticated는 관리자 화면(실제 쓰기는 RLS의 is_admin()으로 제한)
+REVOKE ALL ON course_supply_stations FROM anon, authenticated;
+GRANT SELECT ON course_supply_stations TO anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON course_supply_stations TO authenticated;

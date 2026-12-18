@@ -2,10 +2,16 @@ import type {
   EventRow,
   EventEditionRow,
   CourseRow,
+  CourseSupplyStationRow,
 } from "@/lib/database.types";
 
+/** 어드민 화면의 코스: 보급소를 함께 불러온다 */
+export type CourseWithSupplies = CourseRow & {
+  course_supply_stations?: CourseSupplyStationRow[];
+};
+
 export type EventEditionWithCourses = EventEditionRow & {
-  courses: CourseRow[];
+  courses: CourseWithSupplies[];
 };
 
 export type EventWithEditions = EventRow & {
