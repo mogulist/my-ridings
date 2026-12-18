@@ -11,7 +11,8 @@ export function invalidatePublicEvent(slug: string) {
   if (!/^[a-z0-9][a-z0-9-]*$/i.test(slug)) throw new Error("Invalid event slug");
   revalidateTag(`event-${slug}`, { expire: 0 });
   for (const locale of ["ko", "en"]) {
-    revalidatePath(`/${locale}/${slug}`);
+    // "layout": 대회 페이지와 그 아래 코스 페이지(/course/...)를 함께
+    revalidatePath(`/${locale}/${slug}`, "layout");
     revalidatePath(`/${locale}/find-by-record/${slug}`, "layout");
   }
   invalidatePublicHome();

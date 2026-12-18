@@ -1,0 +1,523 @@
+"use client";
+
+import { ChevronLeft, ChevronRight, MapIcon, X } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { useEffect, useMemo, useState, useTransition } from "react";
+import { Link, useRouter } from "@/i18n/navigation";
+import type { CourseProfile } from "@/lib/event/course-profile";
+import { formatGrade, formatKm, formatM } from "@/lib/event/format";
+import type { EventCourse } from "@/lib/event/load-event-data";
+import { coursePath, eventPath } from "@/lib/event/routes";
+import { AreaEmpty, AreaError, FakeDataNotice, Skeleton } from "./AreaState";
+import { FAKE_COURSE, fakeOlderYears } from "@/lib/event/dev-fake";
+import { DevStateSwitch, useDevMany, useDevState } from "./DevStateSwitch";
+import { ElevationProfile } from "./ElevationProfile";
+import { GradeLegend } from "./GradeLegend";
+import { CourseMap } from "./CourseMap";
+import { ScrollRow } from "./ScrollRow";
+
+type Props = {
+  eventId: string;
+  eventName: string;
+  course: EventCourse;
+  /** 종목 탭. years: 그 종목이 열린 연도(없는 해를 고르면 최신으로) */
+  courses: { id: string; name: string; years?: number[] }[];
+  /** 이 코스가 열린 연도들(최신이 먼저) */
+  years: CourseYear[];
+  selectedYear: number;
+  isLatest: boolean;
+  profile: CourseProfile | null;
+};
+
+export type CourseYear = {
+  year: number;
+  distanceKm: number;
+  elevationM: number | null;
+  cancelled: boolean;
+  notice?: string;
+  /** 바로 이전 대회 대비 코스가 바뀐 정도. 안 바뀌었으면 null */
+  changed: { fromYear: number; dKm: number; dEle: number } | null;
+};
+
+const signed = (v: number, fmt: (n: number) => string) => `${v >= 0 ? "+" : "-"}${fmt(Math.abs(v))}`;
+
+type Selection = { key: string; fromKm: number; toKm: number; title: string; detail: string };
+type Stop = { km: number; name: string; eleM: number; kind: string; fake: boolean };
+
+
+function useIsDesktop() {
+  const [desktop, setDesktop] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const update = () => setDesktop(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+  return desktop;
+}
+
+export function CoursePage({
+  eventId,
+  eventName,
+  course,
+  courses: realCourses,
+  years: realYears,
+  selectedYear,
+  isLatest,
+  profile: realProfile,
+}: Props) {
+  const t = useTranslations("eventUi.course");
+  const tp = useTranslations("eventUi.profile");
+  const cat = (c: string) => (c === "HC" ? "HC" : t("category", { v0: c }));
+  // 개발용 가짜 데이터: 세 번째 종목과 2016년부터의 연도(가장 오래된 해를 복사)
+  const [many, setMany] = useDevMany();
+  const courses = useMemo(
+    () => (many && !realCourses.some((c) => c.id === FAKE_COURSE.id) ? [...realCourses, FAKE_COURSE] : realCourses),
+    [many, realCourses],
+  );
+  const years = useMemo(() => {
+    if (!many) return realYears;
+    const oldest = realYears[realYears.length - 1];
+    const extra = fakeOlderYears(realYears.map((y) => y.year)).map((year) => ({
+      ...oldest,
+      year,
+      cancelled: false,
+      notice: undefined,
+      changed: null,
+    }));
+    return [...realYears, ...extra];
+  }, [many, realYears]);
+  const yearInfo = years.find((y) => y.year === selectedYear) ?? years[0];
+  // 다른 종목으로 갈 때 같은 연도를 유지한다. 그 종목에 그해가 없으면 최신 코스로
+  const courseHref = (c: Props["courses"][number]) =>
+    coursePath(eventId, c.id, !isLatest && (!c.years || c.years.includes(selectedYear)) ? selectedYear : undefined);
+  const router = useRouter();
+  const [refreshing, startRefresh] = useTransition();
+  const { dev, setDev, stateFor, clear } = useDevState();
+  const isDesktop = useIsDesktop();
+  const [tab, setTab] = useState<"climbs" | "stops">("climbs");
+  const [selected, setSelected] = useState<Selection | null>(null);
+  const [scrub, setScrub] = useState<number | null>(null);
+  const [mapOpen, setMapOpen] = useState(false);
+
+  const profileState = stateFor("profile");
+  const poiState = stateFor("pois");
+  // 개발 스위치 '빈 값'을 정상·보급소에 걸면 그 표시만 빠진다
+  const profile = useMemo(
+    () => (realProfile && poiState === "empty" ? { ...realProfile, summits: [], supplies: [] } : realProfile),
+    [realProfile, poiState],
+  );
+
+  const stops = useMemo<Stop[]>(() => {
+    if (!profile) return [];
+    const eleAt = (km: number) => profile.ele[Math.min(profile.ele.length - 1, Math.round(km / 0.1))];
+    return [
+      { km: 0, name: t("start"), eleM: profile.ele[0], kind: "", fake: false },
+      ...profile.summits.map((s) => ({ km: s.km, name: s.name, eleM: s.eleM, kind: t("summit"), fake: s.isFake })),
+      ...profile.supplies.map((s) => ({
+        km: s.km,
+        name: s.name,
+        eleM: eleAt(s.km),
+        kind: `${t("supply")} · ${tp(`supplyKind.${s.kind}`)}${s.cutoff ? ` · ${tp("cutoff", { v0: s.cutoff })}` : ""}`,
+        fake: s.isFake,
+      })),
+      { km: profile.totalKm, name: t("finish"), eleM: profile.ele[profile.ele.length - 1], kind: "", fake: false },
+    ].sort((a, b) => a.km - b.km);
+  }, [profile, t, tp]);
+
+  const gainBetween = (fromKm: number, toKm: number) => {
+    if (!profile) return 0;
+    const a = Math.round(fromKm / 0.1);
+    const b = Math.min(profile.ele.length - 1, Math.round(toKm / 0.1));
+    let gain = 0;
+    for (let i = a + 1; i <= b; i++) {
+      const d = profile.ele[i] - profile.ele[i - 1];
+      if (d > 0) gain += d;
+    }
+    return gain;
+  };
+
+  const toggle = (sel: Selection) => setSelected((cur) => (cur?.key === sel.key ? null : sel));
+
+  const retryProfile = () => {
+    clear("profile");
+    startRefresh(() => router.refresh());
+  };
+
+  const highlight: [number, number] | null = profile && scrub != null ? [profile.lat[scrub], profile.lng[scrub]] : null;
+  const range = selected ? { fromKm: selected.fromKm, toKm: selected.toKm } : null;
+
+  const map = profile ? (
+    <CourseMap
+      lat={profile.lat}
+      lng={profile.lng}
+      highlight={highlight}
+      range={range}
+      forceFail={dev.mapFail}
+      rideWithGpsUrl={profile.rideWithGpsUrl}
+      stravaUrl={profile.stravaUrl}
+    />
+  ) : null;
+
+  const infoLine = (
+    <div className="flex min-h-11 items-center gap-2 py-1 text-sm kf-num" aria-live="polite">
+      {scrub != null && profile ? (
+        <>
+          <span className="font-semibold">{formatKm(profile.km[scrub])}</span>
+          <span>{formatM(profile.ele[scrub])}</span>
+          <span>{t("grade", { v0: formatGrade(profile.grade[scrub]) })}</span>
+        </>
+      ) : selected ? (
+        <>
+          <span className="min-w-0 flex-1 leading-tight">
+            <span className="block font-semibold">{selected.title}</span>
+            <span className="block text-xs text-muted-foreground">{selected.detail}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setSelected(null)}
+            className="-mr-2 flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
+            aria-label={t("clearSelection")}
+          >
+            <X className="size-4" />
+          </button>
+        </>
+      ) : (
+        <span className="text-muted-foreground">
+          {yearInfo.cancelled ? t("cancelledPlanned", { v0: selectedYear }) : t("infoHint")}
+        </span>
+      )}
+    </div>
+  );
+
+  return (
+    <main className="mx-auto w-full max-w-6xl px-4 pb-28">
+      {/* 제목: 스크롤하면 올라간다 */}
+      <div className="space-y-2 pt-3 pb-1">
+        <Link href={eventPath(eventId)} className="-ml-1 inline-flex h-9 items-center gap-0.5 text-sm text-muted-foreground hover:text-foreground">
+          <ChevronLeft className="size-4" aria-hidden />
+          {eventName}
+        </Link>
+        <h1 className="text-2xl font-bold tracking-tight">{t("title", { v0: course.name })}</h1>
+        {/* 종목: 제목 아래 밑줄 탭. 연도(칩)보다 한 단계 위. 넘치면 좌우로 민다 */}
+        {courses.length > 1 ? (
+          <ScrollRow as="nav" aria-label={t("courseAria")} selectedKey={course.id} className="gap-4 border-b pb-0">
+            {courses.map((c) => (
+              <Link
+                key={c.id}
+                href={courseHref(c)}
+                aria-current={c.id === course.id ? "page" : undefined}
+                className={`-mb-px flex h-10 shrink-0 items-center border-b-2 px-1 text-sm whitespace-nowrap ${
+                  c.id === course.id
+                    ? "border-foreground font-semibold text-foreground"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {c.name}
+              </Link>
+            ))}
+          </ScrollRow>
+        ) : null}
+        {/* 연도: 코스와 보급소는 해마다 바뀔 수 있다. 최신이 먼저 */}
+        {years.length > 1 ? (
+          <ScrollRow as="nav" aria-label={t("yearAria")} selectedKey={selectedYear}>
+            {years.map((y, i) => {
+              const sel = y.year === selectedYear;
+              return (
+                <Link
+                  key={y.year}
+                  href={coursePath(eventId, course.id, i === 0 ? undefined : y.year)}
+                  aria-current={sel ? "page" : undefined}
+                  className={`flex h-9 shrink-0 items-center gap-1 rounded-md border px-3 text-sm kf-num ${
+                    sel ? "border-foreground bg-foreground font-semibold text-background" : ""
+                  }`}
+                >
+                  {y.year}
+                  {y.cancelled || y.changed ? (
+                    <span className={`text-xs font-normal ${sel ? "opacity-80" : "text-muted-foreground"}`}>
+                      {y.cancelled ? t("cancelled") : t("changed")}
+                    </span>
+                  ) : null}
+                </Link>
+              );
+            })}
+          </ScrollRow>
+        ) : null}
+
+        <p className="flex flex-wrap gap-x-2 text-sm text-muted-foreground kf-num">
+          <span className="font-semibold text-foreground">{selectedYear}</span>
+          <span className="text-foreground">{formatKm(yearInfo.distanceKm)}</span>
+          <span className="text-foreground">↑{yearInfo.elevationM ? formatM(yearInfo.elevationM) : t("noInfo")}</span>
+          {yearInfo.changed ? (
+            <span>
+              ·{" "}
+              {t("changedFrom", {
+                v0: yearInfo.changed.fromYear,
+                v1: signed(yearInfo.changed.dKm, (v) => formatKm(v)),
+                v2: signed(yearInfo.changed.dEle, (v) => formatM(v)),
+              })}
+            </span>
+          ) : null}
+        </p>
+
+        {/* 취소된 해: 공지를 먼저, 계획됐던 코스는 그 아래에 흐리게 */}
+        {yearInfo.cancelled ? (
+          <div className="border-l-4 border-foreground bg-muted/60 px-3 py-2 text-sm" role="note">
+            <p className="font-semibold">
+              {t("cancelledTitle", { v0: selectedYear, v1: course.name })}
+            </p>
+            {yearInfo.notice ? <p className="mt-0.5">{yearInfo.notice}</p> : null}
+            <p className="mt-1 text-xs text-muted-foreground">{t("cancelledBelow")}</p>
+          </div>
+        ) : null}
+
+        {/* 기준 연도: 그해 파일·정보가 없으면 무엇으로 대신했는지 적는다 */}
+        {profile ? (
+          <ul className="space-y-0.5 text-xs text-muted-foreground kf-num">
+            <li>{t("officialNote")}</li>
+            <li>
+              {profile.gpxYear === selectedYear
+                ? t("gpxSame", { v0: selectedYear })
+                : t("gpxOther", { v0: selectedYear, v1: profile.gpxYear })}
+            </li>
+            {profile.fixedRanges.length > 0 ? (
+              <li>
+                {t("gpxFixed", {
+                  v0: profile.fixedRanges.length,
+                  v1: profile.fixedRanges.map((r) => `${r.fromKm}~${r.toKm}km`).join(", "),
+                })}
+              </li>
+            ) : null}
+            {profile.supplyYear != null ? (
+              <li>
+                {t("supplyYear", { v0: profile.supplyYear })}{" "}
+                {profile.supplies.some((s) => s.isFake) ? <span className="kf-fake-tag">{tp("fake")}</span> : null}
+              </li>
+            ) : null}
+          </ul>
+        ) : null}
+      </div>
+
+      {profileState === "loading" ? (
+        <div className="space-y-3 pt-2">
+          <Skeleton h={180} />
+          <Skeleton h={44} />
+          <Skeleton h={240} />
+        </div>
+      ) : profileState === "error" ? (
+        <AreaError what={t("what")} onRetry={retryProfile} retrying={refreshing} />
+      ) : profileState === "empty" || !profile ? (
+        <AreaEmpty title={t("noGpxTitle")}>
+          {t("noGpxBody", {
+            v0: formatKm(yearInfo.distanceKm),
+            v1: yearInfo.elevationM ? formatM(yearInfo.elevationM) : t("noInfo"),
+          })}
+        </AreaEmpty>
+      ) : (
+        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:gap-8">
+          <div>
+            {/* 고도 프로필: 화면 위에 고정. 메뉴 바로 아래 */}
+            <div className="sticky top-16 z-30 -mx-4 border-b bg-background px-4 pb-2 lg:mx-0 lg:px-0">
+              {infoLine}
+              <div className={yearInfo.cancelled ? "opacity-60" : undefined}>
+                <ElevationProfile profile={profile} scrubIndex={scrub} onScrub={setScrub} range={range} compact />
+              </div>
+              <GradeLegend />
+            </div>
+
+            <div className="space-y-3 pt-3">
+              {profile.summits.length === 0 && profile.supplies.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{t("poiPending")}</p>
+              ) : profile.supplies.length === 0 ? (
+                <p className="text-sm text-muted-foreground">{t("noSupplyYear", { v0: selectedYear })}</p>
+              ) : profile.supplies.some((s) => s.isFake) ? (
+                <FakeDataNotice>{t("fakeNotice")}</FakeDataNotice>
+              ) : null}
+
+              {/* 휴대폰: 지도는 접어 둔다 */}
+              {!isDesktop ? (
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    aria-expanded={mapOpen}
+                    onClick={() => setMapOpen((o) => !o)}
+                    className="flex h-11 w-full items-center justify-center gap-2 rounded-md border text-sm font-semibold"
+                  >
+                    <MapIcon className="size-4" aria-hidden />
+                    {mapOpen ? t("mapHide") : t("mapShow")}
+                  </button>
+                  {mapOpen ? map : null}
+                </div>
+              ) : null}
+
+              <div role="tablist" aria-label={t("listAria")} className="grid grid-cols-2 rounded-md bg-muted p-1">
+                {(
+                  [
+                    ["climbs", t("climbsTab", { v0: profile.climbs.length })],
+                    ["stops", t("stopsTab")],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    id={`tab-${id}`}
+                    aria-selected={tab === id}
+                    aria-controls={`panel-${id}`}
+                    onClick={() => setTab(id)}
+                    className={`h-10 rounded text-sm ${tab === id ? "bg-background font-semibold shadow-sm" : "text-muted-foreground"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {tab === "climbs" ? (
+                <div role="tabpanel" id="panel-climbs" aria-labelledby="tab-climbs" className="space-y-2">
+                  <p className="text-xs text-muted-foreground">{t("climbNote")}</p>
+                  {profile.climbs.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">{t("noClimbs")}</p>
+                  ) : (
+                    <ul className="divide-y rounded-lg border kf-num">
+                      {profile.climbs.map((c, i) => {
+                        const key = `climb-${c.startKm}`;
+                        const sel = selected?.key === key;
+                        return (
+                          <li key={key}>
+                            <button
+                              type="button"
+                              aria-pressed={sel}
+                              onClick={() =>
+                                toggle({
+                                  key,
+                                  fromKm: c.startKm,
+                                  toKm: c.endKm,
+                                  title: t("climbTitle", { v0: i + 1, v1: cat(c.category) }),
+                                  detail: `${c.startKm.toFixed(1)}~${c.endKm.toFixed(1)}km · ${formatKm(c.lengthKm)} · ${formatGrade(c.avgGrade)} · +${formatM(c.gainM)}`,
+                                })
+                              }
+                              className={`grid min-h-14 w-full grid-cols-[2.75rem_minmax(0,1fr)_auto] items-center gap-x-3 border-l-4 px-3 py-2 text-left text-sm ${
+                                sel ? "border-foreground bg-muted" : "border-transparent hover:bg-muted/50"
+                              }`}
+                            >
+                              <span className="rounded border px-1.5 py-0.5 text-center text-xs font-semibold">
+                                {cat(c.category)}
+                              </span>
+                              <span className="min-w-0">
+                                <span className="block font-semibold">
+                                  {c.startKm.toFixed(1)}~{c.endKm.toFixed(1)}km
+                                </span>
+                                <span className="block text-xs text-muted-foreground">
+                                  {t("top", { v0: formatM(c.topEleM) })}
+                                </span>
+                              </span>
+                              <span className="text-right">
+                                <span className="block">
+                                  {formatKm(c.lengthKm)} · {formatGrade(c.avgGrade)}
+                                </span>
+                                <span className="block text-xs text-muted-foreground">+{formatM(c.gainM)}</span>
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              ) : (
+                <div role="tabpanel" id="panel-stops" aria-labelledby="tab-stops" className="space-y-2">
+                  <p className="text-xs text-muted-foreground">{t("stopsNote")}</p>
+                  <ul className="divide-y rounded-lg border kf-num">
+                    {stops.map((s, i) => {
+                      const next = stops[i + 1];
+                      const key = `stop-${s.km}-${s.name}`;
+                      const sel = selected?.key === key;
+                      const gain = next ? gainBetween(s.km, next.km) : 0;
+                      const body = (
+                        <>
+                          <span className="font-semibold">{s.km.toFixed(1)}</span>
+                          <span className="min-w-0">
+                            <span className="flex flex-wrap items-center gap-1">
+                              <span className="font-semibold">{s.name}</span>
+                              {s.fake ? <span className="kf-fake-tag">{tp("fake")}</span> : null}
+                            </span>
+                            {s.kind ? <span className="block text-xs text-muted-foreground">{s.kind}</span> : null}
+                          </span>
+                          <span className="text-right">
+                            <span className="block">{formatM(s.eleM)}</span>
+                            {next ? (
+                              <span className="block text-xs text-muted-foreground">
+                                {t("toNext", { v0: formatKm(next.km - s.km), v1: formatM(gain) })}
+                              </span>
+                            ) : null}
+                          </span>
+                        </>
+                      );
+                      const cls = `grid min-h-14 w-full grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-x-3 border-l-4 px-3 py-2 text-left text-sm`;
+                      return (
+                        <li key={key}>
+                          {next ? (
+                            <button
+                              type="button"
+                              aria-pressed={sel}
+                              onClick={() =>
+                                toggle({
+                                  key,
+                                  fromKm: s.km,
+                                  toKm: next.km,
+                                  title: `${s.name} → ${next.name}`,
+                                  detail: `${s.km.toFixed(1)}~${next.km.toFixed(1)}km · ${formatKm(next.km - s.km)} · +${formatM(gain)}`,
+                                })
+                              }
+                              className={`${cls} ${sel ? "border-foreground bg-muted" : "border-transparent hover:bg-muted/50"}`}
+                            >
+                              {body}
+                            </button>
+                          ) : (
+                            <div className={`${cls} border-transparent`}>{body}</div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+
+              <nav aria-label={t("nextAria")} className="divide-y rounded-lg border">
+                {[
+                  [eventPath(eventId), t("eventPage", { v0: eventName })],
+                  ...(isLatest ? [] : [[coursePath(eventId, course.id), t("latestCourse", { v0: course.name, v1: years[0].year })]]),
+                  [`${eventPath(eventId)}#find`, t("findMine")],
+                ].map(([href, label]) => (
+                  <Link key={href} href={href} className="flex min-h-12 items-center justify-between px-3 hover:bg-muted/50">
+                    <span className="font-semibold">{label}</span>
+                    <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+                  </Link>
+                ))}
+              </nav>
+            </div>
+          </div>
+
+          {/* 데스크톱: 지도는 오른쪽 열 */}
+          {isDesktop ? (
+            <aside className="pt-2">
+              <div className="sticky top-20">{map}</div>
+            </aside>
+          ) : null}
+        </div>
+      )}
+
+      <DevStateSwitch
+        value={dev}
+        onChange={setDev}
+        areas={[
+          ["profile", "고도 프로필·목록"],
+          ["pois", "정상·보급소 (빈 값만)"],
+        ]}
+        options={{ mapFail: true }}
+        many={{ value: many, onChange: setMany }}
+      />
+    </main>
+  );
+}

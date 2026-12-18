@@ -1,0 +1,160 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { useEffect, useRef, useState } from "react";
+import type { TrendCell } from "@/lib/event/load-event-data";
+
+/** color: 종목 색(StatsChart의 세 색). 신청·출발·완주는 선 모양과 진하기로 나눈다 */
+type Props = { cells: TrendCell[]; color: string };
+
+const SERIES = [
+  { key: "registered", opacity: 0.45, dash: "4 3" },
+  { key: "starters", opacity: 0.6, dash: undefined },
+  { key: "finishers", opacity: 1, dash: undefined },
+] as const;
+
+/** 왼쪽이 과거, 오른쪽이 최신. 값이 없으면 선을 끊고 "정보 없음"을, 취소는 "취소"를 적는다 */
+export function TrendChart({ cells, color }: Props) {
+  const t = useTranslations("eventUi.trend");
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setWidth(Math.floor(e.contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const H = 180;
+  const padL = 40;
+  const padR = 44;
+  const top = 12;
+  const bottom = 40;
+  const values = cells.flatMap((c) => [c.registered, c.starters, c.finishers]).filter((v): v is number => v != null);
+  const max = Math.max(100, ...values);
+  const niceMax = Math.ceil(max / 1000) * 1000;
+  const x = (i: number) => padL + (cells.length === 1 ? 0.5 : i / (cells.length - 1)) * (width - padL - padR);
+  const y = (v: number) => top + (1 - v / niceMax) * (H - top - bottom);
+
+  const summary = (() => {
+    const last = [...cells].reverse().find((c) => c.finishers != null);
+    return last
+      ? t("summary", { v0: cells[0].year, v1: cells[cells.length - 1].year, v2: last.year, v3: last.finishers ?? 0 })
+      : t("noData");
+  })();
+
+  return (
+    <figure className="space-y-3">
+      <div ref={ref} className="w-full">
+        {width > 0 ? (
+          <svg width={width} height={H} aria-hidden="true">
+            {[0, niceMax / 2, niceMax].map((v) => (
+              <g key={v}>
+                <line x1={padL} x2={width - padR} y1={y(v)} y2={y(v)} className="stroke-border" />
+                <text x={padL - 4} y={y(v) + 3} textAnchor="end" className="fill-muted-foreground text-[10px] kf-num">
+                  {v.toLocaleString()}
+                </text>
+              </g>
+            ))}
+            {SERIES.map((s) => {
+              // 값이 있는 칸끼리만 잇는다
+              const segs: string[] = [];
+              let cur = "";
+              cells.forEach((c, i) => {
+                const v = c[s.key];
+                if (v == null) {
+                  if (cur) segs.push(cur);
+                  cur = "";
+                  return;
+                }
+                cur += `${cur ? "L" : "M"}${x(i)},${y(v)}`;
+              });
+              if (cur) segs.push(cur);
+              let lastIdx = -1;
+              cells.forEach((c, i) => {
+                if (c[s.key] != null) lastIdx = i;
+              });
+              return (
+                <g key={s.key}>
+                  {segs.map((d) => (
+                    <path key={d} d={d} fill="none" stroke={color} strokeOpacity={s.opacity} strokeWidth={2} strokeDasharray={s.dash} />
+                  ))}
+                  {cells.map((c, i) =>
+                    c[s.key] != null ? (
+                      <circle key={c.year} cx={x(i)} cy={y(c[s.key] as number)} r={3} className="fill-background" stroke={color} strokeOpacity={s.opacity} strokeWidth={2} />
+                    ) : null,
+                  )}
+                  {lastIdx >= 0 ? (
+                    <text
+                      x={x(lastIdx) + 6}
+                      y={y(cells[lastIdx][s.key] as number) + 4}
+                      className="fill-foreground text-[11px] font-semibold"
+                    >
+                      {t(s.key)}
+                    </text>
+                  ) : null}
+                </g>
+              );
+            })}
+            {cells.map((c, i) => (
+              <g key={c.year}>
+                <text x={x(i)} y={H - bottom + 16} textAnchor="middle" className="fill-foreground text-[11px] kf-num">
+                  {c.year}
+                </text>
+                {c.cancelled ? (
+                  <text x={x(i)} y={H - bottom + 30} textAnchor="middle" className="fill-muted-foreground text-[10px] font-semibold">
+                    {t("cancelled")}
+                  </text>
+                ) : c.registered == null || c.starters == null ? (
+                  <text x={x(i)} y={H - bottom + 30} textAnchor="middle" className="fill-muted-foreground text-[10px]">
+                    {c.starters == null ? t("noRecords") : t("noRegistered")}
+                  </text>
+                ) : null}
+              </g>
+            ))}
+          </svg>
+        ) : (
+          <div style={{ height: H }} />
+        )}
+      </div>
+      <figcaption className="text-sm text-muted-foreground">{summary}</figcaption>
+
+      <div className="-mx-1 overflow-x-auto px-1 pb-1">
+        <table className="w-full min-w-[320px] text-sm kf-num">
+          <thead className="text-xs text-muted-foreground">
+            <tr>
+              <th className="py-1 text-left font-normal">{t("year")}</th>
+              <th className="py-1 text-right font-normal">{t("registered")}</th>
+              <th className="py-1 text-right font-normal">{t("starters")}</th>
+              <th className="py-1 text-right font-normal">{t("finishers")}</th>
+              <th className="py-1 text-right font-normal">{t("finishRate")}</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {[...cells].reverse().map((c) => {
+              const none = <span className="text-muted-foreground">{t("none")}</span>;
+              const cancelled = <span className="font-semibold text-muted-foreground">{t("cancelled")}</span>;
+              const cell = (v: number | null) => (c.cancelled ? cancelled : v == null ? none : v.toLocaleString());
+              return (
+                <tr key={c.year}>
+                  <td className="py-2">{c.year}</td>
+                  <td className="py-2 text-right">{c.registered == null ? none : c.registered.toLocaleString()}</td>
+                  <td className="py-2 text-right">{cell(c.starters)}</td>
+                  <td className="py-2 text-right">{cell(c.finishers)}</td>
+                  <td className="py-2 text-right">
+                    {c.cancelled
+                      ? cancelled
+                      : c.starters && c.finishers != null
+                        ? `${((c.finishers / c.starters) * 100).toFixed(1)}%`
+                        : none}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </figure>
+  );
+}
