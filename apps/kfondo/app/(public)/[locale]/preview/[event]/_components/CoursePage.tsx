@@ -12,6 +12,7 @@ import { DevStateSwitch, useDevState } from "./DevStateSwitch";
 import { ElevationProfile } from "./ElevationProfile";
 import { GradeLegend } from "./GradeLegend";
 import { PreviewMap } from "./PreviewMap";
+import { ScrollRow } from "./ScrollRow";
 
 type Props = {
   eventId: string;
@@ -164,28 +165,29 @@ export function CoursePage({ eventId, eventName, course, courses, years, selecte
           <ChevronLeft className="size-4" aria-hidden />
           {eventName}
         </Link>
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h1 className="text-2xl font-bold tracking-tight">{course.name} 코스</h1>
-          {courses.length > 1 ? (
-            <nav aria-label="다른 코스" className="flex gap-1">
-              {courses.map((c) => (
-                <Link
-                  key={c.id}
-                  href={`/preview/${eventId}/course/${c.id}${yearQuery}`}
-                  aria-current={c.id === course.id ? "page" : undefined}
-                  className={`flex h-9 items-center rounded-md border px-3 text-sm ${
-                    c.id === course.id ? "border-foreground bg-foreground font-semibold text-background" : ""
-                  }`}
-                >
-                  {c.name}
-                </Link>
-              ))}
-            </nav>
-          ) : null}
-        </div>
+        <h1 className="text-2xl font-bold tracking-tight">{course.name} 코스</h1>
+        {/* 종목: 제목 아래 밑줄 탭. 연도(칩)보다 한 단계 위. 넘치면 좌우로 민다 */}
+        {courses.length > 1 ? (
+          <ScrollRow as="nav" aria-label="종목" selectedKey={course.id} className="gap-4 border-b pb-0">
+            {courses.map((c) => (
+              <Link
+                key={c.id}
+                href={`/preview/${eventId}/course/${c.id}${yearQuery}`}
+                aria-current={c.id === course.id ? "page" : undefined}
+                className={`-mb-px flex h-10 shrink-0 items-center border-b-2 px-1 text-sm whitespace-nowrap ${
+                  c.id === course.id
+                    ? "border-foreground font-semibold text-foreground"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {c.name}
+              </Link>
+            ))}
+          </ScrollRow>
+        ) : null}
         {/* 연도: 코스와 보급소는 해마다 바뀔 수 있다. 최신이 먼저 */}
         {years.length > 1 ? (
-          <nav aria-label="연도" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
+          <ScrollRow as="nav" aria-label="연도" selectedKey={selectedYear}>
             {years.map((y, i) => {
               const sel = y.year === selectedYear;
               return (
@@ -206,7 +208,7 @@ export function CoursePage({ eventId, eventName, course, courses, years, selecte
                 </Link>
               );
             })}
-          </nav>
+          </ScrollRow>
         ) : null}
 
         <p className="flex flex-wrap gap-x-2 text-sm text-muted-foreground kf-num">

@@ -11,6 +11,7 @@ import { AreaEmpty, AreaError, PreviewFooterNote, Skeleton } from "./AreaState";
 import { CourseDistribution } from "./CourseDistribution";
 import { DevStateSwitch, useDevState } from "./DevStateSwitch";
 import { TrendChart } from "./TrendChart";
+import { ScrollRow } from "./ScrollRow";
 
 const STATUS_LABEL: Record<string, string> = {
   upcoming: "예정",
@@ -292,7 +293,7 @@ export function EventPage({ data }: { data: PreviewData }) {
             id="s-dist"
             title="완주 분포"
             aside={
-              <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1" role="tablist" aria-label="연도">
+              <ScrollRow role="tablist" aria-label="연도" selectedKey={distEdition.year}>
                 {recordYears.map((e) => (
                   <button
                     key={e.year}
@@ -307,7 +308,7 @@ export function EventPage({ data }: { data: PreviewData }) {
                     {e.year}
                   </button>
                 ))}
-              </div>
+              </ScrollRow>
             }
           >
             <CourseDistribution
