@@ -64,7 +64,11 @@ function toEdition(detail: EventYearDetail): PreviewEdition {
   };
 }
 
-export async function loadPreviewData(event: Event): Promise<PreviewData> {
+/** profiles: false면 GPX를 읽지 않는다(결과 페이지). 문자열 배열이면 그 코스만 읽는다(코스 페이지) */
+export async function loadPreviewData(
+  event: Event,
+  opts: { profiles?: boolean | string[] } = {},
+): Promise<PreviewData> {
   const editions = [...event.years]
     .sort((a, b) => b - a)
     .map((y) => toEdition(event.yearDetails[y]));
@@ -94,7 +98,9 @@ export async function loadPreviewData(event: Event): Promise<PreviewData> {
       });
   }
 
-  const courseIds = [...new Set(editions.flatMap((e) => e.courses.map((c) => c.id)))];
+  const allIds = [...new Set(editions.flatMap((e) => e.courses.map((c) => c.id)))];
+  const want = opts.profiles ?? true;
+  const courseIds = want === true ? allIds : want === false ? [] : allIds.filter((id) => want.includes(id));
   const profileList = await Promise.all(courseIds.map((id) => loadCourseProfile(event, id)));
   const profiles = Object.fromEntries(courseIds.map((id, i) => [id, profileList[i]]));
 

@@ -7,6 +7,8 @@ type Props = {
   lat: number[];
   lng: number[];
   highlight: [number, number] | null;
+  /** 고른 오르막·구간의 km 범위 */
+  range?: { fromKm: number; toKm: number } | null;
   forceFail: boolean;
   rideWithGpsUrl?: string;
   stravaUrl?: string;
@@ -17,7 +19,7 @@ const MAP_TIMEOUT_MS = 6000;
 /** 한 번 인증이 실패하면 이 페이지에서는 다시 불러도 신호가 오지 않으므로 기억해 둔다 */
 let naverAuthFailed = false;
 
-export function PreviewMap({ lat, lng, highlight, forceFail, rideWithGpsUrl, stravaUrl }: Props) {
+export function PreviewMap({ lat, lng, highlight, range, forceFail, rideWithGpsUrl, stravaUrl }: Props) {
   const [attempt, setAttempt] = useState(0);
   const [loadStatus, setStatus] = useState<"loading" | "ready" | "failed">(() =>
     naverAuthFailed ? "failed" : "loading",
@@ -29,6 +31,16 @@ export function PreviewMap({ lat, lng, highlight, forceFail, rideWithGpsUrl, str
     for (let i = 0; i < lat.length; i += 3) path.push([lat[i], lng[i]]);
     return [path];
   }, [lat, lng]);
+
+  // 프로필과 같은 100m 간격이므로 km → 배열 위치는 km / 0.1
+  const rangePath = useMemo(() => {
+    if (!range) return null;
+    const a = Math.max(0, Math.round(range.fromKm / 0.1));
+    const b = Math.min(lat.length - 1, Math.round(range.toKm / 0.1));
+    const path: [number, number][] = [];
+    for (let i = a; i <= b; i++) path.push([lat[i], lng[i]]);
+    return path;
+  }, [range, lat, lng]);
 
   useEffect(() => {
     if (forceFail) return;
@@ -92,8 +104,8 @@ export function PreviewMap({ lat, lng, highlight, forceFail, rideWithGpsUrl, str
   }
 
   return (
-    <div className="relative h-64 overflow-hidden rounded-lg border lg:h-full lg:min-h-80" key={attempt}>
-      <NaverMap polylines={polylines} highlightPosition={highlight} />
+    <div className="relative h-64 overflow-hidden rounded-lg border lg:h-[calc(100vh-6rem)]" key={attempt}>
+      <NaverMap polylines={polylines} highlightPosition={highlight} highlightPath={rangePath} />
     </div>
   );
 }

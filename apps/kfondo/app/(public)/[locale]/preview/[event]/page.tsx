@@ -1,16 +1,15 @@
-import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
-import "./preview.css";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { setRequestLocale } from "next-intl/server";
 import { EventHeader } from "@/components/EventHeader";
 import type { Locale } from "@/i18n/routing";
 import { getEventById } from "@/lib/db/events";
-import { PreviewEventPage } from "./_components/PreviewEventPage";
+import { EventPage } from "./_components/EventPage";
 import { loadPreviewData } from "./_lib/load-preview-data";
 
 /**
- * UI 지침(docs/UI_GUIDELINES.md) 시안. 기존 대회 페이지는 건드리지 않는다.
+ * UI 지침 2판(docs/UI_GUIDELINES.md) 시안의 대회 페이지. 기존 대회 페이지는 건드리지 않는다.
+ * 같은 시안의 다른 두 페이지: ./result(기록 결과), ./course/[courseId](코스).
  * 문구는 한국어로만 쓴다. 검색에 노출하지 않는다.
  */
 export const revalidate = 2592000;
@@ -35,9 +34,9 @@ export default async function PreviewPage({ params }: Props) {
   const data = await loadPreviewData(event);
 
   return (
-    <div className="kf-preview">
+    <>
       <EventHeader eventTitle={data.name} />
-      <PreviewEventPage data={data} />
-    </div>
+      <EventPage data={data} />
+    </>
   );
 }

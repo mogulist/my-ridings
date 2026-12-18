@@ -3,16 +3,17 @@
 import { useEffect, useRef, useState } from "react";
 import type { TrendCell } from "../_lib/load-preview-data";
 
-type Props = { cells: TrendCell[] };
+/** color: 종목 색(StatsChart의 세 색). 신청·출발·완주는 선 모양과 진하기로 나눈다 */
+type Props = { cells: TrendCell[]; color: string };
 
 const SERIES = [
-  { key: "registered", label: "신청", className: "stroke-muted-foreground", dash: "4 3" },
-  { key: "starters", label: "출발", className: "stroke-muted-foreground", dash: undefined },
-  { key: "finishers", label: "완주", className: "stroke-foreground", dash: undefined },
+  { key: "registered", label: "신청", opacity: 0.45, dash: "4 3" },
+  { key: "starters", label: "출발", opacity: 0.6, dash: undefined },
+  { key: "finishers", label: "완주", opacity: 1, dash: undefined },
 ] as const;
 
 /** 왼쪽이 과거, 오른쪽이 최신. 값이 없으면 선을 끊고 "정보 없음"을, 취소는 "취소"를 적는다 */
-export function TrendChart({ cells }: Props) {
+export function TrendChart({ cells, color }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -75,11 +76,11 @@ export function TrendChart({ cells }: Props) {
               return (
                 <g key={s.key}>
                   {segs.map((d) => (
-                    <path key={d} d={d} fill="none" className={s.className} strokeWidth={2} strokeDasharray={s.dash} />
+                    <path key={d} d={d} fill="none" stroke={color} strokeOpacity={s.opacity} strokeWidth={2} strokeDasharray={s.dash} />
                   ))}
                   {cells.map((c, i) =>
                     c[s.key] != null ? (
-                      <circle key={c.year} cx={x(i)} cy={y(c[s.key] as number)} r={3} className={`fill-background ${s.className}`} strokeWidth={2} />
+                      <circle key={c.year} cx={x(i)} cy={y(c[s.key] as number)} r={3} className="fill-background" stroke={color} strokeOpacity={s.opacity} strokeWidth={2} />
                     ) : null,
                   )}
                   {lastIdx >= 0 ? (

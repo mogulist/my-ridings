@@ -1,16 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 export type DevState = "normal" | "loading" | "empty" | "error";
-export type DevTarget = "all" | "results" | "course" | "trend";
 
 export type DevSettings = {
   state: DevState;
-  target: DevTarget;
+  /** "all" 또는 영역 id */
+  target: string;
   mapFail: boolean;
   upcoming: boolean;
   reducedMotion: boolean;
+  /** 점 차트 종목 수 흉내: 실제, 1개, 3개(가짜 종목 추가) */
+  courseCount: "actual" | "1" | "3";
 };
 
 export const DEFAULT_DEV: DevSettings = {
@@ -19,15 +21,54 @@ export const DEFAULT_DEV: DevSettings = {
   mapFail: false,
   upcoming: false,
   reducedMotion: false,
+  courseCount: "actual",
 };
 
-/** 시안 확인용. 실제 페이지에는 넣지 않는다 */
-export function DevStateSwitch({ value, onChange }: { value: DevSettings; onChange: (v: DevSettings) => void }) {
+/** 개발 서버에서만 보인다. 운영 빌드에서는 NODE_ENV가 "production"으로 박혀 스위치가 그려지지 않는다 */
+export const DEV_SWITCH_ENABLED = process.env.NODE_ENV === "development";
+
+/**
+ * 영역별 개발 상태. '다시 시도'를 누르면 그 영역만 강제 상태를 풀고(clear) 실제 데이터를 다시 읽는다.
+ * 스위치를 다시 바꾸면 풀린 영역도 새 설정을 따른다.
+ */
+export function useDevState() {
+  const [dev, setDevRaw] = useState<DevSettings>(DEFAULT_DEV);
+  const [cleared, setCleared] = useState<string[]>([]);
+  const setDev = useCallback((v: DevSettings) => {
+    setDevRaw(v);
+    setCleared([]);
+  }, []);
+  const stateFor = useCallback(
+    (area: string): DevState =>
+      cleared.includes(area) ? "normal" : dev.target === "all" || dev.target === area ? dev.state : "normal",
+    [dev, cleared],
+  );
+  const clear = useCallback((area: string) => setCleared((c) => (c.includes(area) ? c : [...c, area])), []);
+  return { dev, setDev, stateFor, clear };
+}
+
+type Props = {
+  value: DevSettings;
+  onChange: (v: DevSettings) => void;
+  areas: [id: string, label: string][];
+  options?: { mapFail?: boolean; upcoming?: boolean; courseCount?: boolean };
+};
+
+export function DevStateSwitch({ value, onChange, areas, options = {} }: Props) {
   const [open, setOpen] = useState(false);
+  if (!DEV_SWITCH_ENABLED) return null;
   const changed = JSON.stringify(value) !== JSON.stringify(DEFAULT_DEV);
 
+  const checks = (
+    [
+      ["mapFail", "지도 로딩 실패 흉내", options.mapFail],
+      ["upcoming", "예정 대회처럼 보기", options.upcoming],
+      ["reducedMotion", "동작 줄이기 흉내", true],
+    ] as const
+  ).filter(([, , on]) => on);
+
   return (
-    <div className="fixed right-3 bottom-3 z-50 text-sm">
+    <div className="fixed right-3 bottom-3 z-50 text-sm" data-dev-switch>
       {open ? (
         <div className="w-72 space-y-3 rounded-lg border bg-background p-3 shadow-lg" role="dialog" aria-label="개발용 상태 스위치">
           <div className="flex items-center justify-between">
@@ -54,21 +95,31 @@ export function DevStateSwitch({ value, onChange }: { value: DevSettings; onChan
             <select
               className="h-10 w-full rounded border bg-background px-2"
               value={value.target}
-              onChange={(e) => onChange({ ...value, target: e.target.value as DevTarget })}
+              onChange={(e) => onChange({ ...value, target: e.target.value })}
             >
               <option value="all">전체</option>
-              <option value="results">올해 결과만</option>
-              <option value="course">코스 상세만</option>
-              <option value="trend">연도별 비교만</option>
+              {areas.map(([id, label]) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
             </select>
           </label>
-          {(
-            [
-              ["mapFail", "지도 로딩 실패 흉내"],
-              ["upcoming", "예정 대회처럼 보기 (순서 바뀜)"],
-              ["reducedMotion", "동작 줄이기 흉내"],
-            ] as const
-          ).map(([key, label]) => (
+          {options.courseCount ? (
+            <label className="block space-y-1">
+              <span className="text-xs text-muted-foreground">점 차트 종목 수</span>
+              <select
+                className="h-10 w-full rounded border bg-background px-2"
+                value={value.courseCount}
+                onChange={(e) => onChange({ ...value, courseCount: e.target.value as DevSettings["courseCount"] })}
+              >
+                <option value="actual">실제</option>
+                <option value="1">1개 (첫 종목만)</option>
+                <option value="3">3개 (가짜 종목 추가)</option>
+              </select>
+            </label>
+          ) : null}
+          {checks.map(([key, label]) => (
             <label key={key} className="flex min-h-10 items-center gap-2">
               <input
                 type="checkbox"
@@ -94,8 +145,4 @@ export function DevStateSwitch({ value, onChange }: { value: DevSettings; onChan
       )}
     </div>
   );
-}
-
-export function stateFor(dev: DevSettings, area: Exclude<DevTarget, "all">): DevState {
-  return dev.target === "all" || dev.target === area ? dev.state : "normal";
 }

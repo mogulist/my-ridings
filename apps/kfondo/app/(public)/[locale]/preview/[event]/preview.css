@@ -1,6 +1,12 @@
 /*
  * 시안 전용 토큰. .kf-preview 안에서만 적용된다.
- * 색은 뜻이 있을 때만: 강조(나·주요 버튼), 성별 두 색, 경사 순차 네 단계.
+ * 지침 2판: 기존 사이트 색을 그대로 쓴다.
+ *   강조(나·주요 버튼·로고) emerald-500 #10b981, 글자 emerald-600 #059669, 다크 emerald-400 #34d399
+ *   바탕은 globals.css(라이트 #fff, 다크 slate #0f172a), 옅은 면은 muted
+ *   종목 구분은 StatsChart의 세 색
+ * 기존에 없던 색은 두 벌만 새로 정했다(보고 대상):
+ *   성별 두 색: sky / pink (빨강·초록 짝 피함, 에메랄드와 구별)
+ *   경사 네 단계: orange 순차 (기존 코스 배지의 상승고도 색 orange-500에서 출발)
  */
 .kf-preview {
   font-family:
@@ -10,41 +16,42 @@
     BlinkMacSystemFont,
     system-ui,
     sans-serif;
-  font-feature-settings: "ss06";
 
-  /* 강조색은 하나. 기존 사이트 로고·기록 카드의 에메랄드 톤. 흰 글자와 대비 5.5:1 (emerald-700) */
-  --kf-accent: #047857;
-  --kf-accent-soft: #ecfdf5;
-  --kf-on-accent: #ffffff;
+  --kf-accent: #10b981; /* emerald-500: 점, 선, 배지 바탕 */
+  --kf-accent-text: #059669; /* emerald-600: 글자 */
+  --kf-accent-soft: #ecfdf5; /* emerald-50 */
 
-  /* 성별: Okabe-Ito 파랑과 붉은 보라. 빨강·초록 짝을 피한다 */
-  --kf-male: #0072b2;
-  --kf-female: #cc79a7;
-  --kf-unknown: #8a8a96;
+  --kf-course-0: hsl(215, 90%, 50%);
+  --kf-course-1: hsl(150, 80%, 40%);
+  --kf-course-2: hsl(0, 80%, 60%);
+
+  --kf-male: #0ea5e9; /* sky-500 */
+  --kf-female: #ec4899; /* pink-500 */
+  --kf-unknown: #94a3b8; /* slate-400 */
 
   /* 경사: 3% 미만, 3~6%, 6~9%, 9% 이상 */
-  --kf-grade-0: #cbd5e1;
-  --kf-grade-1: #94a3b8;
-  --kf-grade-2: #475569;
-  --kf-grade-3: #0f172a;
+  --kf-grade-0: #ffedd5; /* orange-100 */
+  --kf-grade-1: #fdba74; /* orange-300 */
+  --kf-grade-2: #f97316; /* orange-500 */
+  --kf-grade-3: #c2410c; /* orange-700 */
 
-  --kf-fake: #a16207;
+  --kf-fake: #a16207; /* 예시 데이터 표시 (yellow-700) */
 }
 
 .dark .kf-preview,
 .kf-preview.dark {
-  --kf-accent: #34d399;
-  --kf-accent-soft: #0b2e24;
-  --kf-on-accent: #052e1f;
+  --kf-accent: #34d399; /* emerald-400 */
+  --kf-accent-text: #34d399;
+  --kf-accent-soft: rgba(6, 78, 59, 0.35); /* emerald-900 옅게 */
 
-  --kf-male: #56b4e9;
-  --kf-female: #e59cc8;
-  --kf-unknown: #8b93a3;
+  --kf-male: #38bdf8; /* sky-400 */
+  --kf-female: #f472b6; /* pink-400 */
+  --kf-unknown: #64748b; /* slate-500 */
 
-  --kf-grade-0: #334155;
-  --kf-grade-1: #64748b;
-  --kf-grade-2: #cbd5e1;
-  --kf-grade-3: #f8fafc;
+  --kf-grade-0: #431407; /* orange-950 */
+  --kf-grade-1: #9a3412; /* orange-800 */
+  --kf-grade-2: #f97316; /* orange-500 */
+  --kf-grade-3: #fdba74; /* orange-300 */
 
   --kf-fake: #facc15;
 }

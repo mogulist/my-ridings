@@ -18,16 +18,21 @@ type Props = {
   profile: CourseProfile;
   scrubIndex: number | null;
   onScrub: (index: number | null) => void;
+  /** 고른 오르막·구간. 이 범위만 밝게, 나머지는 흐리게 */
+  range: { fromKm: number; toKm: number } | null;
+  /** 화면 위에 고정할 때: 낮게(휴대폰 100px, 넓은 화면 150px) */
+  compact?: boolean;
 };
 
-const TOP = 34; // 정상 이름표 자리
-const AXIS = 18;
-const SUPPLY_ROW = 40;
+const TOP = 30; // 정상 이름표 두 줄
+const AXIS = 16;
+const SUPPLY_ROW = 30;
 
-export function ElevationProfile({ profile, scrubIndex, onScrub }: Props) {
+export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [openSummit, setOpenSummit] = useState<string | null>(null);
+  const [openSupply, setOpenSupply] = useState<string | null>(null);
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -37,9 +42,9 @@ export function ElevationProfile({ profile, scrubIndex, onScrub }: Props) {
     return () => ro.disconnect();
   }, []);
 
-  const plotH = width < 640 ? 150 : 220;
+  const plotH = compact ? (width < 640 ? 100 : 150) : width < 640 ? 150 : 220;
   const height = TOP + plotH + AXIS + SUPPLY_ROW;
-  const padL = 36;
+  const padL = 34;
   const padR = 8;
 
   const geom = useMemo(() => {
@@ -79,7 +84,7 @@ export function ElevationProfile({ profile, scrubIndex, onScrub }: Props) {
     const xTicks: number[] = [];
     for (let k = 0; k <= total; k += xStep) xTicks.push(k);
 
-    // 정상 이름표가 겹치면 짧은 쪽(먼저 나온 것 우선) 이름을 숨긴다
+    // 정상 이름표는 프로필 위 띠에 두 줄로 놓는다. 두 줄 모두 겹치면 숨기고 눌렀을 때 보인다
     const summits = [...profile.summits]
       .sort((a, b) => a.km - b.km)
       .map((s) => ({
@@ -88,10 +93,9 @@ export function ElevationProfile({ profile, scrubIndex, onScrub }: Props) {
         y: y(ele[Math.min(ele.length - 1, Math.round(s.km / 0.1))]),
         label: `${s.name} · ${formatM(s.eleM)}`,
       }));
-    // 이름표는 프로필 위 띠에 두 줄로 놓는다. 두 줄 모두 겹치면 숨기고 눌렀을 때 보인다
     const lastRight = [-Infinity, -Infinity];
     const placed = summits.map((s) => {
-      const w = s.label.length * 6.4;
+      const w = s.label.length * 6.2;
       const left = Math.max(0, Math.min(width - w, s.x - w / 2));
       const row = lastRight.findIndex((r) => left > r + 4);
       if (row >= 0) lastRight[row] = left + w;
@@ -106,8 +110,7 @@ export function ElevationProfile({ profile, scrubIndex, onScrub }: Props) {
     const rect = target.getBoundingClientRect();
     const px = clientX - rect.left;
     const k = ((px - padL) / (width - padL - padR)) * geom.total;
-    const idx = Math.round(k / 0.1);
-    return Math.max(0, Math.min(profile.km.length - 1, idx));
+    return Math.max(0, Math.min(profile.km.length - 1, Math.round(k / 0.1)));
   };
 
   const onKey = (e: React.KeyboardEvent) => {
@@ -121,26 +124,15 @@ export function ElevationProfile({ profile, scrubIndex, onScrub }: Props) {
   };
 
   const si = scrubIndex;
+  const supplyOpen = profile.supplies.find((s) => s.id === openSupply);
+
   return (
     <div ref={wrapRef} className="w-full">
-      {/* 지금 가리키는 지점 */}
-      <div className="flex h-6 items-center gap-3 text-sm kf-num" aria-live="polite">
-        {si != null ? (
-          <>
-            <span className="font-semibold">{formatKm(profile.km[si])}</span>
-            <span>{formatM(profile.ele[si])}</span>
-            <span>경사 {formatGrade(profile.grade[si])}</span>
-          </>
-        ) : (
-          <span className="text-muted-foreground">프로필을 누르거나 끌면 그 지점이 지도에 표시됩니다</span>
-        )}
-      </div>
-
       {geom ? (
         <svg
           width={width}
           height={height}
-          className="block touch-pan-y outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+          className="block touch-pan-y rounded outline-none focus-visible:ring-2 focus-visible:ring-ring"
           role="slider"
           tabIndex={0}
           aria-label="고도 프로필. 좌우 화살표로 1km씩, Shift와 함께 10km씩 이동"
@@ -154,6 +146,7 @@ export function ElevationProfile({ profile, scrubIndex, onScrub }: Props) {
           }
           onKeyDown={onKey}
           onPointerDown={(e) => {
+            setOpenSupply(null);
             (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
             onScrub(indexFromClientX(e.clientX, e.currentTarget));
           }}
@@ -161,18 +154,13 @@ export function ElevationProfile({ profile, scrubIndex, onScrub }: Props) {
             if (e.buttons === 0 && e.pointerType !== "mouse") return;
             onScrub(indexFromClientX(e.clientX, e.currentTarget));
           }}
+          onPointerLeave={(e) => {
+            if (e.pointerType === "mouse") onScrub(null);
+          }}
         >
-          {/* 고도 눈금 */}
           {geom.yTicks.map((e) => (
             <g key={e}>
-              <line
-                x1={padL}
-                x2={width - padR}
-                y1={geom.y(e)}
-                y2={geom.y(e)}
-                className="stroke-border"
-                strokeWidth={1}
-              />
+              <line x1={padL} x2={width - padR} y1={geom.y(e)} y2={geom.y(e)} className="stroke-border" strokeWidth={1} />
               <text x={padL - 4} y={geom.y(e) + 3} textAnchor="end" className="fill-muted-foreground text-[10px] kf-num">
                 {e.toLocaleString("ko-KR")}
               </text>
@@ -183,6 +171,38 @@ export function ElevationProfile({ profile, scrubIndex, onScrub }: Props) {
             <path key={i} d={a.d} style={{ fill: `var(${GRADE_BANDS[a.band].varName})` }} />
           ))}
           <path d={geom.line} fill="none" className="stroke-foreground" strokeWidth={1.25} />
+
+          {/* 고른 범위 밖은 흐리게 */}
+          {range ? (
+            <g pointerEvents="none">
+              <rect
+                x={padL}
+                y={TOP - 2}
+                width={Math.max(0, geom.x(range.fromKm) - padL)}
+                height={plotH + 2}
+                className="fill-background"
+                fillOpacity={0.6}
+              />
+              <rect
+                x={geom.x(range.toKm)}
+                y={TOP - 2}
+                width={Math.max(0, width - padR - geom.x(range.toKm))}
+                height={plotH + 2}
+                className="fill-background"
+                fillOpacity={0.6}
+              />
+              {(() => {
+                const a = Math.max(0, Math.round(range.fromKm / 0.1));
+                const b = Math.min(profile.km.length - 1, Math.round(range.toKm / 0.1));
+                let d = "";
+                for (let i = a; i <= b; i++) d += `${i === a ? "M" : "L"}${geom.x(profile.km[i]).toFixed(1)},${geom.y(profile.ele[i]).toFixed(1)}`;
+                return <path d={d} fill="none" className="stroke-foreground" strokeWidth={2.75} />;
+              })()}
+              {[range.fromKm, range.toKm].map((k) => (
+                <line key={k} x1={geom.x(k)} x2={geom.x(k)} y1={TOP - 2} y2={geom.base} className="stroke-foreground" strokeWidth={1.5} />
+              ))}
+            </g>
+          ) : null}
 
           {/* 보간한 GPX 오류 구간 */}
           {profile.fixedRanges.map((r) => (
@@ -198,12 +218,11 @@ export function ElevationProfile({ profile, scrubIndex, onScrub }: Props) {
             />
           ))}
 
-          {/* 거리 눈금 */}
           {geom.xTicks.map((k) => (
             <text
               key={k}
               x={geom.x(k)}
-              y={geom.base + 13}
+              y={geom.base + 12}
               textAnchor={geom.x(k) > width - 24 ? "end" : "middle"}
               className="fill-muted-foreground text-[10px] kf-num"
             >
@@ -216,25 +235,13 @@ export function ElevationProfile({ profile, scrubIndex, onScrub }: Props) {
             const show = s.labelVisible || openSummit === s.id;
             return (
               <g key={s.id}>
-                <path
-                  d={`M${s.x - 5},${s.y - 3} L${s.x + 5},${s.y - 3} L${s.x},${s.y - 11} Z`}
-                  className="fill-foreground"
-                  stroke="var(--kf-fake)"
-                  strokeDasharray="2 1"
-                />
+                <path d={`M${s.x - 5},${s.y - 3} L${s.x + 5},${s.y - 3} L${s.x},${s.y - 11} Z`} className="fill-foreground" />
                 {show ? (
                   <>
-                    <line
-                      x1={s.x}
-                      x2={s.x}
-                      y1={s.row === 0 ? 15 : 29}
-                      y2={s.y - 12}
-                      className="stroke-muted-foreground"
-                      strokeWidth={0.75}
-                    />
+                    <line x1={s.x} x2={s.x} y1={s.row === 0 ? 13 : 27} y2={s.y - 12} className="stroke-muted-foreground" strokeWidth={0.75} />
                     <text
                       x={s.labelLeft + s.labelW / 2}
-                      y={s.row === 0 ? 11 : 25}
+                      y={s.row === 0 ? 10 : 24}
                       textAnchor="middle"
                       className="fill-foreground text-[11px] font-semibold kf-num"
                     >
@@ -242,7 +249,6 @@ export function ElevationProfile({ profile, scrubIndex, onScrub }: Props) {
                     </text>
                   </>
                 ) : null}
-                {/* 누르기 쉬운 44px 영역 */}
                 <rect
                   x={s.x - 22}
                   y={s.y - 30}
@@ -260,38 +266,40 @@ export function ElevationProfile({ profile, scrubIndex, onScrub }: Props) {
             );
           })}
 
-          {/* 보급소: 축 아래 컵 모양 + km */}
+          {/* 보급소: 축 아래 컵 모양 + km. 누르면 이름이 보인다 */}
           {profile.supplies.map((s) => {
             const x = geom.x(s.km);
-            const top = geom.base + AXIS + 2;
+            const top = geom.base + AXIS + 1;
+            const open = openSupply === s.id;
             return (
               <g key={s.id}>
-                <line x1={x} x2={x} y1={TOP} y2={geom.base} stroke="var(--kf-fake)" strokeDasharray="2 3" />
+                <line x1={x} x2={x} y1={TOP} y2={geom.base} stroke="var(--kf-fake)" strokeDasharray="2 3" pointerEvents="none" />
                 <path
-                  d={`M${x - 5},${top} L${x + 5},${top} L${x + 3.5},${top + 10} L${x - 3.5},${top + 10} Z`}
-                  fill="none"
-                  className="stroke-foreground"
+                  d={`M${x - 5},${top} L${x + 5},${top} L${x + 3.5},${top + 9} L${x - 3.5},${top + 9} Z`}
+                  className={open ? "fill-foreground stroke-foreground" : "fill-background stroke-foreground"}
                   strokeWidth={1.5}
                 />
-                <text x={x} y={top + 21} textAnchor="middle" className="fill-foreground text-[10px] font-semibold kf-num">
+                <text x={x} y={top + 20} textAnchor="middle" className="fill-foreground text-[10px] font-semibold kf-num">
                   {s.km}km
                 </text>
-                {s.cutoff ? (
-                  <text x={x} y={top + 32} textAnchor="middle" className="fill-muted-foreground text-[9px] kf-num">
-                    컷 {s.cutoff}
-                  </text>
-                ) : null}
-                <rect x={x - 22} y={top - 4} width={44} height={44} fill="transparent">
-                  <title>
-                    {s.name} · {s.km}km · {SUPPLY_KIND_LABEL[s.kind]}
-                    {s.cutoff ? ` · 컷오프 ${s.cutoff}` : ""} (예시)
-                  </title>
-                </rect>
+                <rect
+                  x={x - 22}
+                  y={top - 14}
+                  width={44}
+                  height={44}
+                  fill="transparent"
+                  className="cursor-pointer"
+                  role="button"
+                  aria-label={`${s.name} ${s.km}km`}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    setOpenSupply(open ? null : s.id);
+                  }}
+                />
               </g>
             );
           })}
 
-          {/* 스크럽 선 */}
           {si != null ? (
             <g pointerEvents="none">
               <line
@@ -302,13 +310,7 @@ export function ElevationProfile({ profile, scrubIndex, onScrub }: Props) {
                 className="stroke-foreground"
                 strokeWidth={1}
               />
-              <circle
-                cx={geom.x(profile.km[si])}
-                cy={geom.y(profile.ele[si])}
-                r={4}
-                className="fill-background stroke-foreground"
-                strokeWidth={2}
-              />
+              <circle cx={geom.x(profile.km[si])} cy={geom.y(profile.ele[si])} r={4} className="fill-background stroke-foreground" strokeWidth={2} />
             </g>
           ) : null}
         </svg>
@@ -316,15 +318,31 @@ export function ElevationProfile({ profile, scrubIndex, onScrub }: Props) {
         <div style={{ height }} />
       )}
 
-      {/* 경사 범례: 색과 글자를 함께 */}
-      <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground" aria-label="경사 범례">
-        {GRADE_BANDS.map((b) => (
-          <li key={b.label} className="flex items-center gap-1">
-            <span className="inline-block h-3 w-4 rounded-sm" style={{ background: `var(${b.varName})` }} />
-            {b.label}
-          </li>
-        ))}
-      </ul>
+      {/* 누른 보급소 이름: 프로필 바로 아래 한 줄 */}
+      {supplyOpen ? (
+        <p className="flex items-center gap-2 text-sm kf-num" role="status">
+          <span className="font-semibold">{supplyOpen.name}</span>
+          <span>{supplyOpen.km}km</span>
+          <span className="text-muted-foreground">
+            {SUPPLY_KIND_LABEL[supplyOpen.kind]}
+            {supplyOpen.cutoff ? ` · 컷오프 ${supplyOpen.cutoff}` : ""}
+          </span>
+          <span className="kf-fake-tag">예시</span>
+        </p>
+      ) : null}
     </div>
+  );
+}
+
+export function GradeLegend() {
+  return (
+    <ul className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground" aria-label="경사 범례">
+      {GRADE_BANDS.map((b) => (
+        <li key={b.label} className="flex items-center gap-1">
+          <span className="inline-block h-2.5 w-3.5 rounded-sm border border-border" style={{ background: `var(${b.varName})` }} />
+          {b.label}
+        </li>
+      ))}
+    </ul>
   );
 }
