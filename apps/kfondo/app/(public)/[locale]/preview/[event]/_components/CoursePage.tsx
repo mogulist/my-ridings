@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Map as MapIcon, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, MapIcon, X } from "lucide-react";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { Link, useRouter } from "@/i18n/navigation";
 import type { CourseProfile } from "../_lib/course-profile";
@@ -9,7 +9,8 @@ import { formatGrade, formatKm, formatM } from "../_lib/format";
 import type { PreviewCourse } from "../_lib/load-preview-data";
 import { AreaEmpty, AreaError, FakeDataNotice, PreviewFooterNote, Skeleton } from "./AreaState";
 import { DevStateSwitch, useDevState } from "./DevStateSwitch";
-import { ElevationProfile, GradeLegend } from "./ElevationProfile";
+import { ElevationProfile } from "./ElevationProfile";
+import { GradeLegend } from "./GradeLegend";
 import { PreviewMap } from "./PreviewMap";
 
 type Props = {
@@ -17,8 +18,24 @@ type Props = {
   eventName: string;
   course: PreviewCourse;
   courses: { id: string; name: string }[];
+  /** 이 코스가 열린 연도들(최신이 먼저) */
+  years: CourseYear[];
+  selectedYear: number;
+  isLatest: boolean;
   profile: CourseProfile | null;
 };
+
+export type CourseYear = {
+  year: number;
+  distanceKm: number;
+  elevationM: number | null;
+  cancelled: boolean;
+  notice?: string;
+  /** 바로 이전 대회 대비 코스가 바뀐 정도. 안 바뀌었으면 null */
+  changed: { fromYear: number; dKm: number; dEle: number } | null;
+};
+
+const signed = (v: number, fmt: (n: number) => string) => `${v >= 0 ? "+" : "-"}${fmt(Math.abs(v))}`;
 
 type Selection = { key: string; fromKm: number; toKm: number; title: string; detail: string };
 type Stop = { km: number; name: string; eleM: number; kind: string; fake: boolean };
@@ -37,7 +54,9 @@ function useIsDesktop() {
   return desktop;
 }
 
-export function CoursePage({ eventId, eventName, course, courses, profile: realProfile }: Props) {
+export function CoursePage({ eventId, eventName, course, courses, years, selectedYear, isLatest, profile: realProfile }: Props) {
+  const yearInfo = years.find((y) => y.year === selectedYear) ?? years[0];
+  const yearQuery = isLatest ? "" : `?year=${selectedYear}`;
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
   const { dev, setDev, stateFor, clear } = useDevState();
@@ -130,7 +149,9 @@ export function CoursePage({ eventId, eventName, course, courses, profile: realP
           </button>
         </>
       ) : (
-        <span className="text-muted-foreground">아래 오르막이나 구간을 누르면 여기에 표시돼요</span>
+        <span className="text-muted-foreground">
+          {yearInfo.cancelled ? `${selectedYear} 취소 · 계획됐던 코스` : "아래 오르막이나 구간을 누르면 여기에 표시돼요"}
+        </span>
       )}
     </div>
   );
@@ -150,7 +171,7 @@ export function CoursePage({ eventId, eventName, course, courses, profile: realP
               {courses.map((c) => (
                 <Link
                   key={c.id}
-                  href={`/preview/${eventId}/course/${c.id}`}
+                  href={`/preview/${eventId}/course/${c.id}${yearQuery}`}
                   aria-current={c.id === course.id ? "page" : undefined}
                   className={`flex h-9 items-center rounded-md border px-3 text-sm ${
                     c.id === course.id ? "border-foreground bg-foreground font-semibold text-background" : ""
@@ -162,15 +183,83 @@ export function CoursePage({ eventId, eventName, course, courses, profile: realP
             </nav>
           ) : null}
         </div>
+        {/* 연도: 코스와 보급소는 해마다 바뀔 수 있다. 최신이 먼저 */}
+        {years.length > 1 ? (
+          <nav aria-label="연도" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
+            {years.map((y, i) => {
+              const sel = y.year === selectedYear;
+              return (
+                <Link
+                  key={y.year}
+                  href={`/preview/${eventId}/course/${course.id}${i === 0 ? "" : `?year=${y.year}`}`}
+                  aria-current={sel ? "page" : undefined}
+                  className={`flex h-11 shrink-0 flex-col items-center justify-center rounded-md border px-3 leading-tight kf-num ${
+                    sel ? "border-foreground bg-foreground text-background" : ""
+                  }`}
+                >
+                  <span className={`text-sm ${sel ? "font-semibold" : ""}`}>{y.year}</span>
+                  {y.cancelled || y.changed ? (
+                    <span className={`text-[10px] ${sel ? "" : "text-muted-foreground"}`}>{y.cancelled ? "취소" : "코스 변경"}</span>
+                  ) : null}
+                </Link>
+              );
+            })}
+          </nav>
+        ) : null}
+
         <p className="flex flex-wrap gap-x-2 text-sm text-muted-foreground kf-num">
-          <span className="text-foreground">{formatKm(course.distanceKm)}</span>
-          <span className="text-foreground">↑{course.elevationM ? formatM(course.elevationM) : "정보 없음"}</span>
-          {profile ? (
+          <span className="font-semibold text-foreground">{selectedYear}</span>
+          <span className="text-foreground">{formatKm(yearInfo.distanceKm)}</span>
+          <span className="text-foreground">↑{yearInfo.elevationM ? formatM(yearInfo.elevationM) : "정보 없음"}</span>
+          {yearInfo.changed ? (
             <span>
-              · {profile.gpxYear}년 GPX · 보급소 {profile.gpxYear}년 기준
+              · {yearInfo.changed.fromYear} 대비 {signed(yearInfo.changed.dKm, (v) => formatKm(v))}, 상승{" "}
+              {signed(yearInfo.changed.dEle, (v) => formatM(v))}
             </span>
           ) : null}
         </p>
+
+        {/* 취소된 해: 공지를 먼저, 계획됐던 코스는 그 아래에 흐리게 */}
+        {yearInfo.cancelled ? (
+          <div className="border-l-4 border-foreground bg-muted/60 px-3 py-2 text-sm" role="note">
+            <p className="font-semibold">
+              {selectedYear} {course.name}는 취소되었습니다
+            </p>
+            {yearInfo.notice ? <p className="mt-0.5">{yearInfo.notice}</p> : null}
+            <p className="mt-1 text-xs text-muted-foreground">아래는 그해 계획되었던 코스예요.</p>
+          </div>
+        ) : null}
+
+        {/* 기준 연도: 그해 파일·정보가 없으면 무엇으로 대신했는지 적는다 */}
+        {profile ? (
+          <ul className="space-y-0.5 text-xs text-muted-foreground kf-num">
+            <li>
+              {profile.gpxYear === selectedYear
+                ? `코스 파일: ${selectedYear}년 GPX`
+                : `코스 파일: ${selectedYear}년 파일이 없어 ${profile.gpxYear}년 GPX로 표시해요. 그해 코스와 다를 수 있어요.`}
+            </li>
+            {Math.abs(profile.totalKm - yearInfo.distanceKm) >= 3 ? (
+              <li className="text-amber-700 dark:text-amber-400">
+                GPX 거리 {formatKm(profile.totalKm)}가 안내 거리 {formatKm(yearInfo.distanceKm)}와 달라요. 다른 코스 파일일 수 있어요.
+              </li>
+            ) : null}
+            {profile.fixedRanges.length > 0 ? (
+              <li>
+                GPX 고도 오류 {profile.fixedRanges.length}곳을 앞뒤 값으로 메웠어요(
+                {profile.fixedRanges.map((r) => `${r.fromKm}~${r.toKm}km`).join(", ")}, 프로필의 점선 상자).
+              </li>
+            ) : null}
+            <li>
+              {profile.supplyYear != null ? (
+                <>
+                  보급소: {profile.supplyYear}년 기준 <span className="kf-fake-tag">예시</span>
+                </>
+              ) : (
+                `보급소: ${selectedYear}년 정보 없음`
+              )}
+            </li>
+          </ul>
+        ) : null}
       </div>
 
       {profileState === "loading" ? (
@@ -192,13 +281,19 @@ export function CoursePage({ eventId, eventName, course, courses, profile: realP
             {/* 고도 프로필: 화면 위에 고정. 메뉴 바로 아래 */}
             <div className="sticky top-16 z-30 -mx-4 border-b bg-background px-4 pb-2 lg:mx-0 lg:px-0">
               {infoLine}
-              <ElevationProfile profile={profile} scrubIndex={scrub} onScrub={setScrub} range={range} compact />
+              <div className={yearInfo.cancelled ? "opacity-60" : undefined}>
+                <ElevationProfile profile={profile} scrubIndex={scrub} onScrub={setScrub} range={range} compact />
+              </div>
               <GradeLegend />
             </div>
 
             <div className="space-y-3 pt-3">
               {profile.summits.length === 0 && profile.supplies.length === 0 ? (
                 <p className="text-sm text-muted-foreground">고개 정상·보급소 정보 준비 중. 프로필과 오르막은 GPX에서 계산했어요.</p>
+              ) : profile.supplies.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  {selectedYear}년 보급소 정보가 없어 프로필에 보급소를 표시하지 않았어요.
+                </p>
               ) : (
                 <FakeDataNotice>고개 이름과 보급소 위치·컷오프는 화면 확인용입니다.</FakeDataNotice>
               )}
@@ -358,6 +453,7 @@ export function CoursePage({ eventId, eventName, course, courses, profile: realP
               <nav aria-label="다음으로" className="divide-y rounded-lg border">
                 {[
                   [`/preview/${eventId}`, `${eventName} 대회 페이지`],
+                  ...(isLatest ? [] : [[`/preview/${eventId}/course/${course.id}`, `${course.name} 최신 코스 (${years[0].year})`]]),
                   [`/preview/${eventId}#find`, "내 기록 찾기"],
                 ].map(([href, label]) => (
                   <Link key={href} href={href} className="flex min-h-12 items-center justify-between px-3 hover:bg-muted/50">

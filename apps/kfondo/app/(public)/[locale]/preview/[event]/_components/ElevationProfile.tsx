@@ -43,7 +43,8 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact 
   }, []);
 
   const plotH = compact ? (width < 640 ? 100 : 150) : width < 640 ? 150 : 220;
-  const height = TOP + plotH + AXIS + SUPPLY_ROW;
+  // 보급소가 없는 해에는 아래 줄을 비워 두지 않는다
+  const height = TOP + plotH + AXIS + (profile.supplies.length > 0 ? SUPPLY_ROW : 0);
   const padL = 34;
   const padR = 8;
 
@@ -331,18 +332,5 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact 
         </p>
       ) : null}
     </div>
-  );
-}
-
-export function GradeLegend() {
-  return (
-    <ul className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground" aria-label="경사 범례">
-      {GRADE_BANDS.map((b) => (
-        <li key={b.label} className="flex items-center gap-1">
-          <span className="inline-block h-2.5 w-3.5 rounded-sm border border-border" style={{ background: `var(${b.varName})` }} />
-          {b.label}
-        </li>
-      ))}
-    </ul>
   );
 }

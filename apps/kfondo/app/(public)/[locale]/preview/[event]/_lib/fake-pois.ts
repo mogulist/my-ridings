@@ -34,7 +34,11 @@ export const SUPPLY_KIND_LABEL: Record<SupplyKind, string> = {
   meal: "식사",
 };
 
-export function makeFakePois(climbs: Climb[], totalKm: number, year: number) {
+/**
+ * 보급소는 연도마다 다를 수 있다는 것을 보여 주려고 연도에 따라 위치를 조금씩 옮긴다.
+ * 가장 최근 연도보다 3년 이상 앞선 해는 "보급소 정보 없음"을 보여 주려고 비워 둔다.
+ */
+export function makeFakePois(climbs: Climb[], totalKm: number, year: number, latestYear: number) {
   const summits: FakeSummit[] = climbs
     .filter((c) => c.category !== "4")
     .map((c, i) => ({
@@ -45,18 +49,24 @@ export function makeFakePois(climbs: Climb[], totalKm: number, year: number) {
       isFake: true as const,
     }));
 
-  const count = totalKm > 150 ? 4 : 2;
-  const kinds: SupplyKind[] = count === 4 ? ["water", "snack", "meal", "snack"] : ["snack", "meal"];
-  const cutoffs = count === 4 ? [undefined, "11:30", "14:00", "16:30"] : [undefined, "12:00"];
+  if (latestYear - year >= 3) return { summits, supplies: [] as FakeSupply[], supplyYear: null };
+
+  // 최근 해는 4곳(긴 코스), 그 전 해들은 한 곳을 빼거나 몇 km씩 옮긴다
+  const age = latestYear - year;
+  const baseCount = totalKm > 150 ? 4 : 2;
+  const count = Math.max(1, baseCount - (age === 2 ? 1 : 0));
+  const kinds: SupplyKind[] = (baseCount === 4 ? ["water", "snack", "meal", "snack"] : ["snack", "meal"]).slice(0, count) as SupplyKind[];
+  const cutoffs = (baseCount === 4 ? [undefined, "11:30", "14:00", "16:30"] : [undefined, "12:00"]).slice(0, count);
+  const shiftKm = age * 4;
   const supplies: FakeSupply[] = kinds.map((kind, i) => ({
-    id: `fake-supply-${i + 1}`,
+    id: `fake-supply-${year}-${i + 1}`,
     name: `예시 보급소 ${i + 1}`,
-    km: Math.round((totalKm * (i + 1)) / (count + 1)),
+    km: Math.min(Math.round(totalKm) - 2, Math.round((totalKm * (i + 1)) / (count + 1)) + (i % 2 === 0 ? shiftKm : -shiftKm)),
     kind,
     cutoff: cutoffs[i],
     year,
     isFake: true as const,
   }));
 
-  return { summits, supplies };
+  return { summits, supplies, supplyYear: year };
 }

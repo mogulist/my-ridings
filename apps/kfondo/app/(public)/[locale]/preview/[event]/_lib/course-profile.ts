@@ -25,6 +25,10 @@ export type CourseProfile = {
   courseId: string;
   /** 이 GPX가 속한 대회 연도 */
   gpxYear: number;
+  /** 화면에서 고른 연도. 그해 GPX가 없으면 gpxYear와 다르다 */
+  requestedYear: number;
+  /** 보급소 위치의 기준 연도. 그해 보급소 정보가 없으면 null */
+  supplyYear: number | null;
   totalKm: number;
   gainM: number;
   km: number[];
@@ -188,23 +192,35 @@ function findClimbs(km: number[], ele: number[]): Climb[] {
   return climbs;
 }
 
-/** 코스마다 GPX가 있는 가장 최근 연도의 파일을 쓴다 */
-export function pickCourseGpx(event: Event, courseId: string) {
-  const years = [...event.years].sort((a, b) => b - a);
-  for (const year of years) {
-    const course = event.yearDetails[year]?.courses.find((c) => c.id === courseId);
-    if (course?.gpxBlobUrl) return { year, course };
+/**
+ * 코스 GPX 고르기. year가 없으면 GPX가 있는 가장 최근 연도.
+ * year가 있으면 그해 파일, 없으면 가장 가까운 이전 연도, 그것도 없으면 가장 가까운 다음 연도.
+ */
+export function pickCourseGpx(event: Event, courseId: string, year?: number) {
+  const has = (y: number) => {
+    const course = event.yearDetails[y]?.courses.find((c) => c.id === courseId);
+    return course?.gpxBlobUrl ? { year: y, course } : null;
+  };
+  const desc = [...event.years].sort((a, b) => b - a);
+  if (year == null) {
+    for (const y of desc) if (has(y)) return has(y);
+    return null;
   }
+  if (has(year)) return has(year);
+  for (const y of desc) if (y < year && has(y)) return has(y);
+  for (const y of [...desc].reverse()) if (y > year && has(y)) return has(y);
   return null;
 }
 
 export async function loadCourseProfile(
   event: Event,
   courseId: string,
+  year?: number,
 ): Promise<CourseProfile | null> {
-  const picked = pickCourseGpx(event, courseId);
+  const picked = pickCourseGpx(event, courseId, year);
   if (!picked) return null;
-  const { year, course } = picked;
+  const { year: gpxYear, course } = picked;
+  const requestedYear = year ?? gpxYear;
   try {
     const res = await fetch(course.gpxBlobUrl as string, { next: { revalidate: 2592000 } });
     if (!res.ok) return null;
@@ -227,11 +243,14 @@ export async function loadCourseProfile(
       if (d > 0) gainM += d;
     }
     const climbs = findClimbs(sampled.km, smoothEle);
-    const { summits, supplies } = makeFakePois(climbs, sampled.totalKm, year);
+    const latestYear = Math.max(...event.years);
+    const { summits, supplies, supplyYear } = makeFakePois(climbs, sampled.totalKm, requestedYear, latestYear);
 
     return {
       courseId,
-      gpxYear: year,
+      gpxYear,
+      requestedYear,
+      supplyYear,
       totalKm: round(sampled.totalKm, 1),
       gainM: Math.round(gainM),
       km: sampled.km.map((v) => round(v, 2)),

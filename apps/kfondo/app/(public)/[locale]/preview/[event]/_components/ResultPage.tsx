@@ -168,7 +168,7 @@ export function ResultPage({
         {/* 6. 다음으로 */}
         <nav aria-label="다음으로" className="divide-y rounded-lg border">
           {[
-            [`/preview/${eventId}/course/${course.id}`, `${course.name} 코스 보기`, "고도 프로필, 오르막, 보급소"],
+            [`/preview/${eventId}/course/${course.id}?year=${year}`, `${year} ${course.name} 코스 보기`, "그해 고도 프로필, 오르막, 보급소"],
             [`/preview/${eventId}`, `${eventName} 대회 페이지`, "일정, 코스, 완주 분포"],
             [`/preview/${eventId}#find`, "다른 기록 찾기", "다른 종목·연도·시간"],
           ].map(([href, label, sub]) => (
