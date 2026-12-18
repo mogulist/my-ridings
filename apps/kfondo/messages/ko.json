@@ -267,7 +267,6 @@
       "hours": "{v0}시간",
       "fakeCourse": "가짜 종목",
       "unit": "점 1개 = {v0, number}명",
-      "overflow": "{v0}시간 넘음 {v1, number}명",
       "me": "나",
       "prev": "이전 구간",
       "next": "다음 구간",
@@ -276,7 +275,8 @@
       "male": "남",
       "female": "여",
       "unknownGender": "성별 정보 없음",
-      "legendAria": "점 색: 성별"
+      "legendAria": "점 색: 성별",
+      "hoursPlus": "{v0}시간+"
     },
     "dist": {
       "finished": "완주 {v0, number}명",
@@ -288,7 +288,6 @@
       "emptyTitle": "{v0}년 기록이 아직 없어요",
       "emptyBody": "기록이 공개되면 이곳에 완주 분포가 나타납니다.",
       "summary": "{v0} 완주자 {v1, number}명, 가장 많은 사람이 {v2}~{v3}시간 사이에 들어왔습니다.",
-      "heightHint": "높을수록 그 시간에 들어온 사람이 많아요",
       "focusMine": "내 종목만 크게 보기",
       "showAll": "다른 종목과 같은 시간축으로 보기",
       "note": "미완주는 점에 넣지 않았어요. 이름·배번은 보여 주지 않아요."

@@ -32,6 +32,8 @@ type Props = {
   forceReducedMotion?: boolean;
   /** 시간 눈금 글자 크기를 줄인다(카드 안) */
   compact?: boolean;
+  /** 차트 위 범례. 주면 줄마다 단위가 같을 때 '점 1개 = n명'을 범례 줄 오른쪽에 한 번만 적는다 */
+  legend?: React.ReactNode;
 };
 
 const LABEL_H = 34;
@@ -50,7 +52,7 @@ function usePrefersReducedMotion(force?: boolean) {
   return force || reduced;
 }
 
-export function DotHistogram({ rows, me, dataKey, still, forceReducedMotion, compact }: Props) {
+export function DotHistogram({ rows, me, dataKey, still, forceReducedMotion, compact, legend }: Props) {
   const t = useTranslations("eventUi.dots");
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -73,15 +75,28 @@ export function DotHistogram({ rows, me, dataKey, still, forceReducedMotion, com
   // 드래그 커서: 한 줄에만. 연도·종목이 바뀌면 지운다
   const [cursor, setCursor] = useState<{ key: string; rowId: string; ms: number } | null>(null);
   const activeCursor = cursor && cursor.key === dataKey ? cursor : null;
-  // 구간 폭: 짧은 경기(KOM)는 잘게
-  const windowMs = layout ? cursorWindowMs(layout.endMs - layout.startMs) : 120000;
+  // 드래그 구간 = 점 칸 하나. 그래야 점이 없는 자리에서 사람이 잡히지 않는다
+  const windowMs = layout ? layout.binMs : 120000;
 
   const labelH = compact ? LABEL_H_COMPACT : LABEL_H;
+  // 점 단위: 줄마다 같으면 범례 줄에 한 번, 다르면 줄 제목 옆에
+  const units = layout ? [...new Set(layout.rows.filter((_, i) => rows[i]?.plotHeight > 0).map((r) => r.unit))] : [];
+  const sharedUnit = legend && units.length === 1 ? units[0] : null;
+  // 축 끝을 넘은 기록은 점으로 그리지 않는다. 마지막 눈금만 'n시간+'로 적는다
+  const anyOverflow = Boolean(layout?.rows.some((r) => r.overflow > 0));
   // 좁은 화면에서 눈금이 많으면 하나 걸러 적는다
   const tickEvery = layout && width < 520 && layout.ticks.length > 8 ? 2 : 1;
 
   return (
     <div ref={wrapRef} className="relative w-full select-none">
+      {legend ? (
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          {legend}
+          {sharedUnit != null ? (
+            <span className="text-xs text-muted-foreground kf-num">{t("unit", { v0: sharedUnit })}</span>
+          ) : null}
+        </div>
+      ) : null}
       {rows.map((row, ri) => (
         <div key={row.id}>
           <HistogramBand
@@ -91,6 +106,7 @@ export function DotHistogram({ rows, me, dataKey, still, forceReducedMotion, com
             width={width}
             labelH={labelH}
             compact={compact}
+            showUnit={sharedUnit == null}
             me={me && me.rowId === row.id ? me : null}
             dimOthers={Boolean(me)}
             dataKey={`${dataKey}-${row.id}`}
@@ -102,7 +118,7 @@ export function DotHistogram({ rows, me, dataKey, still, forceReducedMotion, com
             onCursor={(ms) => setCursor(ms == null ? null : { key: dataKey, rowId: row.id, ms })}
           />
           {/* 시간축: 줄마다 같은 눈금이라 같은 시간이 세로로 맞는다. 점이 없는 줄(취소)은 생략 */}
-          {row.plotHeight > 0 ? <TimeAxis layout={layout} width={width} compact={compact} tickEvery={tickEvery} /> : null}
+          {row.plotHeight > 0 ? <TimeAxis layout={layout} width={width} compact={compact} tickEvery={tickEvery} plusLast={anyOverflow} /> : null}
         </div>
       ))}
 
@@ -115,22 +131,32 @@ export function DotHistogram({ rows, me, dataKey, still, forceReducedMotion, com
   );
 }
 
+/** 눈금을 걸러 적을 때도 'n시간+' 눈금(마지막)은 남기고, 바로 앞 눈금과 겹치면 앞을 뺀다 */
+function showTick(i: number, n: number, every: number, keepLast: boolean) {
+  const last = n - 1;
+  if (!keepLast || last % every === 0) return i % every === 0;
+  if (i === last) return true;
+  return i % every === 0 && i !== last - 1;
+}
+
 function TimeAxis({
   layout,
   width,
   compact,
   tickEvery,
+  plusLast,
 }: {
   layout: HistogramLayout | null;
   width: number;
   compact?: boolean;
   tickEvery: number;
+  plusLast: boolean;
 }) {
   const t = useTranslations("eventUi.dots");
   return (
     <div className={`relative ${compact ? "h-4" : "h-5"}`} aria-hidden="true">
-      {layout?.ticks.map((tick, i) =>
-        i % tickEvery === 0 ? (
+      {layout?.ticks.map((tick, i, all) =>
+        showTick(i, all.length, tickEvery, plusLast) ? (
           <span
             key={tick.hour}
             className={`absolute top-0.5 -translate-x-1/2 whitespace-nowrap text-muted-foreground kf-num ${
@@ -138,20 +164,12 @@ function TimeAxis({
             }`}
             style={{ left: Math.max(compact ? 14 : 20, Math.min(width - (compact ? 14 : 22), tick.x)) }}
           >
-            {t("hours", { v0: tick.hour })}
+            {plusLast && i === (layout?.ticks.length ?? 0) - 1 ? t("hoursPlus", { v0: tick.hour }) : t("hours", { v0: tick.hour })}
           </span>
         ) : null,
       )}
     </div>
   );
-}
-
-/** 커서 구간 폭: 전체 시간 폭에 따라 30초·1분·2분 */
-function cursorWindowMs(spanMs: number) {
-  const min = spanMs / 60000;
-  if (min <= 60) return 30000;
-  if (min <= 180) return 60000;
-  return 120000;
 }
 
 type BandProps = {
@@ -161,6 +179,8 @@ type BandProps = {
   width: number;
   labelH: number;
   compact?: boolean;
+  /** 줄 제목 옆에 '점 1개 = n명'. 범례 줄에 한 번만 적을 때는 false */
+  showUnit: boolean;
   me: { ms: number; rank: number } | null;
   dimOthers: boolean;
   dataKey: string;
@@ -182,6 +202,7 @@ function HistogramBand({
   width,
   labelH,
   compact,
+  showUnit,
   me,
   dimOthers,
   reduced,
@@ -344,7 +365,7 @@ function HistogramBand({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target, width, height, reduced, theme, dimOthers, me?.ms]);
 
-  // 누른 x를 시간 구간 시작으로. 구간은 windowMs 단위로 끊는다(기존 분포 차트의 2분 구간과 같은 방식)
+  // 누른 x를 시간 구간 시작으로. 구간은 점 칸(windowMs)과 같은 경계로 끊는다
   const msAt = (clientX: number, el: HTMLElement) => {
     if (!layout) return null;
     const x = clientX - el.getBoundingClientRect().left;
@@ -418,26 +439,15 @@ function HistogramBand({
             <span className="font-semibold">{row.title}</span>
             {row.fake ? <span className="kf-fake-tag">{t("fakeCourse")}</span> : null}
             {row.sub && !compact ? <span className="text-xs text-muted-foreground kf-num">{row.sub}</span> : null}
+            {hl && showUnit && plotH > 0 ? (
+              <span className={`text-muted-foreground kf-num ${compact ? "text-[10px]" : "text-xs"}`}>
+                {!compact && row.sub ? "· " : ""}
+                {t("unit", { v0: hl.unit })}
+              </span>
+            ) : null}
           </p>
         </div>
-        {hl ? (
-          <span className={`shrink-0 text-muted-foreground kf-num ${compact ? "text-[10px]" : "text-xs"}`}>
-            {t("unit", { v0: hl.unit })}
-          </span>
-        ) : null}
       </div>
-
-      {/* 축 끝을 넘은 기록: 점 대신 수만 */}
-      {hl && hl.overflow > 0 && layout ? (
-        <span
-          className={`pointer-events-none absolute right-2 whitespace-nowrap text-muted-foreground kf-num ${
-            compact ? "text-[9px]" : "text-[11px]"
-          }`}
-          style={{ bottom: 4 }}
-        >
-          {t("overflow", { v0: Math.round(layout.endMs / 3600000), v1: hl.overflow })} →
-        </span>
-      ) : null}
 
       {/* 내 점 */}
       {meGeom && me ? (

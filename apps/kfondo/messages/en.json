@@ -267,7 +267,6 @@
       "hours": "{v0}h",
       "fakeCourse": "Fake course",
       "unit": "1 dot = {v0, plural, one {# rider} other {# riders}}",
-      "overflow": "Over {v0}h: {v1, number}",
       "me": "Me",
       "prev": "Previous window",
       "next": "Next window",
@@ -276,7 +275,8 @@
       "male": "Men",
       "female": "Women",
       "unknownGender": "Gender unknown",
-      "legendAria": "Dot color: gender"
+      "legendAria": "Dot color: gender",
+      "hoursPlus": "{v0}h+"
     },
     "dist": {
       "finished": "{v0, number} finished",
@@ -288,7 +288,6 @@
       "emptyTitle": "No {v0} results yet",
       "emptyBody": "The finish distribution will appear here once results are published.",
       "summary": "{v0}: {v1, number} finishers, most finished between {v2} and {v3} hours.",
-      "heightHint": "Taller means more riders finished then",
       "focusMine": "Show only my course, larger",
       "showAll": "Compare with other courses on one time axis",
       "note": "DNFs are not shown as dots. Names and bib numbers are not shown."

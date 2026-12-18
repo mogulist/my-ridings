@@ -150,11 +150,8 @@ export function CourseDistribution({
 
   return (
     <figure className={`space-y-2 transition-opacity ${stale ? "opacity-50" : ""}`} aria-busy={stale}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <GenderLegend hasUnknown={hasUnknown} />
-        <span className="text-xs text-muted-foreground">{t("heightHint")}</span>
-      </div>
       <DotHistogram
+        legend={<GenderLegend hasUnknown={hasUnknown} />}
         rows={visibleRows}
         me={me ? { rowId: me.courseId, ms: me.ms, rank: me.rank } : null}
         dataKey={`${state.kind === "ready" ? state.url : ""}-${courseCount}`}
