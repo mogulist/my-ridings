@@ -193,13 +193,15 @@ export function CoursePage({ eventId, eventName, course, courses, years, selecte
                   key={y.year}
                   href={`/preview/${eventId}/course/${course.id}${i === 0 ? "" : `?year=${y.year}`}`}
                   aria-current={sel ? "page" : undefined}
-                  className={`flex h-11 shrink-0 flex-col items-center justify-center rounded-md border px-3 leading-tight kf-num ${
-                    sel ? "border-foreground bg-foreground text-background" : ""
+                  className={`flex h-9 shrink-0 items-center gap-1 rounded-md border px-3 text-sm kf-num ${
+                    sel ? "border-foreground bg-foreground font-semibold text-background" : ""
                   }`}
                 >
-                  <span className={`text-sm ${sel ? "font-semibold" : ""}`}>{y.year}</span>
+                  {y.year}
                   {y.cancelled || y.changed ? (
-                    <span className={`text-[10px] ${sel ? "" : "text-muted-foreground"}`}>{y.cancelled ? "취소" : "코스 변경"}</span>
+                    <span className={`text-xs font-normal ${sel ? "opacity-80" : "text-muted-foreground"}`}>
+                      {y.cancelled ? "취소" : "코스 변경"}
+                    </span>
                   ) : null}
                 </Link>
               );
