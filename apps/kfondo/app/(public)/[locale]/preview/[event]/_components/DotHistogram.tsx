@@ -2,7 +2,8 @@
 
 import { useTheme } from "next-themes";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { computeHistogram, type Dot, type HistogramLayout } from "../_lib/dot-histogram";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { computeHistogram, type HistogramLayout } from "../_lib/dot-histogram";
 import { formatDuration, formatRank } from "../_lib/format";
 import type { Gender, RiderPoint } from "../_lib/records";
 
@@ -66,6 +67,12 @@ export function DotHistogram({ rows, me, dataKey, still, forceReducedMotion, com
     [rows, width],
   );
 
+  // 드래그 커서: 한 줄에만. 연도·종목이 바뀌면 지운다
+  const [cursor, setCursor] = useState<{ key: string; rowId: string; ms: number } | null>(null);
+  const activeCursor = cursor && cursor.key === dataKey ? cursor : null;
+  // 구간 폭: 짧은 경기(KOM)는 잘게
+  const windowMs = layout ? cursorWindowMs(layout.endMs - layout.startMs) : 120000;
+
   const labelH = compact ? LABEL_H_COMPACT : LABEL_H;
   // 좁은 화면에서 눈금이 많으면 하나 걸러 적는다
   const tickEvery = layout && width < 520 && layout.ticks.length > 8 ? 2 : 1;
@@ -87,6 +94,9 @@ export function DotHistogram({ rows, me, dataKey, still, forceReducedMotion, com
           reduced={reduced}
           still={still}
           theme={resolvedTheme}
+          cursorMs={activeCursor && activeCursor.rowId === row.id ? activeCursor.ms : null}
+          windowMs={windowMs}
+          onCursor={(ms) => setCursor(ms == null ? null : { key: dataKey, rowId: row.id, ms })}
         />
       ))}
 
@@ -106,8 +116,21 @@ export function DotHistogram({ rows, me, dataKey, still, forceReducedMotion, com
           ) : null,
         )}
       </div>
+      {!still ? (
+        <p className="mt-1 text-xs text-muted-foreground">
+          {activeCursor ? "‹ ›로 구간을 옮기거나 다시 누르고 좌우로 움직여 보세요." : "차트를 누른 채 좌우로 움직이면 그 시간대 인원과 누적 인원이 나와요."}
+        </p>
+      ) : null}
     </div>
   );
+}
+
+/** 커서 구간 폭: 전체 시간 폭에 따라 30초·1분·2분 */
+function cursorWindowMs(spanMs: number) {
+  const min = spanMs / 60000;
+  if (min <= 60) return 30000;
+  if (min <= 180) return 60000;
+  return 120000;
 }
 
 type BandProps = {
@@ -123,16 +146,34 @@ type BandProps = {
   reduced: boolean;
   still?: boolean;
   theme?: string;
+  /** 이 줄의 커서 구간 시작(ms). 없으면 null */
+  cursorMs: number | null;
+  windowMs: number;
+  onCursor: (ms: number | null) => void;
 };
 
 const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
 
-function HistogramBand({ row, index, layout, width, labelH, compact, me, dimOthers, dataKey, reduced, still, theme }: BandProps) {
+function HistogramBand({
+  row,
+  index,
+  layout,
+  width,
+  labelH,
+  compact,
+  me,
+  dimOthers,
+  reduced,
+  still,
+  theme,
+  cursorMs,
+  windowMs,
+  onCursor,
+}: BandProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const prevRef = useRef<{ xs: Float32Array; ys: Float32Array } | null>(null);
   const drawnOnceRef = useRef(false);
-  const [picked, setPicked] = useState<{ key: string; dot: Dot } | null>(null);
-  const pickedDot = picked && picked.key === dataKey ? picked.dot : null;
+  const draggingRef = useRef(false);
 
   const hl = layout?.rows[index] ?? null;
   const plotH = row.plotHeight;
@@ -142,7 +183,8 @@ function HistogramBand({ row, index, layout, width, labelH, compact, me, dimOthe
   const baseY = height - 0.5;
 
   const sortedMs = useMemo(() => row.pts.map((p) => p.ms), [row.pts]);
-  const rankFor = (ms: number) => {
+  /** ms보다 빠른 기록 수 */
+  const countBelow = (ms: number) => {
     let lo = 0;
     let hi = sortedMs.length;
     while (lo < hi) {
@@ -150,7 +192,7 @@ function HistogramBand({ row, index, layout, width, labelH, compact, me, dimOthe
       if (sortedMs[mid] < ms) lo = mid + 1;
       else hi = mid;
     }
-    return lo + 1;
+    return lo;
   };
 
   // 최종 위치
@@ -265,23 +307,47 @@ function HistogramBand({ row, index, layout, width, labelH, compact, me, dimOthe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target, width, height, reduced, theme, dimOthers, me?.ms]);
 
-  const onPointer = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!hl || !target || still) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    let best = -1;
-    let bestD = 16 * 16;
-    for (let i = 0; i < hl.dots.length; i++) {
-      const dx = target.xs[i] - x;
-      const dy = target.ys[i] - y;
-      const dd = dx * dx + dy * dy;
-      if (dd < bestD) {
-        bestD = dd;
-        best = i;
-      }
-    }
-    setPicked(best >= 0 ? { key: dataKey, dot: hl.dots[best] } : null);
+  // 누른 x를 시간 구간 시작으로. 구간은 windowMs 단위로 끊는다(기존 분포 차트의 2분 구간과 같은 방식)
+  const msAt = (clientX: number, el: HTMLElement) => {
+    if (!layout) return null;
+    const x = clientX - el.getBoundingClientRect().left;
+    const f = Math.max(0, Math.min(1, (x - layout.padL) / layout.plotW));
+    const ms = layout.startMs + f * (layout.endMs - layout.startMs);
+    return Math.floor(ms / windowMs) * windowMs;
+  };
+  const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (still || !hl) return;
+    draggingRef.current = true;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    onCursor(msAt(e.clientX, e.currentTarget));
+  };
+  const onMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (still || !hl) return;
+    // 마우스는 올리기만 해도, 손가락은 누른 채로 움직일 때
+    if (!draggingRef.current && e.pointerType !== "mouse") return;
+    onCursor(msAt(e.clientX, e.currentTarget));
+  };
+  const onUp = () => {
+    draggingRef.current = false;
+  };
+
+  const cursor =
+    cursorMs != null && layout
+      ? (() => {
+          const from = cursorMs;
+          const to = cursorMs + windowMs; // 미포함
+          const inWindow = countBelow(to) - countBelow(from);
+          const cumulative = countBelow(to);
+          const total = sortedMs.length;
+          const x = layout.toX(from + windowMs / 2);
+          return { from, to, inWindow, cumulative, total, x };
+        })()
+      : null;
+  const step = (dir: -1 | 1) => {
+    if (cursorMs == null || !layout) return;
+    const next = cursorMs + dir * windowMs;
+    if (next + windowMs <= layout.startMs || next >= layout.endMs) return;
+    onCursor(next);
   };
 
   // 내 점: 내 칸 맨 위에 하나 더 얹는다
@@ -296,14 +362,16 @@ function HistogramBand({ row, index, layout, width, labelH, compact, me, dimOthe
         })()
       : null;
 
-  const pickedIdx = pickedDot && hl ? hl.dots.indexOf(pickedDot) : -1;
 
   return (
     <div className={`relative ${index > 0 ? (compact ? "mt-1" : "mt-3") : ""}`} style={{ height }}>
       <canvas
         ref={canvasRef}
         className={`absolute inset-0 ${still ? "" : "touch-pan-y"}`}
-        onPointerDown={onPointer}
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+        onPointerCancel={onUp}
         aria-hidden="true"
       />
       {/* 줄 이름과 단위: 차트 안에 적는다 */}
@@ -353,22 +421,46 @@ function HistogramBand({ row, index, layout, width, labelH, compact, me, dimOthe
         </>
       ) : null}
 
-      {/* 누른 점: 시간과 순위만. 이름·배번은 없다 */}
-      {pickedDot && target && pickedIdx >= 0 ? (
-        <div
-          className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded border bg-background px-2 py-1 text-xs shadow-sm kf-num"
-          style={{
-            left: Math.max(70, Math.min(width - 70, target.xs[pickedIdx])),
-            top: Math.max(30, target.ys[pickedIdx] - 6),
-          }}
-          role="status"
-        >
-          {pickedDot.people === 1
-            ? `${formatDuration(pickedDot.fromMs)} · ${formatRank(rankFor(pickedDot.fromMs))}`
-            : `${formatDuration(pickedDot.fromMs)}~${formatDuration(pickedDot.toMs)} · ${pickedDot.people}명 · ${formatRank(
-                rankFor(pickedDot.fromMs),
-              )}부터`}
-        </div>
+      {/* 드래그 커서: 그 시간대 인원과 누적. 이름·배번은 없다 */}
+      {cursor ? (
+        <>
+          <span
+            className="pointer-events-none absolute w-px bg-foreground"
+            style={{ left: cursor.x, top: labelH - 2, height: baseY - labelH + 2 }}
+          />
+          <div
+            className="absolute z-10 flex -translate-x-1/2 items-center gap-0.5 rounded-md border bg-background py-0.5 text-xs shadow-sm kf-num"
+            style={{ left: Math.max(118, Math.min(width - 118, cursor.x)), top: 0 }}
+            role="status"
+          >
+            <button
+              type="button"
+              onClick={() => step(-1)}
+              className="flex size-9 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted"
+              aria-label="이전 구간"
+            >
+              <ChevronLeft className="size-4" aria-hidden />
+            </button>
+            <div className="min-w-[150px] text-center leading-tight">
+              <p className="font-semibold">
+                {formatDuration(cursor.from)}~{formatDuration(cursor.to - 1000)}
+                <span className="ml-1 font-normal">{cursor.inWindow.toLocaleString("ko-KR")}명</span>
+              </p>
+              <p className="text-muted-foreground">
+                누적 {cursor.cumulative.toLocaleString("ko-KR")}명
+                {cursor.total > 0 ? ` · 상위 ${((cursor.cumulative / cursor.total) * 100).toFixed(1)}%` : ""}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => step(1)}
+              className="flex size-9 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted"
+              aria-label="다음 구간"
+            >
+              <ChevronRight className="size-4" aria-hidden />
+            </button>
+          </div>
+        </>
       ) : null}
     </div>
   );

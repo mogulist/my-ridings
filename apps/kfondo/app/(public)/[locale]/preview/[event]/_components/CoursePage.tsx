@@ -233,16 +233,12 @@ export function CoursePage({ eventId, eventName, course, courses, years, selecte
         {/* 기준 연도: 그해 파일·정보가 없으면 무엇으로 대신했는지 적는다 */}
         {profile ? (
           <ul className="space-y-0.5 text-xs text-muted-foreground kf-num">
+            <li>거리·상승고도는 주최측 발표 기준. 프로필·오르막·구간표는 GPX로 계산해 조금 다를 수 있어요.</li>
             <li>
               {profile.gpxYear === selectedYear
                 ? `코스 파일: ${selectedYear}년 GPX`
                 : `코스 파일: ${selectedYear}년 파일이 없어 ${profile.gpxYear}년 GPX로 표시해요. 그해 코스와 다를 수 있어요.`}
             </li>
-            {Math.abs(profile.totalKm - yearInfo.distanceKm) >= 3 ? (
-              <li className="text-amber-700 dark:text-amber-400">
-                GPX 거리 {formatKm(profile.totalKm)}가 안내 거리 {formatKm(yearInfo.distanceKm)}와 달라요. 다른 코스 파일일 수 있어요.
-              </li>
-            ) : null}
             {profile.fixedRanges.length > 0 ? (
               <li>
                 GPX 고도 오류 {profile.fixedRanges.length}곳을 앞뒤 값으로 메웠어요(
