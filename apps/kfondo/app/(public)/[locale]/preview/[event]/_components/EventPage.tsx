@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
 import { ReactionButtons } from "@/components/reaction-buttons";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -236,18 +236,25 @@ export function EventPage({ data }: { data: PreviewData }) {
                 <label className="sr-only" htmlFor="find-year">
                   연도
                 </label>
-                <select
-                  id="find-year"
-                  value={findYear}
-                  onChange={(e) => setFindYear(Number(e.target.value))}
-                  className="h-10 shrink-0 rounded-md border bg-background px-2 text-base sm:text-sm kf-num"
-                >
-                  {findYears.map((e) => (
-                    <option key={e.year} value={e.year}>
-                      {e.year}
-                    </option>
-                  ))}
-                </select>
+                {/* 기본 화살표는 경계에 붙어 그려져서 끄고, 여백을 둔 아이콘을 얹는다 */}
+                <div className="relative shrink-0">
+                  <select
+                    id="find-year"
+                    value={findYear}
+                    onChange={(e) => setFindYear(Number(e.target.value))}
+                    className="h-10 appearance-none rounded-md border bg-background pr-9 pl-3 text-base sm:text-sm kf-num"
+                  >
+                    {findYears.map((e) => (
+                      <option key={e.year} value={e.year}>
+                        {e.year}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground"
+                    aria-hidden
+                  />
+                </div>
                 <label htmlFor="find-time" className="sr-only">
                   완주 시간 (시:분:초)
                 </label>
