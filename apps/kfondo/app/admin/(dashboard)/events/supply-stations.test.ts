@@ -3,6 +3,9 @@ import {
   copyAsDrafts,
   emptyDraft,
   findPreviousSupplies,
+  findProfileGpx,
+  insertByKm,
+  kmAtRatio,
   planSave,
   toDraft,
   validateDrafts,
@@ -99,5 +102,43 @@ describe("findPreviousSupplies", () => {
     const drafts = copyAsDrafts([row({ id: "x" })]);
     expect(drafts[0].id).toBeUndefined();
     expect(drafts[0].key).not.toBe("x");
+  });
+});
+
+describe("findProfileGpx", () => {
+  it("이 코스 파일이 먼저", () => {
+    const c = course({ gpx_blob_url: "now.gpx" });
+    expect(findProfileGpx([edition(2026, [c])], 2026, c)).toEqual({ year: 2026, url: "now.gpx" });
+  });
+
+  it("없으면 가까운 이전 해, 그다음 다음 해", () => {
+    const c = course({ id: "c26", gpx_blob_url: null });
+    const editions = [
+      edition(2027, [course({ id: "c27", gpx_blob_url: "2027.gpx" })]),
+      edition(2026, [c]),
+      edition(2025, [course({ id: "c25", course_type: "mediofondo", name: "메디오폰도", gpx_blob_url: "medio.gpx" })]),
+      edition(2024, [course({ id: "c24", gpx_blob_url: "2024.gpx" })]),
+    ];
+    expect(findProfileGpx(editions, 2026, c)).toEqual({ year: 2024, url: "2024.gpx" });
+    expect(findProfileGpx(editions.slice(0, 2), 2026, c)).toEqual({ year: 2027, url: "2027.gpx" });
+    expect(findProfileGpx([edition(2026, [c])], 2026, c)).toBeNull();
+  });
+});
+
+describe("kmAtRatio", () => {
+  it("0.1km 단위로 반올림하고 코스 밖은 끝으로 맞춘다", () => {
+    expect(kmAtRatio(0.5, 123.45)).toBe(61.7);
+    expect(kmAtRatio(-0.2, 100)).toBe(0);
+    expect(kmAtRatio(1.3, 100)).toBe(100);
+  });
+});
+
+describe("insertByKm", () => {
+  it("km 순서 자리에 넣는다", () => {
+    const a = { ...emptyDraft(), km: "20" };
+    const b = { ...emptyDraft(), km: "80" };
+    const n = { ...emptyDraft(), km: "50" };
+    expect(insertByKm([a, b], n).map((d) => d.km)).toEqual(["20", "50", "80"]);
+    expect(insertByKm([a], { ...n, km: "90" }).map((d) => d.km)).toEqual(["20", "90"]);
   });
 });

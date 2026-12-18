@@ -147,10 +147,7 @@ export function findPreviousSupplies(
 ): { year: number; rows: CourseSupplyStationRow[] } | null {
   const earlier = editions.filter((e) => e.year < year).sort((a, b) => b.year - a.year);
   for (const ed of earlier) {
-    const match =
-      ed.courses.find((c) => c.course_type.trim() === course.course_type.trim()) ??
-      ed.courses.find((c) => c.name.trim() === course.name.trim());
-    const rows = match?.course_supply_stations ?? [];
+    const rows = sameCourse(ed.courses, course)?.course_supply_stations ?? [];
     if (rows.length > 0) return { year: ed.year, rows: sortByKm(rows) };
   }
   return null;
@@ -159,4 +156,45 @@ export function findPreviousSupplies(
 /** 이전 연도 보급소를 새 줄로 복사한다(id 없이) */
 export function copyAsDrafts(rows: CourseSupplyStationRow[]): SupplyDraft[] {
   return rows.map((r) => ({ ...toDraft(r), key: newKey(), id: undefined }));
+}
+
+/** 같은 코스 찾기: 코스 타입이 같은 것, 없으면 이름이 같은 것 */
+function sameCourse(courses: CourseWithSupplies[], course: CourseWithSupplies) {
+  return (
+    courses.find((c) => c.course_type.trim() === course.course_type.trim()) ??
+    courses.find((c) => c.name.trim() === course.name.trim())
+  );
+}
+
+/**
+ * 프로필을 그릴 GPX. 이 코스 파일이 있으면 그것, 없으면 같은 코스의
+ * 가장 가까운 이전 연도, 그것도 없으면 가장 가까운 다음 연도 파일.
+ */
+export function findProfileGpx(
+  editions: EventEditionWithCourses[],
+  year: number,
+  course: CourseWithSupplies,
+): { year: number; url: string } | null {
+  if (course.gpx_blob_url) return { year, url: course.gpx_blob_url };
+  const others = editions.filter((e) => e.year !== year);
+  const earlier = others.filter((e) => e.year < year).sort((a, b) => b.year - a.year);
+  const later = others.filter((e) => e.year > year).sort((a, b) => a.year - b.year);
+  for (const ed of [...earlier, ...later]) {
+    const url = sameCourse(ed.courses, course)?.gpx_blob_url;
+    if (url) return { year: ed.year, url };
+  }
+  return null;
+}
+
+/** 프로필 안 가로 위치(0~1)를 0.1km 단위 km로 바꾼다 */
+export function kmAtRatio(ratio: number, totalKm: number) {
+  const clamped = Math.min(Math.max(ratio, 0), 1);
+  return Math.round(clamped * totalKm * 10) / 10;
+}
+
+/** 새 줄을 km 순서 자리에 넣는다. km가 비었거나 잘못된 줄은 건너뛰지 않고 그대로 둔다 */
+export function insertByKm(drafts: SupplyDraft[], draft: SupplyDraft): SupplyDraft[] {
+  const km = Number(draft.km);
+  const at = drafts.findIndex((d) => d.km.trim() !== "" && Number(d.km) > km);
+  return at < 0 ? [...drafts, draft] : [...drafts.slice(0, at), draft, ...drafts.slice(at)];
 }

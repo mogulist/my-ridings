@@ -244,6 +244,32 @@ export function pickSupplies(event: Event, courseId: string, year: number, total
   return { supplies, supplyYear: year };
 }
 
+/**
+ * GPX 글에서 100m 간격 고도·경사를 만든다. 서버(코스 페이지)와 브라우저(어드민)에서 같이 쓴다.
+ * 점이 두 개보다 적으면 null.
+ */
+export function buildProfileSeries(gpxText: string) {
+  const raw = addCumulativeDistance(parseGpxToPoints(gpxText));
+  if (raw.length < 2) return null;
+
+  const { ele: repaired, fixedRanges } = repairElevation(raw);
+  const sampled = resample(raw, repaired);
+  const smoothEle = smooth(sampled.ele, 3);
+  const grade = smoothEle.map((_, i) => {
+    // 경사는 앞뒤 300m(총 600m) 구간으로 본다. 100m 단위는 색이 줄무늬처럼 튄다
+    const a = Math.max(0, i - 3);
+    const b = Math.min(smoothEle.length - 1, i + 3);
+    const dKm = sampled.km[b] - sampled.km[a];
+    return dKm > 0 ? ((smoothEle[b] - smoothEle[a]) / (dKm * 1000)) * 100 : 0;
+  });
+  let gainM = 0;
+  for (let i = 1; i < smoothEle.length; i++) {
+    const d = smoothEle[i] - smoothEle[i - 1];
+    if (d > 0) gainM += d;
+  }
+  return { sampled, smoothEle, grade, gainM, fixedRanges };
+}
+
 export async function loadCourseProfile(
   event: Event,
   courseId: string,
@@ -256,24 +282,9 @@ export async function loadCourseProfile(
   try {
     const res = await fetch(course.gpxBlobUrl as string, { next: { revalidate: 2592000 } });
     if (!res.ok) return null;
-    const raw = addCumulativeDistance(parseGpxToPoints(await res.text()));
-    if (raw.length < 2) return null;
-
-    const { ele: repaired, fixedRanges } = repairElevation(raw);
-    const sampled = resample(raw, repaired);
-    const smoothEle = smooth(sampled.ele, 3);
-    const grade = smoothEle.map((_, i) => {
-      // 경사는 앞뒤 300m(총 600m) 구간으로 본다. 100m 단위는 색이 줄무늬처럼 튄다
-      const a = Math.max(0, i - 3);
-      const b = Math.min(smoothEle.length - 1, i + 3);
-      const dKm = sampled.km[b] - sampled.km[a];
-      return dKm > 0 ? ((smoothEle[b] - smoothEle[a]) / (dKm * 1000)) * 100 : 0;
-    });
-    let gainM = 0;
-    for (let i = 1; i < smoothEle.length; i++) {
-      const d = smoothEle[i] - smoothEle[i - 1];
-      if (d > 0) gainM += d;
-    }
+    const series = buildProfileSeries(await res.text());
+    if (!series) return null;
+    const { sampled, smoothEle, grade, gainM, fixedRanges } = series;
     const climbs = findClimbs(sampled.km, smoothEle);
     const latestYear = Math.max(...event.years);
     // 고개 정상 데이터는 아직 없다. KFONDO_FAKE_POIS=1일 때만 화면 확인용 예시를 채운다(운영은 비움).

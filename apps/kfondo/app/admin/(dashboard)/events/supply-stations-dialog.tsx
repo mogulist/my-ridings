@@ -28,12 +28,15 @@ import {
   copyAsDrafts,
   emptyDraft,
   findPreviousSupplies,
+  findProfileGpx,
+  insertByKm,
   planSave,
   sortByKm,
   toDraft,
   validateDrafts,
   type SupplyDraft,
 } from "./supply-stations";
+import { SupplyProfile } from "./supply-profile";
 import type { CourseWithSupplies, EventEditionWithCourses } from "./types";
 
 type Props = {
@@ -54,7 +57,7 @@ export function SupplyStationsDialog({
 }: Props) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[85dvh] min-h-0 max-w-3xl flex-col gap-4 overflow-hidden">
+      <DialogContent className="flex h-[85dvh] min-h-0 max-w-3xl flex-col gap-4 overflow-hidden">
         {/* 창을 닫으면 내용이 사라지므로, 열 때마다 저장된 값으로 새로 시작한다 */}
         {target ? (
           <SupplyEditor
@@ -90,6 +93,43 @@ function SupplyEditor({
   );
   const [saving, setSaving] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
+  /** 프로필 클릭으로 위치를 옮길 줄 */
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  /** 프로필로 새로 넣은 줄. 이름 칸에 바로 입력하게 한다 */
+  const [focusKey, setFocusKey] = useState<string | null>(null);
+
+  const gpx = useMemo(
+    () => findProfileGpx(editions, year, course),
+    [editions, year, course],
+  );
+  const markers = useMemo(
+    () =>
+      drafts.flatMap((d, i) =>
+        d.km.trim() !== "" && Number.isFinite(Number(d.km))
+          ? [{ key: d.key, number: i + 1, km: Number(d.km) }]
+          : [],
+      ),
+    [drafts],
+  );
+
+  function pickKm(km: number) {
+    const value = String(km);
+    const moving = drafts.find((d) => d.key === selectedKey);
+    if (moving) {
+      // 옮긴 줄도 km 순서 자리로 보내 번호와 프로필 순서를 맞춘다
+      setDrafts((prev) =>
+        insertByKm(
+          prev.filter((d) => d.key !== moving.key),
+          { ...moving, km: value },
+        ),
+      );
+      setSelectedKey(null);
+      return;
+    }
+    const draft = { ...emptyDraft(), km: value };
+    setDrafts((prev) => insertByKm(prev, draft));
+    setFocusKey(draft.key);
+  }
 
   const previous = useMemo(
     () => findPreviousSupplies(editions, year, course),
@@ -161,6 +201,17 @@ function SupplyEditor({
         </DialogDescription>
       </DialogHeader>
 
+      <div className="shrink-0">
+        <SupplyProfile
+          gpx={gpx}
+          year={year}
+          markers={markers}
+          selectedKey={selectedKey}
+          onPick={pickKm}
+          onSelect={setSelectedKey}
+        />
+      </div>
+
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-1 pb-1">
         {drafts.length === 0 ? (
           <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
@@ -182,8 +233,29 @@ function SupplyEditor({
             const kmIssue = issueFor(d.key, "km");
             const cutoffIssue = issueFor(d.key, "cutoff");
             return (
-              <div key={d.key} className="space-y-3 rounded-lg border p-3">
-                <div className="grid grid-cols-[88px_1fr_96px_88px_36px] items-start gap-2">
+              <div
+                key={d.key}
+                className={`space-y-3 rounded-lg border p-3 ${
+                  d.key === selectedKey ? "border-primary ring-1 ring-primary" : ""
+                }`}
+              >
+                <div className="grid grid-cols-[28px_88px_1fr_96px_88px_36px] items-start gap-2">
+                  <button
+                    type="button"
+                    className={`mt-7 flex h-7 w-7 items-center justify-center rounded-full border text-xs font-semibold ${
+                      d.key === selectedKey
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "hover:border-primary hover:text-primary"
+                    }`}
+                    onClick={() =>
+                      setSelectedKey(d.key === selectedKey ? null : d.key)
+                    }
+                    aria-pressed={d.key === selectedKey}
+                    aria-label={`${i + 1}번 보급소 위치를 프로필에서 지정`}
+                    title="프로필에서 위치 지정"
+                  >
+                    {i + 1}
+                  </button>
                   <Field label="km *" issue={kmIssue}>
                     <Input
                       type="number"
@@ -198,6 +270,7 @@ function SupplyEditor({
                   <Field label="이름 *" issue={nameIssue}>
                     <Input
                       value={d.name}
+                      autoFocus={d.key === focusKey}
                       placeholder="예: 구룡령 보급소"
                       onChange={(e) => update(d.key, { name: e.target.value })}
                     />
@@ -238,9 +311,10 @@ function SupplyEditor({
                     variant="ghost"
                     size="icon"
                     className="mt-6 text-destructive hover:text-destructive"
-                    onClick={() =>
-                      setDrafts((prev) => prev.filter((x) => x.key !== d.key))
-                    }
+                    onClick={() => {
+                      setDrafts((prev) => prev.filter((x) => x.key !== d.key));
+                      if (d.key === selectedKey) setSelectedKey(null);
+                    }}
                     aria-label={`${i + 1}번 보급소 삭제`}
                   >
                     <Trash2 className="h-4 w-4" />
