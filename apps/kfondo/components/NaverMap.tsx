@@ -13,6 +13,8 @@ type NaverMapProps = {
   polylines?: [number, number][][];
   /** 고도 그래프 등에서 하이라이트할 위치. [lat, lng] 또는 null */
   highlightPosition?: [number, number] | null;
+  /** 코스 중 강조할 구간(오르막 등). [lat, lng][] 또는 null. fitBounds에는 넣지 않는다 */
+  highlightPath?: [number, number][] | null;
 };
 
 const DEFAULT_CENTER = { lat: 35.9, lng: 128.0 };
@@ -36,6 +38,7 @@ export function NaverMap({
   height = "100%",
   polylines,
   highlightPosition = null,
+  highlightPath = null,
 }: NaverMapProps) {
   const t = useTranslations();
 
@@ -43,6 +46,7 @@ export function NaverMap({
   const mapInstanceRef = useRef<NaverMapInstance | null>(null);
   const polylineInstancesRef = useRef<unknown[]>([]);
   const highlightMarkerRef = useRef<unknown>(null);
+  const highlightPathRef = useRef<unknown>(null);
   const [isMapLoaded, setIsMapLoaded] = useState(false);
 
   useEffect(() => {
@@ -173,6 +177,21 @@ export function NaverMap({
       highlightMarkerRef.current = marker;
     }
   }, [isMapLoaded, highlightPosition]);
+
+  useEffect(() => {
+    if (!isMapLoaded || !window.naver?.maps || !mapInstanceRef.current) return;
+    const prev = highlightPathRef.current as { setMap: (m: null) => void } | null;
+    if (prev?.setMap) prev.setMap(null);
+    highlightPathRef.current = null;
+    if (!highlightPath || highlightPath.length < 2) return;
+    const maps = window.naver.maps;
+    highlightPathRef.current = new maps.Polyline({
+      path: highlightPath.map(([lat, lng]) => new maps.LatLng(lat, lng) as unknown),
+      map: mapInstanceRef.current as unknown,
+      strokeColor: HIGHLIGHT_MARKER_COLOR,
+      strokeWeight: STROKE_WEIGHT + 3,
+    });
+  }, [isMapLoaded, highlightPath]);
 
   useEffect(() => {
     if (!isMapLoaded || !mapRef.current || !mapInstanceRef.current) return;

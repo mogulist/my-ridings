@@ -50,6 +50,26 @@ const nextConfig = {
       },
       // 한국어의 외부 URL에는 접두사를 붙이지 않는다.
       { source: "/ko/:path*", destination: "/:path*", permanent: true },
+      // 예전 기록 입력 페이지는 대회 페이지의 '내 기록 찾기'로 옮겼다.
+      ...["", "/en"].flatMap((prefix) => [
+        {
+          source: `${prefix}/find-by-record/:event/:courseId/:year(\\d{4})`,
+          destination: `${prefix}/:event#find`,
+          permanent: true,
+        },
+        // 예전 코스 지도(?year=)는 코스 페이지로. 연도는 주소 경로에 넣는다.
+        {
+          source: `${prefix}/:event/map/:courseId`,
+          has: [{ type: "query", key: "year", value: "(?<year>\\d{4})" }],
+          destination: `${prefix}/:event/course/:courseId/:year`,
+          permanent: true,
+        },
+        {
+          source: `${prefix}/:event/map/:courseId`,
+          destination: `${prefix}/:event/course/:courseId`,
+          permanent: true,
+        },
+      ]),
     ];
   },
   async rewrites() {

@@ -8,8 +8,8 @@ test("대회 갱신은 해당 태그와 양쪽 언어의 실제 경로만 무효
   invalidatePublicEvent("hongcheon");
   expect(revalidateTag).toHaveBeenCalledWith("event-hongcheon", { expire: 0 });
   expect(jest.mocked(revalidatePath).mock.calls).toEqual([
-    ["/ko/hongcheon"], ["/ko/find-by-record/hongcheon", "layout"],
-    ["/en/hongcheon"], ["/en/find-by-record/hongcheon", "layout"],
+    ["/ko/hongcheon", "layout"], ["/ko/find-by-record/hongcheon", "layout"],
+    ["/en/hongcheon", "layout"], ["/en/find-by-record/hongcheon", "layout"],
     ["/ko"], ["/en"], ["/sitemap.xml"],
   ]);
 });
