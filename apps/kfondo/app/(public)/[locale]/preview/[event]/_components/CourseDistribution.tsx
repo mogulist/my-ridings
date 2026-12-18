@@ -7,6 +7,7 @@ import type { PreviewEdition, TrendCell } from "../_lib/load-preview-data";
 import { buildCourseRecords, makeFakeCourse, type CourseRecords } from "../_lib/records";
 import type { useSortedRecords } from "../_lib/use-sorted";
 import { AreaEmpty, AreaError, Skeleton } from "./AreaState";
+import { FAKE_COURSE } from "../_lib/dev-fake";
 import type { DevSettings, DevState } from "./DevStateSwitch";
 import { DotHistogram, GenderLegend, type DotRow } from "./DotHistogram";
 
@@ -64,7 +65,7 @@ export function CourseDistribution({
       const base = [...list].reverse().find((c) => c.rec.pts.length > 0);
       if (base) {
         const fakeKm = Math.round(base.distanceKm * 0.55);
-        list = [...list, { id: FAKE_ID, name: "랠리", distanceKm: fakeKm, rec: makeFakeCourse(base.rec), fake: true }];
+        list = [...list, { id: FAKE_ID, name: FAKE_COURSE.name, distanceKm: fakeKm, rec: makeFakeCourse(base.rec), fake: true }];
         if (list.length > 3) list = list.slice(list.length - 3);
       }
     }

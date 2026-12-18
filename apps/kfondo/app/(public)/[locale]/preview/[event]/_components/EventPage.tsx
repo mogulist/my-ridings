@@ -9,7 +9,8 @@ import type { PreviewData } from "../_lib/load-preview-data";
 import { useSortedRecords } from "../_lib/use-sorted";
 import { AreaEmpty, AreaError, PreviewFooterNote, Skeleton } from "./AreaState";
 import { CourseDistribution } from "./CourseDistribution";
-import { DevStateSwitch, useDevState } from "./DevStateSwitch";
+import { expandYears } from "../_lib/dev-fake";
+import { DevStateSwitch, useDevMany, useDevState } from "./DevStateSwitch";
 import { TrendChart } from "./TrendChart";
 import { ScrollRow } from "./ScrollRow";
 
@@ -36,7 +37,10 @@ function Section({ id, title, aside, children }: { id: string; title: string; as
   );
 }
 
-export function EventPage({ data }: { data: PreviewData }) {
+export function EventPage({ data: realData }: { data: PreviewData }) {
+  // 개발용 가짜 데이터(세 번째 종목·2016년부터 연도)
+  const [many, setMany] = useDevMany();
+  const data = useMemo(() => (many ? expandYears(realData) : realData), [many, realData]);
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
   const { dev, setDev, stateFor, clear } = useDevState();
@@ -317,7 +321,7 @@ export function EventPage({ data }: { data: PreviewData }) {
               sorted={sorted}
               devState={stateFor("dist")}
               clearDev={() => clear("dist")}
-              courseCount={dev.courseCount}
+              courseCount={many ? "3" : dev.courseCount}
               reducedMotion={dev.reducedMotion}
             />
           </Section>
@@ -377,6 +381,7 @@ export function EventPage({ data }: { data: PreviewData }) {
           ["trend", "연도별 비교"],
         ]}
         options={{ upcoming: true, courseCount: true }}
+        many={{ value: many, onChange: setMany }}
       />
     </main>
   );

@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { FAKE_COURSE, FAKE_FROM_YEAR } from "../_lib/dev-fake";
 
 export type DevState = "normal" | "loading" | "empty" | "error";
 
@@ -47,17 +48,35 @@ export function useDevState() {
   return { dev, setDev, stateFor, clear };
 }
 
+const MANY_KEY = "kf-dev-many";
+
+export function useDevMany(): [boolean, (v: boolean) => void] {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    // 개발 서버에서만. 저장값은 화면이 뜬 뒤에 읽는다
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (DEV_SWITCH_ENABLED) setOn(sessionStorage.getItem(MANY_KEY) === "1");
+  }, []);
+  const set = useCallback((v: boolean) => {
+    sessionStorage.setItem(MANY_KEY, v ? "1" : "0");
+    setOn(v);
+  }, []);
+  return [DEV_SWITCH_ENABLED && on, set];
+}
+
 type Props = {
   value: DevSettings;
   onChange: (v: DevSettings) => void;
   areas: [id: string, label: string][];
   options?: { mapFail?: boolean; upcoming?: boolean; courseCount?: boolean };
+  /** 시험용 가짜 종목·연도 켜기 */
+  many?: { value: boolean; onChange: (v: boolean) => void };
 };
 
-export function DevStateSwitch({ value, onChange, areas, options = {} }: Props) {
+export function DevStateSwitch({ value, onChange, areas, options = {}, many }: Props) {
   const [open, setOpen] = useState(false);
   if (!DEV_SWITCH_ENABLED) return null;
-  const changed = JSON.stringify(value) !== JSON.stringify(DEFAULT_DEV);
+  const changed = JSON.stringify(value) !== JSON.stringify(DEFAULT_DEV) || Boolean(many?.value);
 
   const checks = (
     [
@@ -130,7 +149,25 @@ export function DevStateSwitch({ value, onChange, areas, options = {} }: Props) 
               {label}
             </label>
           ))}
-          <button type="button" className="h-10 w-full rounded border" onClick={() => onChange(DEFAULT_DEV)}>
+          {many ? (
+            <label className="flex min-h-10 items-center gap-2">
+              <input
+                type="checkbox"
+                className="size-4"
+                checked={many.value}
+                onChange={(e) => many.onChange(e.target.checked)}
+              />
+              가짜 종목({FAKE_COURSE.name})·{FAKE_FROM_YEAR}년부터 연도
+            </label>
+          ) : null}
+          <button
+            type="button"
+            className="h-10 w-full rounded border"
+            onClick={() => {
+              onChange(DEFAULT_DEV);
+              many?.onChange(false);
+            }}
+          >
             처음 상태로
           </button>
         </div>

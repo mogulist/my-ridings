@@ -7,6 +7,7 @@ import { getEventById } from "@/lib/db/events";
 import { CoursePage, type CourseYear } from "../../_components/CoursePage";
 import { loadCourseProfile } from "../../_lib/course-profile";
 import { loadPreviewData } from "../../_lib/load-preview-data";
+import { FAKE_COURSE } from "../../_lib/dev-fake";
 
 /**
  * 시안의 코스 페이지. 고도 프로필을 위에 고정하고 아래에서 오르막·구간표를 넘겨 본다.
@@ -27,13 +28,16 @@ const CHANGE_KM = 1;
 const CHANGE_M = 50;
 
 export default async function PreviewCoursePage({ params, searchParams }: Props) {
-  const { locale, event: slug, courseId } = await params;
+  const { locale, event: slug, courseId: requestedId } = await params;
+  // 개발용 가짜 종목: 마지막 실제 종목의 데이터를 이름만 바꿔 보여 준다(운영에서는 404)
+  const isFake = requestedId === FAKE_COURSE.id && process.env.NODE_ENV === "development";
   const { year: yearParam } = await searchParams;
   setRequestLocale(locale);
   const event = await getEventById(slug, "ko");
   if (!event) notFound();
 
   const data = await loadPreviewData(event, { profiles: false });
+  const courseId = isFake ? (data.editions[0].courses.at(-1)?.id ?? requestedId) : requestedId;
 
   // 이 코스가 있는 연도들(최신이 먼저)
   const rows = data.editions.flatMap((e) => {
@@ -60,7 +64,10 @@ export default async function PreviewCoursePage({ params, searchParams }: Props)
   });
 
   const requested = Number(yearParam);
-  const selected = years.find((y) => y.year === requested) ?? years[0];
+  // 개발용 가짜 연도(2016년~가장 오래된 해 전): 가장 오래된 해의 데이터로 그리고 고른 연도만 그대로 넘긴다
+  const fakeYear =
+    process.env.NODE_ENV === "development" && requested >= 2016 && requested < years[years.length - 1].year ? requested : null;
+  const selected = fakeYear ? years[years.length - 1] : (years.find((y) => y.year === requested) ?? years[0]);
   const course = rows.find((r) => r.edition.year === selected.year)!.course;
   const profile = await loadCourseProfile(event, courseId, selected.year);
   const yearCourses = data.editions.find((e) => e.year === selected.year)?.courses ?? data.editions[0].courses;
@@ -69,14 +76,14 @@ export default async function PreviewCoursePage({ params, searchParams }: Props)
     <>
       <EventHeader eventTitle={data.name} />
       <CoursePage
-        key={`${courseId}-${selected.year}`}
+        key={`${requestedId}-${fakeYear ?? selected.year}`}
         eventId={data.eventId}
         eventName={data.name}
-        course={course}
+        course={isFake ? { ...course, id: FAKE_COURSE.id, name: FAKE_COURSE.name } : course}
         courses={yearCourses.map((c) => ({ id: c.id, name: c.name }))}
         years={years}
-        selectedYear={selected.year}
-        isLatest={selected.year === years[0].year}
+        selectedYear={fakeYear ?? selected.year}
+        isLatest={!fakeYear && selected.year === years[0].year}
         profile={profile}
       />
     </>

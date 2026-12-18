@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Children, useEffect, useRef, useState } from "react";
 
 type Props = {
   children: React.ReactNode;
@@ -20,6 +20,7 @@ type Props = {
 export function ScrollRow({ children, selectedKey, className = "gap-1 pb-1", as = "div", role, ...rest }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ left: false, right: false });
+  const count = Children.count(children);
 
   useEffect(() => {
     const el = ref.current;
@@ -42,10 +43,11 @@ export function ScrollRow({ children, selectedKey, className = "gap-1 pb-1", as 
     if (!el || !sel) return;
     const left = sel.offsetLeft - el.offsetLeft;
     const right = left + sel.offsetWidth;
-    // 앞뒤로 칸 반쯤 여유를 두고 보이게
-    if (left < el.scrollLeft + 24) el.scrollTo({ left: Math.max(0, left - 24) });
-    else if (right > el.scrollLeft + el.clientWidth - 24) el.scrollTo({ left: right - el.clientWidth + 24 });
-  }, [selectedKey]);
+    // 흐림 폭(왼쪽 24px, 오른쪽 40px)보다 조금 더 띄워서 고른 칸이 가려지지 않게
+    if (left < el.scrollLeft + 32) el.scrollTo({ left: Math.max(0, left - 32) });
+    else if (right > el.scrollLeft + el.clientWidth - 48) el.scrollTo({ left: right - el.clientWidth + 48 });
+    // 칸이 나중에 붙는 경우(늦게 읽는 데이터)에도 다시 맞춘다
+  }, [selectedKey, count]);
 
   const Tag = as;
   return (

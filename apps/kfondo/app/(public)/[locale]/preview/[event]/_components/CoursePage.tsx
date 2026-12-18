@@ -8,7 +8,8 @@ import { SUPPLY_KIND_LABEL } from "../_lib/fake-pois";
 import { formatGrade, formatKm, formatM } from "../_lib/format";
 import type { PreviewCourse } from "../_lib/load-preview-data";
 import { AreaEmpty, AreaError, FakeDataNotice, PreviewFooterNote, Skeleton } from "./AreaState";
-import { DevStateSwitch, useDevState } from "./DevStateSwitch";
+import { FAKE_COURSE, fakeOlderYears } from "../_lib/dev-fake";
+import { DevStateSwitch, useDevMany, useDevState } from "./DevStateSwitch";
 import { ElevationProfile } from "./ElevationProfile";
 import { GradeLegend } from "./GradeLegend";
 import { PreviewMap } from "./PreviewMap";
@@ -55,7 +56,34 @@ function useIsDesktop() {
   return desktop;
 }
 
-export function CoursePage({ eventId, eventName, course, courses, years, selectedYear, isLatest, profile: realProfile }: Props) {
+export function CoursePage({
+  eventId,
+  eventName,
+  course,
+  courses: realCourses,
+  years: realYears,
+  selectedYear,
+  isLatest,
+  profile: realProfile,
+}: Props) {
+  // 개발용 가짜 데이터: 세 번째 종목과 2016년부터의 연도(가장 오래된 해를 복사)
+  const [many, setMany] = useDevMany();
+  const courses = useMemo(
+    () => (many && !realCourses.some((c) => c.id === FAKE_COURSE.id) ? [...realCourses, FAKE_COURSE] : realCourses),
+    [many, realCourses],
+  );
+  const years = useMemo(() => {
+    if (!many) return realYears;
+    const oldest = realYears[realYears.length - 1];
+    const extra = fakeOlderYears(realYears.map((y) => y.year)).map((year) => ({
+      ...oldest,
+      year,
+      cancelled: false,
+      notice: undefined,
+      changed: null,
+    }));
+    return [...realYears, ...extra];
+  }, [many, realYears]);
   const yearInfo = years.find((y) => y.year === selectedYear) ?? years[0];
   const yearQuery = isLatest ? "" : `?year=${selectedYear}`;
   const router = useRouter();
@@ -483,6 +511,7 @@ export function CoursePage({ eventId, eventName, course, courses, years, selecte
           ["pois", "정상·보급소 (빈 값만)"],
         ]}
         options={{ mapFail: true }}
+        many={{ value: many, onChange: setMany }}
       />
     </main>
   );
