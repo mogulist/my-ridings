@@ -2,7 +2,6 @@
 
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
-import { ReactionButtons } from "@/components/reaction-buttons";
 import { Link, useRouter } from "@/i18n/navigation";
 import { daysUntil, formatDateKo, formatKm, formatM, msToDigit, parseFinishTime } from "../_lib/format";
 import type { PreviewData } from "../_lib/load-preview-data";
@@ -13,6 +12,7 @@ import { expandYears } from "../_lib/dev-fake";
 import { DevStateSwitch, useDevMany, useDevState } from "./DevStateSwitch";
 import { TrendChart } from "./TrendChart";
 import { ScrollRow } from "./ScrollRow";
+import { ReactionBar, ReactionSummary, useReactions } from "./Reactions";
 
 const STATUS_LABEL: Record<string, string> = {
   upcoming: "예정",
@@ -41,6 +41,8 @@ export function EventPage({ data: realData }: { data: PreviewData }) {
   // 개발용 가짜 데이터(세 번째 종목·2016년부터 연도)
   const [many, setMany] = useDevMany();
   const data = useMemo(() => (many ? expandYears(realData) : realData), [many, realData]);
+  // 좋아요·참가: 한 번만 불러 위쪽 숫자와 아래 버튼이 같이 쓴다
+  const reactions = useReactions(realData.eventId);
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
   const { dev, setDev, stateFor, clear } = useDevState();
@@ -155,6 +157,7 @@ export function EventPage({ data: realData }: { data: PreviewData }) {
               </>
             ) : null}
           </p>
+          <ReactionSummary counts={reactions.counts} />
           {/* 2. 공지: 요약 바로 아래 */}
           {latest.notice ? (
             <div className="border-l-4 border-foreground bg-muted/60 px-3 py-2 text-sm" role="note">
@@ -366,7 +369,7 @@ export function EventPage({ data: realData }: { data: PreviewData }) {
 
         {/* 7. 반응 */}
         <Section id="s-react" title="이 대회">
-          <ReactionButtons eventId={data.eventId} />
+          <ReactionBar state={reactions} />
         </Section>
 
         <PreviewFooterNote />

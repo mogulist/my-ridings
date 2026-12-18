@@ -12,6 +12,7 @@ import { CourseDistribution } from "./CourseDistribution";
 import { DevStateSwitch, useDevState } from "./DevStateSwitch";
 import { NearbyRecords } from "./NearbyRecords";
 import { RankCard, type RankCardProps } from "./RankCard";
+import { AttendPrompt } from "./Reactions";
 import { ShareActions } from "./ShareActions";
 
 export type OtherYear = { year: number; rank: number; finishers: number; pct: number } | { year: number; cancelled: true };
@@ -78,16 +79,19 @@ export function ResultPage({
       <RankCard {...card} points={mine?.pts ?? null} myMs={myMs} />
 
       <div className="mt-4 space-y-10">
-        {/* 2. 공유 */}
-        <ShareActions
-          eventId={eventId}
-          courseId={course.id}
-          year={String(year)}
-          time={time}
-          recordScope={recordScope}
-          title={`${year} ${eventName} 기록`}
-          description={`${recordWord} ${card.parsedTime} · ${card.rank ?? "-"}위`}
-        />
+        {/* 2. 공유, 참가 표시 */}
+        <div className="space-y-3">
+          <ShareActions
+            eventId={eventId}
+            courseId={course.id}
+            year={String(year)}
+            time={time}
+            recordScope={recordScope}
+            title={`${year} ${eventName} 기록`}
+            description={`${recordWord} ${card.parsedTime} · ${card.rank ?? "-"}위`}
+          />
+          <AttendPrompt eventId={eventId} eventName={eventName} />
+        </div>
 
         {card.rank != null ? (
           <>
