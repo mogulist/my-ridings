@@ -20,7 +20,7 @@ type Props = {
   onScrub: (index: number | null) => void;
   /** 고른 오르막·구간. 이 범위만 밝게, 나머지는 흐리게 */
   range: { fromKm: number; toKm: number } | null;
-  /** 화면 위에 고정할 때: 낮게(휴대폰 100px, 넓은 화면 150px) */
+  /** 화면 위에 고정할 때: 낮게(휴대폰 56px, 넓은 화면 150px) */
   compact?: boolean;
 };
 
@@ -43,9 +43,12 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact 
     return () => ro.disconnect();
   }, []);
 
-  const plotH = compact ? (width < 640 ? 100 : 150) : width < 640 ? 150 : 220;
+  // 휴대폰 고정 프로필은 버튼 줄(56px)·범례와 합쳐 가리는 높이가 200px 이하가 되게 낮춘다
+  const narrowCompact = compact && width < 640;
+  const plotH = compact ? (narrowCompact ? 56 : 150) : width < 640 ? 150 : 220;
+  const supplyRow = narrowCompact ? 24 : SUPPLY_ROW;
   // 보급소가 없는 해에는 아래 줄을 비워 두지 않는다
-  const height = TOP + plotH + AXIS + (profile.supplies.length > 0 ? SUPPLY_ROW : 0);
+  const height = TOP + plotH + AXIS + (profile.supplies.length > 0 ? supplyRow : 0);
   const padL = 34;
   const padR = 8;
 

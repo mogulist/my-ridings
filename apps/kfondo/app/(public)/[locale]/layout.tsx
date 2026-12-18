@@ -12,7 +12,7 @@ import { Footer } from "@/components/footer";
 import { AnalyticsWithExclusions } from "@/components/analytics-with-exclusions";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { LocaleAnalytics } from "@/components/locale-analytics";
-import { LanguageSuggestion } from "@/components/language-suggestion";
+import { NavTracker } from "@/components/nav/nav-tracker";
 const inter = Inter({ subsets: ["latin"] });
 export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));
@@ -45,7 +45,8 @@ export async function generateMetadata({
     other: { "naver-site-verification": "c42c853d3e698f688ace54aabfdd111ad8d50c30" },
   };
 }
-export const viewport: Viewport = { width: "device-width", initialScale: 1, maximumScale: 1 };
+// viewportFit: 안전 영역(env(safe-area-inset-*))을 쓰기 위해 cover
+export const viewport: Viewport = { width: "device-width", initialScale: 1, maximumScale: 1, viewportFit: "cover" };
 export default async function PublicLayout({
   children,
   params,
@@ -66,7 +67,7 @@ export default async function PublicLayout({
               <Footer />
             </div>
             <LocaleAnalytics />
-            <LanguageSuggestion />
+            <NavTracker />
             <AnalyticsWithExclusions />
             <SpeedInsights />
           </AppProviders>

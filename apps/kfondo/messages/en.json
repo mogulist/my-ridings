@@ -412,5 +412,19 @@
       "courseTitleLatest": "{name} {course} course | K-Fondo",
       "courseDescription": "Distance, elevation gain, elevation profile and climbs for the {year} {name} {course} course."
     }
+  },
+  "nav": {
+    "back": "Back",
+    "toEvent": "Back to event",
+    "toHome": "Back to all events",
+    "menu": "Menu",
+    "shareGroup": "Share this page",
+    "share": "Share page",
+    "copyLink": "Copy page link",
+    "eventList": "All events",
+    "language": "Language",
+    "changeLanguage": "Change language",
+    "home": "K-Fondo home",
+    "close": "Close"
   }
 }

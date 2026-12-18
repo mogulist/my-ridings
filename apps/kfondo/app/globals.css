@@ -156,6 +156,26 @@
 
   html {
     font-size: var(--font-size);
+    /* 헤더 높이. 헤더 아래에 붙는 고정 요소와 앵커 이동이 이 값을 따른다 */
+    --kf-header-h: 56px;
+    scroll-padding-top: var(--kf-header-h);
+  }
+
+  @media (min-width: 768px) {
+    html {
+      --kf-header-h: 64px;
+    }
+  }
+
+  /* 대회·기록 결과·코스: 모바일은 헤더 띠 없이 안전 영역 + 떠 있는 버튼 줄(56px), 데스크톱은 48px */
+  html:has(.kf-event) {
+    --kf-header-h: calc(env(safe-area-inset-top, 0px) + 56px);
+  }
+
+  @media (min-width: 768px) {
+    html:has(.kf-event) {
+      --kf-header-h: 48px;
+    }
   }
 
   h1 {

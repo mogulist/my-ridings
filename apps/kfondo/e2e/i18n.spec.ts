@@ -34,13 +34,14 @@ test("비한국어 브라우저에도 한국어를 제공하고 전환은 동의
   await context.close();
 });
 
-test("한국어 유지 선택은 안내를 숨기고 URL과 브라우저 상태는 서버 언어를 바꾸지 않음", async ({ browser }) => {
+test("언어 안내를 닫으면 다시 나오지 않고 URL과 브라우저 상태는 서버 언어를 바꾸지 않음", async ({ browser }) => {
   const context = await browser.newContext({ locale: "fr-FR" });
   await context.addCookies([{ name: "NEXT_LOCALE", value: "en", url: "http://localhost:4320" }]);
   const page = await context.newPage();
   await page.goto("/hongcheon?year=2025#course");
   await expect(page.locator("html")).toHaveAttribute("lang", "ko");
-  await page.getByRole("button", { name: "Keep Korean", exact: true }).click();
+  // 안내는 본문 맨 위 한 줄. ✕(Close)로 닫는다
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await page.reload();
   await expect(page.getByRole("complementary", { name: "Language suggestion" })).toHaveCount(0);
   await page.getByRole("button", { name: "English", exact: true }).click();

@@ -85,7 +85,7 @@ export function RankCard(props: RankCardProps) {
 
       <div className="relative z-10 flex flex-col">
         {eventDate ? <span className="text-xs font-medium text-muted-foreground kf-num">{fmt.date(eventDate)}</span> : null}
-        <h1 className="mt-0.5 text-xl font-extrabold leading-tight text-foreground sm:text-2xl">
+        <h1 id="page-title" className="mt-0.5 text-xl font-extrabold leading-tight text-foreground sm:text-2xl">
           {year} {eventName}
         </h1>
         {courseInfo ? (

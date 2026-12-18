@@ -6,6 +6,7 @@ import { useMemo, useEffect, useState } from "react";
 import { Link } from "@/i18n/navigation";
 import { EventCard } from "@/components/EventCard";
 import Header from "@/components/Header";
+import { LanguageSuggestion } from "@/components/language-suggestion";
 import { EventCarousel } from "@/components/EventCarousel";
 import { HeroSection } from "@/components/HeroSection";
 import {
@@ -38,6 +39,7 @@ export function HomePagePresentation({ initialData, searchQuery }: HomePagePrese
   return (
     <>
       <Header />
+      <LanguageSuggestion className="container mx-auto px-4 pt-1" />
       <HeroSection initialQuery={searchQuery} />
       <main className="py-12">
         <div className="space-y-12">

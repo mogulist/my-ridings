@@ -2,7 +2,7 @@
 
 import { ChevronLeft, ChevronRight, MapIcon, X } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Link, useRouter } from "@/i18n/navigation";
 import type { CourseProfile } from "@/lib/event/course-profile";
 import { formatGrade, formatKm, formatM } from "@/lib/event/format";
@@ -44,6 +44,37 @@ const signed = (v: number, fmt: (n: number) => string) => `${v >= 0 ? "+" : "-"}
 type Selection = { key: string; fromKm: number; toKm: number; title: string; detail: string };
 type Stop = { km: number; name: string; eleM: number; kind: string; fake: boolean };
 
+
+/**
+ * 고정 프로필이 화면 위에 붙었는지. 붙으면 휴대폰에서 버튼 줄 뒤를 바탕색으로 덮어
+ * 그 아래로 지나가는 목록이 버튼 사이로 비치지 않게 한다.
+ */
+function useStuck() {
+  const sentinel = useRef<HTMLDivElement>(null);
+  const sticky = useRef<HTMLDivElement>(null);
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    let frame = 0;
+    const check = () => {
+      frame = 0;
+      const a = sentinel.current?.getBoundingClientRect();
+      const b = sticky.current?.getBoundingClientRect();
+      if (a && b) setStuck(a.top < b.top - 0.5);
+    };
+    const onScroll = () => {
+      if (!frame) frame = window.requestAnimationFrame(check);
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, []);
+  return { sentinel, sticky, stuck };
+}
 
 function useIsDesktop() {
   const [desktop, setDesktop] = useState(false);
@@ -100,6 +131,7 @@ export function CoursePage({
   const [selected, setSelected] = useState<Selection | null>(null);
   const [scrub, setScrub] = useState<number | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
+  const { sentinel, sticky, stuck } = useStuck();
 
   const profileState = stateFor("profile");
   const poiState = stateFor("pois");
@@ -160,6 +192,19 @@ export function CoursePage({
     />
   ) : null;
 
+  // 휴대폰: 고른 것·짚은 곳은 위쪽 버튼 사이 캡슐에 한 줄로 보여 고정 영역 높이를 아낀다
+  const capsuleLine =
+    scrub != null && profile ? (
+      <span className="truncate">
+        <span className="font-semibold">{formatKm(profile.km[scrub])}</span> · {formatM(profile.ele[scrub])} ·{" "}
+        {t("grade", { v0: formatGrade(profile.grade[scrub]) })}
+      </span>
+    ) : selected ? (
+      <span className="truncate">
+        <span className="font-semibold">{selected.title}</span> <span className="text-xs opacity-80">{selected.detail}</span>
+      </span>
+    ) : null;
+
   const infoLine = (
     <div className="flex min-h-11 items-center gap-2 py-1 text-sm kf-num" aria-live="polite">
       {scrub != null && profile ? (
@@ -193,13 +238,13 @@ export function CoursePage({
 
   return (
     <main className="mx-auto w-full max-w-6xl px-4 pb-28">
-      {/* 제목: 스크롤하면 올라간다 */}
+      {/* 제목: 스크롤하면 올라간다. "‹ 대회명"은 데스크톱에서만(휴대폰은 위쪽 뒤로 버튼) */}
       <div className="space-y-2 pt-3 pb-1">
-        <Link href={eventPath(eventId)} className="-ml-1 inline-flex h-9 items-center gap-0.5 text-sm text-muted-foreground hover:text-foreground">
+        <Link href={eventPath(eventId)} className="-ml-1 hidden h-9 items-center md:inline-flex gap-0.5 text-sm text-muted-foreground hover:text-foreground">
           <ChevronLeft className="size-4" aria-hidden />
           {eventName}
         </Link>
-        <h1 className="text-2xl font-bold tracking-tight">{t("title", { v0: course.name })}</h1>
+        <h1 id="page-title" className="text-2xl font-bold tracking-tight">{t("title", { v0: course.name })}</h1>
         {/* 종목: 제목 아래 밑줄 탭. 연도(칩)보다 한 단계 위. 넘치면 좌우로 민다 */}
         {courses.length > 1 ? (
           <ScrollRow as="nav" aria-label={t("courseAria")} selectedKey={course.id} className="gap-4 border-b pb-0">
@@ -317,13 +362,50 @@ export function CoursePage({
       ) : (
         <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:gap-8">
           <div>
-            {/* 고도 프로필: 화면 위에 고정. 메뉴 바로 아래 */}
-            <div className="sticky top-16 z-30 -mx-4 border-b bg-background px-4 pb-2 lg:mx-0 lg:px-0">
-              {infoLine}
+            {/* 고도 프로필: 헤더(--kf-header-h) 바로 아래에 고정.
+                휴대폰에서 가리는 높이 = 버튼 줄 56 + 프로필 102(보급소 줄 있으면 126) + 범례 12 + 여백 5 = 175(199)px */}
+            <div ref={sentinel} aria-hidden />
+            <div
+              ref={sticky}
+              className="sticky top-[var(--kf-header-h)] z-30 -mx-4 border-b bg-background px-4 pb-1 md:pb-2 lg:mx-0 lg:px-0"
+            >
+              {stuck ? <div aria-hidden className="absolute inset-x-0 bottom-full h-[var(--kf-header-h)] bg-background md:hidden" /> : null}
+              <div className="hidden md:block">{infoLine}</div>
               <div className={yearInfo.cancelled ? "opacity-60" : undefined}>
                 <ElevationProfile profile={profile} scrubIndex={scrub} onScrub={setScrub} range={range} compact />
               </div>
               <GradeLegend />
+            </div>
+
+            {/* 휴대폰: 아무것도 고르지 않았을 때만 안내 문구(고정하지 않음) */}
+            {scrub == null && !selected ? (
+              <p className="pt-2 text-xs text-muted-foreground md:hidden">
+                {yearInfo.cancelled ? t("cancelledPlanned", { v0: selectedYear }) : t("infoHint")}
+              </p>
+            ) : null}
+            {/* 휴대폰: 고른 것은 버튼 사이 캡슐에 */}
+            <div
+              aria-live="polite"
+              className="pointer-events-none fixed inset-x-[60px] z-[51] flex justify-center md:hidden"
+              style={{ top: "calc(env(safe-area-inset-top, 0px) + 8px)" }}
+            >
+              {capsuleLine ? (
+                <div className="kf-glass pointer-events-auto flex h-10 max-w-full items-center gap-1 rounded-full pl-4 pr-1 text-sm kf-num">
+                  {capsuleLine}
+                  {selected && scrub == null ? (
+                    <button
+                      type="button"
+                      onClick={() => setSelected(null)}
+                      aria-label={t("clearSelection")}
+                      className="flex size-8 shrink-0 items-center justify-center rounded-full hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:hover:bg-white/10 dark:focus-visible:ring-emerald-400"
+                    >
+                      <X className="size-4" aria-hidden />
+                    </button>
+                  ) : (
+                    <span className="w-3" />
+                  )}
+                </div>
+              ) : null}
             </div>
 
             <div className="space-y-3 pt-3">
@@ -502,7 +584,7 @@ export function CoursePage({
           {/* 데스크톱: 지도는 오른쪽 열 */}
           {isDesktop ? (
             <aside className="pt-2">
-              <div className="sticky top-20">{map}</div>
+              <div className="sticky top-[calc(var(--kf-header-h)+1rem)]">{map}</div>
             </aside>
           ) : null}
         </div>
