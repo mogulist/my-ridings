@@ -219,7 +219,9 @@
       "noRecords": "No results",
       "noRegistered": "No reg. data",
       "noData": "No yearly rider counts yet.",
-      "summary": "Registered, started and finished riders from {v0} to {v1}. In {v2}, the latest year with results, {v3, number} riders finished."
+      "summary": "Registered, started and finished riders from {v0} to {v1}. In {v2}, the latest year with results, {v3, number} riders finished.",
+      "course": "Course",
+      "singleYearNote": "Only {v0} data so far. A year-by-year comparison appears once there are two years."
     },
     "nearby": {
       "title": "Riders around my time",
@@ -330,7 +332,8 @@
       "scopeAria": "Timed section",
       "scopeFull": "Finish",
       "scopeFullHelp": "Start-to-finish time",
-      "scopeKomHelp": "KOM segment time"
+      "scopeKomHelp": "KOM segment time",
+      "participantsTitle": "{v0} riders"
     },
     "course": {
       "category": "Cat {v0}",

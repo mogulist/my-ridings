@@ -219,7 +219,9 @@
       "noRecords": "기록 없음",
       "noRegistered": "신청 정보 없음",
       "noData": "연도별 인원 자료가 없습니다.",
-      "summary": "{v0}년부터 {v1}년까지의 신청·출발·완주 인원. 가장 최근 기록이 있는 {v2}년 완주자는 {v3, number}명입니다."
+      "summary": "{v0}년부터 {v1}년까지의 신청·출발·완주 인원. 가장 최근 기록이 있는 {v2}년 완주자는 {v3, number}명입니다.",
+      "course": "종목",
+      "singleYearNote": "{v0}년 자료만 있어요. 두 해 이상 쌓이면 연도별 비교가 보여요."
     },
     "nearby": {
       "title": "내 기록 앞뒤",
@@ -330,7 +332,8 @@
       "scopeAria": "기록 구간",
       "scopeFull": "완주",
       "scopeFullHelp": "출발부터 도착까지 기록",
-      "scopeKomHelp": "KOM 구간 기록"
+      "scopeKomHelp": "KOM 구간 기록",
+      "participantsTitle": "{v0} 참가 인원"
     },
     "course": {
       "category": "{v0}급",

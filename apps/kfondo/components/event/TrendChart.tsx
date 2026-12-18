@@ -37,6 +37,27 @@ export function TrendChart({ cells, color }: Props) {
   const x = (i: number) => padL + (cells.length === 1 ? 0.5 : i / (cells.length - 1)) * (width - padL - padR);
   const y = (v: number) => top + (1 - v / niceMax) * (H - top - bottom);
 
+  // 선 끝 이름표: 값이 가까우면 겹치므로 최소 간격을 두고 위아래로 밀어 낸다
+  const LABEL_GAP = 13;
+  const labelY: Partial<Record<(typeof SERIES)[number]["key"], number>> = {};
+  if (width > 0) {
+    const items = SERIES.flatMap((s) => {
+      let idx = -1;
+      cells.forEach((c, i) => {
+        if (c[s.key] != null) idx = i;
+      });
+      return idx >= 0 ? [{ key: s.key, idx, y: y(cells[idx][s.key] as number) + 4 }] : [];
+    });
+    // 같은 해에 끝나는 이름표끼리만 겹친다
+    for (const idx of new Set(items.map((it) => it.idx))) {
+      const group = items.filter((it) => it.idx === idx).sort((a, b) => a.y - b.y);
+      for (let i = 1; i < group.length; i++) group[i].y = Math.max(group[i].y, group[i - 1].y + LABEL_GAP);
+      // 아래로 밀려 축을 넘으면 묶음 전체를 위로 올린다
+      const over = group.length ? group[group.length - 1].y - (H - bottom + 2) : 0;
+      for (const it of group) labelY[it.key] = over > 0 ? it.y - over : it.y;
+    }
+  }
+
   const summary = (() => {
     const last = [...cells].reverse().find((c) => c.finishers != null);
     return last
@@ -88,8 +109,11 @@ export function TrendChart({ cells, color }: Props) {
                   {lastIdx >= 0 ? (
                     <text
                       x={x(lastIdx) + 6}
-                      y={y(cells[lastIdx][s.key] as number) + 4}
-                      className="fill-foreground text-[11px] font-semibold"
+                      y={labelY[s.key] ?? y(cells[lastIdx][s.key] as number) + 4}
+                      className="fill-foreground stroke-background text-[11px] font-semibold"
+                      // 다른 선이 지나가도 글자가 읽히게 배경색 테두리를 먼저 칠한다
+                      strokeWidth={3}
+                      paintOrder="stroke"
                     >
                       {t(s.key)}
                     </text>
@@ -156,5 +180,53 @@ export function TrendChart({ cells, color }: Props) {
         </table>
       </div>
     </figure>
+  );
+}
+
+/**
+ * 기록이 한 해뿐일 때: 선 그래프 대신 그해 종목별 인원 표.
+ * 흐름을 볼 수 없으니 그래프는 그리지 않고 숫자만 보여 준다.
+ */
+export function SingleYearTable({ year, rows }: { year: number; rows: { id: string; name: string; cell: TrendCell | undefined }[] }) {
+  const t = useTranslations("eventUi.trend");
+  return (
+    <div className="space-y-2">
+      <div className="-mx-1 overflow-x-auto px-1 pb-1">
+        <table className="w-full min-w-[320px] text-sm kf-num">
+          <thead className="text-xs text-muted-foreground">
+            <tr>
+              <th className="py-1 text-left font-normal">{t("course")}</th>
+              <th className="py-1 text-right font-normal">{t("registered")}</th>
+              <th className="py-1 text-right font-normal">{t("starters")}</th>
+              <th className="py-1 text-right font-normal">{t("finishers")}</th>
+              <th className="py-1 text-right font-normal">{t("finishRate")}</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {rows.map(({ id, name, cell: c }) => {
+              const none = <span className="text-muted-foreground">{t("none")}</span>;
+              const cancelled = <span className="font-semibold text-muted-foreground">{t("cancelled")}</span>;
+              const cell = (v: number | null | undefined) => (c?.cancelled ? cancelled : v == null ? none : v.toLocaleString());
+              return (
+                <tr key={id}>
+                  <td className="py-2 font-semibold">{name}</td>
+                  <td className="py-2 text-right">{c?.registered == null ? none : c.registered.toLocaleString()}</td>
+                  <td className="py-2 text-right">{cell(c?.starters)}</td>
+                  <td className="py-2 text-right">{cell(c?.finishers)}</td>
+                  <td className="py-2 text-right">
+                    {c?.cancelled
+                      ? cancelled
+                      : c?.starters && c.finishers != null
+                        ? `${((c.finishers / c.starters) * 100).toFixed(1)}%`
+                        : none}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-muted-foreground">{t("singleYearNote", { v0: year })}</p>
+    </div>
   );
 }

@@ -13,7 +13,7 @@ import { AreaEmpty, AreaError, Skeleton } from "./AreaState";
 import { CourseDistribution } from "./CourseDistribution";
 import { expandYears } from "@/lib/event/dev-fake";
 import { DevStateSwitch, useDevMany, useDevState } from "./DevStateSwitch";
-import { TrendChart } from "./TrendChart";
+import { SingleYearTable, TrendChart } from "./TrendChart";
 import { ScrollRow } from "./ScrollRow";
 import { ReactionBar, ReactionSummary, useReactions } from "./Reactions";
 import { useFmt } from "./use-fmt";
@@ -113,6 +113,27 @@ export function EventPage({ data: realData }: { data: EventData }) {
   const [trendCourseId, setTrendCourseId] = useState(latest.courses[0]?.id);
   const trendIndex = Math.max(0, latest.courses.findIndex((c) => c.id === trendCourseId));
   const trendCells = useMemo(() => data.trend[trendCourseId] ?? [], [data.trend, trendCourseId]);
+  // 인원 자료가 있는 연도. 한 해뿐이면 그래프 대신 그해 종목별 표, 없으면 섹션을 숨긴다
+  const trendYears = useMemo(
+    () =>
+      [
+        ...new Set(
+          Object.values(data.trend).flatMap((cells) =>
+            cells.filter((c) => c.registered != null || c.starters != null || c.cancelled).map((c) => c.year),
+          ),
+        ),
+      ].sort((a, b) => b - a),
+    [data.trend],
+  );
+  const singleYear = trendYears.length === 1 ? trendYears[0] : null;
+  const singleYearRows =
+    singleYear != null
+      ? (data.editions.find((e) => e.year === singleYear)?.courses ?? latest.courses).map((c) => ({
+          id: c.id,
+          name: c.name,
+          cell: data.trend[c.id]?.find((r) => r.year === singleYear),
+        }))
+      : [];
 
   /** 서버에서 받은 데이터(코스·연도별 비교)를 다시 읽는다 */
   const retryServer = (area: string) => {
@@ -366,7 +387,12 @@ export function EventPage({ data: realData }: { data: EventData }) {
           </Section>
         ) : null}
 
-        {/* 6. 연도별 비교 */}
+        {/* 6. 연도별 비교. 한 해뿐이면 그해 참가 인원 표, 자료가 없으면 숨김 */}
+        {trendYears.length === 0 && trendState === "normal" ? null : singleYear != null && trendState === "normal" ? (
+          <Section id="s-trend" title={t("participantsTitle", { v0: singleYear })}>
+            <SingleYearTable year={singleYear} rows={singleYearRows} />
+          </Section>
+        ) : (
         <Section
           id="s-trend"
           title={t("trendTitle")}
@@ -402,6 +428,7 @@ export function EventPage({ data: realData }: { data: EventData }) {
             <TrendChart cells={trendCells} color={`var(--kf-course-${Math.min(trendIndex, 2)})`} />
           )}
         </Section>
+        )}
 
         {/* 7. 반응 */}
         <Section id="s-react" title={t("reactTitle")}>
