@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Languages, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -22,9 +22,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { createClient } from "@/lib/supabase/client";
+import { suggestEnglishAction } from "@/app/actions/suggest-english";
 import type { SupplyKind } from "@/lib/database.types";
 import {
   SUPPLY_KIND_LABELS,
+  applyEnglish,
+  collectEnglishItems,
   copyAsDrafts,
   emptyDraft,
   findPreviousSupplies,
@@ -92,6 +95,7 @@ function SupplyEditor({
     sortByKm(existing).map(toDraft),
   );
   const [saving, setSaving] = useState(false);
+  const [translating, setTranslating] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
   /** 프로필 클릭으로 위치를 옮길 줄 */
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -153,6 +157,34 @@ function SupplyEditor({
     const error = found.find((i) => !i.warning);
     if (error) return showErrors ? error : null;
     return found[0] ?? null;
+  }
+
+  const englishItems = useMemo(() => collectEnglishItems(drafts), [drafts]);
+
+  async function fillEnglish() {
+    setTranslating(true);
+    try {
+      const res = await suggestEnglishAction(
+        englishItems,
+        `${year}년 ${course.name} 코스의 보급소`,
+      );
+      if (!res.ok) {
+        toast.error(res.message);
+        return;
+      }
+      // 기다리는 동안 바뀐 입력을 기준으로 채운다(그사이 사람이 입력한 칸은 그대로)
+      setDrafts((prev) => applyEnglish(prev, res.items).drafts);
+      if (res.items.length > 0) {
+        toast.success("영어 추천을 채웠습니다. 저장 전에 확인하세요.");
+      } else {
+        toast.error("번역 결과가 비어 있습니다.");
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error("번역에 실패했습니다.");
+    } finally {
+      setTranslating(false);
+    }
   }
 
   async function handleSave() {
@@ -272,6 +304,7 @@ function SupplyEditor({
                       value={d.name}
                       autoFocus={d.key === focusKey}
                       placeholder="예: 구룡령 보급소"
+                      className={PLACEHOLDER}
                       onChange={(e) => update(d.key, { name: e.target.value })}
                     />
                   </Field>
@@ -299,33 +332,40 @@ function SupplyEditor({
                   <Field label="컷오프" issue={cutoffIssue}>
                     <Input
                       value={d.cutoff}
-                      placeholder="11:30"
+                      placeholder="예: 11:30"
+                      className={PLACEHOLDER}
                       inputMode="numeric"
                       onChange={(e) =>
                         update(d.key, { cutoff: e.target.value })
                       }
                     />
                   </Field>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="mt-6 text-destructive hover:text-destructive"
-                    onClick={() => {
-                      setDrafts((prev) => prev.filter((x) => x.key !== d.key));
-                      if (d.key === selectedKey) setSelectedKey(null);
-                    }}
-                    aria-label={`${i + 1}번 보급소 삭제`}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
+                  {/* 처음 한 줄을 입력할 때는 취소로 충분하다. 두 줄 이상이거나 저장된 줄일 때만 삭제를 보인다 */}
+                  {drafts.length > 1 || d.id ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="mt-6 text-destructive hover:text-destructive"
+                      onClick={() => {
+                        setDrafts((prev) => prev.filter((x) => x.key !== d.key));
+                        if (d.key === selectedKey) setSelectedKey(null);
+                      }}
+                      aria-label={`${i + 1}번 보급소 삭제`}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  ) : (
+                    <span />
+                  )}
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <Field label="이름 (영어)">
                     <Input
                       lang="en"
                       value={d.name_en}
-                      placeholder="Guryongnyeong aid station"
+                      placeholder="예: Guryongnyeong aid station"
+                      className={PLACEHOLDER}
                       onChange={(e) =>
                         update(d.key, { name_en: e.target.value })
                       }
@@ -336,6 +376,7 @@ function SupplyEditor({
                       type="url"
                       value={d.source_url}
                       placeholder="https://..."
+                      className={PLACEHOLDER}
                       onChange={(e) =>
                         update(d.key, { source_url: e.target.value })
                       }
@@ -362,15 +403,32 @@ function SupplyEditor({
           })
         )}
 
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => setDrafts((prev) => [...prev, emptyDraft()])}
-        >
-          <Plus className="mr-1 h-4 w-4" />
-          보급소 추가
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setDrafts((prev) => [...prev, emptyDraft()])}
+          >
+            <Plus className="mr-1 h-4 w-4" />
+            보급소 추가
+          </Button>
+          {/* 영어 칸이 빈 줄이 있을 때만: AI가 추천을 채우고, 저장 전에 사람이 확인한다 */}
+          {englishItems.length > 0 ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={fillEnglish}
+              disabled={translating}
+            >
+              <Languages className="mr-1 h-4 w-4" />
+              {translating
+                ? "번역 중..."
+                : `영어 칸 채우기 (${englishItems.length})`}
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       <DialogFooter className="shrink-0 border-t pt-4">
@@ -384,6 +442,9 @@ function SupplyEditor({
     </>
   );
 }
+
+/** 예시 글자가 입력한 값처럼 보이지 않게 흐리게 */
+const PLACEHOLDER = "placeholder:text-muted-foreground/40";
 
 function Field({
   label,
