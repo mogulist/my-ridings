@@ -6,6 +6,11 @@
 import type { Gender, RiderPoint } from "./records";
 
 const HOUR = 3600000;
+const MINUTE = 60000;
+/** 기록이 이 폭(분)보다 좁게 모여 있으면(KOM 구간 기록 등) 축을 분 단위로 나눈다 */
+const MINUTE_AXIS_MAX_SPAN_MIN = 90;
+/** 분 단위 축 눈금 간격 후보(분). 눈금이 8개 이하가 되는 가장 좁은 간격을 쓴다 */
+const MINUTE_TICK_CHOICES = [1, 2, 5, 10, 15, 20, 30];
 /** 시간 칸 후보(분). 넓은 화면에서는 잘게 나눠 칸 폭이 점 크기에 가깝게 한다(칸 사이가 비어 보이지 않게) */
 const BIN_CHOICES_MIN = [0.25, 0.5, 1, 2, 3, 5, 10, 15, 20, 30];
 /** 칸 폭이 이보다 좁으면 시간 칸을 넓힌다(px) */
@@ -55,7 +60,9 @@ export type HistogramLayout = {
   plotW: number;
   toX: (ms: number) => number;
   colOf: (ms: number) => number;
-  ticks: { x: number; hour: number }[];
+  /** 눈금. 분 단위 축이면 minute(0시부터 센 분)으로 이름을 붙인다 */
+  ticks: { x: number; hour: number; minute: number }[];
+  tickUnit: "hour" | "minute";
   rows: HistogramRow[];
 };
 
@@ -98,10 +105,16 @@ export function computeHistogram(
     minMs = Math.min(minMs, includeMs);
     maxMs = Math.max(maxMs, includeMs);
   }
-  const startH = Math.floor(minMs / HOUR);
-  const endH = Math.max(startH + 1, Math.ceil(maxMs / HOUR));
-  const startMs = startH * HOUR;
-  const endMs = endH * HOUR;
+  // 축 간격: 완주 기록처럼 몇 시간에 걸치면 1시간, KOM처럼 짧게 모이면 분 단위
+  const tickUnit: HistogramLayout["tickUnit"] = maxMs - minMs <= MINUTE_AXIS_MAX_SPAN_MIN * MINUTE ? "minute" : "hour";
+  let tickMs = HOUR;
+  if (tickUnit === "minute") {
+    const spanMin = Math.max(1, (maxMs - minMs) / MINUTE);
+    const step = MINUTE_TICK_CHOICES.find((s) => Math.ceil(spanMin / s) + 1 <= 8) ?? 30;
+    tickMs = step * MINUTE;
+  }
+  const startMs = Math.floor(minMs / tickMs) * tickMs;
+  const endMs = Math.max(startMs + tickMs, Math.ceil(maxMs / tickMs) * tickMs);
   const plotW = width - padL - padR;
   const spanMin = (endMs - startMs) / 60000;
 
@@ -178,9 +191,22 @@ export function computeHistogram(
   });
 
   const ticks: HistogramLayout["ticks"] = [];
-  for (let h = startH; h <= endH; h++) ticks.push({ x: toX(h * HOUR), hour: h });
+  for (let ms = startMs; ms <= endMs; ms += tickMs) {
+    ticks.push({ x: toX(ms), hour: Math.floor(ms / HOUR), minute: Math.round(ms / MINUTE) });
+  }
 
-  return { startMs, endMs, binMin, binMs, pitch, padL, plotW, toX, colOf, ticks, rows: outRows };
+  return { startMs, endMs, binMin, binMs, pitch, padL, plotW, toX, colOf, ticks, tickUnit, rows: outRows };
+}
+
+/** 가장 많은 사람이 들어온 stepMin분 구간의 시작(분). KOM처럼 짧은 기록의 글 요약용 */
+export function peakMinutes(pts: RiderPoint[], stepMin = 5): number | null {
+  if (pts.length === 0) return null;
+  const bins = new Map<number, number>();
+  for (const p of pts) {
+    const m = Math.floor(p.ms / (stepMin * MINUTE)) * stepMin;
+    bins.set(m, (bins.get(m) ?? 0) + 1);
+  }
+  return [...bins.entries()].sort((a, b) => b[1] - a[1])[0][0];
 }
 
 /** 가장 많은 사람이 들어온 1시간 구간(글 요약용) */

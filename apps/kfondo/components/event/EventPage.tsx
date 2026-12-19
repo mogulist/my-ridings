@@ -52,20 +52,35 @@ export function EventPage({ data: realData }: { data: EventData }) {
   const status = dev.upcoming ? "upcoming" : latest.status;
   const dDay = daysUntil(latest.date, new Date());
 
-  // 기록이 있는 연도(최신이 먼저)
+  // 기록이 있는 연도(최신이 먼저). 전체 기록 없이 KOM 기록만 공개된 해도 넣는다(그 해는 KOM 분포를 그린다)
+  const hasKomOnlyRecords = (e: (typeof data.editions)[number]) =>
+    e.komOnly && Boolean(e.komSortedRecordsBlobUrl) && e.courses.some((c) => c.hasKom);
   const recordYears = data.editions.filter(
-    (e) => e.sortedRecordsBlobUrl && e.courses.some((c) => data.trend[c.id]?.find((r) => r.year === e.year)?.finishers != null),
+    (e) =>
+      (e.sortedRecordsBlobUrl && e.courses.some((c) => data.trend[c.id]?.find((r) => r.year === e.year)?.finishers != null)) ||
+      hasKomOnlyRecords(e),
   );
 
   // ── 완주 분포: 연도 하나, 모든 종목 ──
-  // 기본 연도: 기록이 있는 종목이 가장 많은 해 중 최신(취소된 종목이 있는 해보다 모든 종목이 다 보이는 해)
+  // 기본 연도: 기록이 있는 종목이 가장 많은 해 중 최신(취소된 종목이 있는 해보다 모든 종목이 다 보이는 해).
+  // KOM 기록만 있는 해는 완주 기록 종목이 0이라 전체 기록이 있는 해가 먼저 뽑힌다
   const defaultDistYear = [...recordYears].sort((a, b) => {
     const count = (e: (typeof recordYears)[number]) =>
       e.courses.filter((c) => data.trend[c.id]?.find((r) => r.year === e.year)?.finishers != null).length;
     return count(b) - count(a) || b.year - a.year;
   })[0]?.year;
   const [distYear, setDistYear] = useState(defaultDistYear);
-  const distEdition = recordYears.find((e) => e.year === distYear) ?? recordYears[0];
+  const pickedDistEdition = recordYears.find((e) => e.year === distYear) ?? recordYears[0];
+  const distKom = pickedDistEdition ? hasKomOnlyRecords(pickedDistEdition) : false;
+  // KOM 기록만 있는 해: KOM 정렬 기록 파일과 KOM이 있는 종목으로 분포를 그린다
+  const distEdition =
+    pickedDistEdition && distKom
+      ? {
+          ...pickedDistEdition,
+          sortedRecordsBlobUrl: pickedDistEdition.komSortedRecordsBlobUrl,
+          courses: pickedDistEdition.courses.filter((c) => c.hasKom),
+        }
+      : pickedDistEdition;
   const sorted = useSortedRecords(distEdition?.sortedRecordsBlobUrl);
 
   // ── 내 기록 찾기 ──
@@ -357,7 +372,7 @@ export function EventPage({ data: realData }: { data: EventData }) {
         {!isUpcoming && distEdition ? (
           <Section
             id="s-dist"
-            title={t("distTitle")}
+            title={distKom ? t("distTitleKom") : t("distTitle")}
             aside={
               <ScrollRow role="tablist" aria-label={t("yearAria")} selectedKey={distEdition.year}>
                 {recordYears.map((e) => (
@@ -381,6 +396,7 @@ export function EventPage({ data: realData }: { data: EventData }) {
               edition={distEdition}
               trend={data.trend}
               sorted={sorted}
+              kom={distKom}
               devState={stateFor("dist")}
               clearDev={() => clear("dist")}
               courseCount={many ? "3" : dev.courseCount}

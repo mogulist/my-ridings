@@ -296,10 +296,15 @@
       "female": "여",
       "unknownGender": "성별 정보 없음",
       "legendAria": "점 색: 성별",
-      "hoursPlus": "{v0}시간+"
+      "hoursPlus": "{v0}시간+",
+      "minutes": "{v0}분",
+      "minutesPlus": "{v0}분+"
     },
     "dist": {
       "finished": "완주 {v0, number}명",
+      "komRecorded": "KOM 기록 {v0, number}명",
+      "summaryKom": "{v0} 기록자 {v1, number}명, 가장 많은 사람이 {v2}~{v3}분 사이에 들어왔습니다.",
+      "noteKom": "이 해는 공식 자료가 KOM 구간 기록만 있어 KOM 기록을 점으로 보여 줘요. 이름·배번은 보여 주지 않아요.",
       "cancelledYear": "{v0} 취소",
       "noRecords": "기록 없음",
       "dnf": "미완주 {v0, number}명",
@@ -342,6 +347,7 @@
       "submit": "내 순위 보기",
       "submitting": "순위 계산 중…",
       "distTitle": "완주 분포",
+      "distTitleKom": "KOM 기록 분포",
       "trendTitle": "연도별 비교",
       "trendWhat": "연도별 자료",
       "trendEmpty": "연도별 자료가 아직 없어요",
