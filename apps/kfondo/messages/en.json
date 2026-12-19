@@ -380,7 +380,7 @@
       "cancelledTitle": "The {v0} {v1} was cancelled",
       "cancelledBelow": "Below is the course that was planned that year.",
       "officialNote": "Distance and elevation gain are the organizer's figures. The profile and climbs are computed from GPX and may differ slightly.",
-      "gpxSame": "Course file: {v0} GPX",
+      "noteAria": "About these figures",
       "gpxOther": "Course file: no {v0} file, so the {v1} GPX is shown. It may differ from that year's course.",
       "gpxFixed": "Filled {v0, plural, one {# GPX elevation error} other {# GPX elevation errors}} from nearby values ({v1}, dashed boxes on the profile).",
       "supplyYear": "Aid stations: as of {v0}",

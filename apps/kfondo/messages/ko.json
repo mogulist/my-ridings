@@ -380,7 +380,7 @@
       "cancelledTitle": "{v0} {v1} 종목은 취소되었습니다",
       "cancelledBelow": "아래는 그해 계획되었던 코스예요.",
       "officialNote": "거리·상승고도는 주최측 발표 기준. 프로필·오르막은 GPX로 계산해 조금 다를 수 있어요.",
-      "gpxSame": "코스 파일: {v0}년 GPX",
+      "noteAria": "계산 기준 안내",
       "gpxOther": "코스 파일: {v0}년 파일이 없어 {v1}년 GPX로 표시해요. 그해 코스와 다를 수 있어요.",
       "gpxFixed": "GPX 고도 오류 {v0}곳을 앞뒤 값으로 메웠어요({v1}, 프로필의 점선 상자).",
       "supplyYear": "보급소: {v0}년 기준",

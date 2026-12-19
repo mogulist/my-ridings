@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, GripHorizontal, MapIcon, Mountain, Rows2, Spline, Timer, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, GripHorizontal, Info, MapIcon, Mountain, Rows2, Spline, Timer, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -288,6 +288,7 @@ export function CoursePage({
   const { dev, setDev, stateFor, clear } = useDevState();
   const isDesktop = useIsDesktop();
   // 고르기 전에는 중요 지점을 먼저 보여 주고, 지점 정보가 없으면 오르막을 보여 준다
+  const [noteOpen, setNoteOpen] = useState(false);
   const [pickedTab, setTab] = useState<"climbs" | "stops" | null>(null);
   const [selected, setSelected] = useState<Selection | null>(null);
   const [scrub, setScrub] = useState<number | null>(null);
@@ -594,7 +595,20 @@ export function CoursePage({
               })}
             </span>
           ) : null}
+          {profile ? (
+            <button
+              type="button"
+              onClick={() => setNoteOpen((v) => !v)}
+              aria-expanded={noteOpen}
+              aria-label={t("noteAria")}
+              title={t("officialNote")}
+              className="-my-1.5 flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
+            >
+              <Info className="size-4" aria-hidden />
+            </button>
+          ) : null}
         </p>
+        {profile && noteOpen ? <p className="text-xs text-muted-foreground">{t("officialNote")}</p> : null}
 
         {/* 취소된 해: 공지를 먼저, 계획됐던 코스는 그 아래에 흐리게 */}
         {yearInfo.cancelled ? (
@@ -605,15 +619,15 @@ export function CoursePage({
           </div>
         ) : null}
 
-        {/* 기준 연도: 그해 파일·정보가 없으면 무엇으로 대신했는지 적는다 */}
-        {profile ? (
+        {/* 기준 연도: 그해 파일·정보가 없어 다른 해로 대신했을 때만 알린다(같은 해면 당연하므로 숨긴다) */}
+        {profile &&
+        (profile.gpxYear !== selectedYear ||
+          profile.fixedRanges.length > 0 ||
+          (profile.supplyYear != null && profile.supplyYear !== selectedYear)) ? (
           <ul className="space-y-0.5 text-xs text-muted-foreground kf-num">
-            <li>{t("officialNote")}</li>
-            <li>
-              {profile.gpxYear === selectedYear
-                ? t("gpxSame", { v0: selectedYear })
-                : t("gpxOther", { v0: selectedYear, v1: profile.gpxYear })}
-            </li>
+            {profile.gpxYear !== selectedYear ? (
+              <li>{t("gpxOther", { v0: selectedYear, v1: profile.gpxYear })}</li>
+            ) : null}
             {profile.fixedRanges.length > 0 ? (
               <li>
                 {t("gpxFixed", {
@@ -622,12 +636,11 @@ export function CoursePage({
                 })}
               </li>
             ) : null}
-            {profile.supplyYear != null ? (
+            {profile.supplyYear != null && profile.supplyYear !== selectedYear ? (
               <li>
                 {profile.points.length + profile.segments.length > 0
                   ? t("pointsYear", { v0: profile.supplyYear })
-                  : t("supplyYear", { v0: profile.supplyYear })}{" "}
-                {profile.supplies.some((s) => s.isFake) ? <span className="kf-fake-tag">{tp("fake")}</span> : null}
+                  : t("supplyYear", { v0: profile.supplyYear })}
               </li>
             ) : null}
           </ul>
