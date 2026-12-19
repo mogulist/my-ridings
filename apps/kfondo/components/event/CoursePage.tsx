@@ -287,7 +287,8 @@ export function CoursePage({
   const [refreshing, startRefresh] = useTransition();
   const { dev, setDev, stateFor, clear } = useDevState();
   const isDesktop = useIsDesktop();
-  const [tab, setTab] = useState<"climbs" | "stops">("climbs");
+  // 고르기 전에는 중요 지점을 먼저 보여 주고, 지점 정보가 없으면 오르막을 보여 준다
+  const [pickedTab, setTab] = useState<"climbs" | "stops" | null>(null);
   const [selected, setSelected] = useState<Selection | null>(null);
   const [scrub, setScrub] = useState<number | null>(null);
   const [view, setView] = useViewMode(isDesktop);
@@ -376,6 +377,8 @@ export function CoursePage({
       };
     });
   }, [profile, tp, tk]);
+
+  const tab = pickedTab ?? (stops.length > 0 ? "stops" : "climbs");
 
   // 지도 표시: GPX 처음·끝의 출발·도착(직접 넣은 것이 있으면 그것), 보급소, 다른 지점, 구간 색칠
   const mapMarkers = useMemo<MapMarker[]>(() => {
@@ -771,8 +774,8 @@ export function CoursePage({
               <div role="tablist" aria-label={t("listAria")} className="grid grid-cols-2 rounded-md bg-muted p-1">
                 {(
                   [
-                    ["climbs", t("climbsTab", { v0: profile.climbs.length })],
                     ["stops", t("stopsTab", { v0: stops.length })],
+                    ["climbs", t("climbsTab", { v0: profile.climbs.length })],
                   ] as const
                 ).map(([id, label]) => (
                   <button
