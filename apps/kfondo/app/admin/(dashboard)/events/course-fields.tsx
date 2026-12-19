@@ -203,8 +203,19 @@ export function LinkFields({ form }: { form: CourseForm }) {
 }
 
 /** 코스 섹션: GPX, 거리, 획득고도 */
-export function RouteFields({ form }: { form: CourseForm }) {
-  const [uploading, setUploading] = useState(false);
+export function RouteFields({
+  form,
+  onUploadingChange,
+}: {
+  form: CourseForm;
+  /** 올리는 동안 저장을 막도록 부모에 알린다 */
+  onUploadingChange?: (uploading: boolean) => void;
+}) {
+  const [uploading, setUploadingState] = useState(false);
+  function setUploading(v: boolean) {
+    setUploadingState(v);
+    onUploadingChange?.(v);
+  }
   const [measuring, setMeasuring] = useState(false);
   const gpxUrl = useWatch({ control: form.control, name: "gpx_blob_url" });
 

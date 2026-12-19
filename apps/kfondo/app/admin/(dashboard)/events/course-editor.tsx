@@ -77,6 +77,7 @@ export function CourseEditor({
   );
   const [showErrors, setShowErrors] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [gpxUploading, setGpxUploading] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState("");
   const [importErrors, setImportErrors] = useState<string[]>([]);
@@ -278,7 +279,7 @@ export function CourseEditor({
 
           <LinkFields form={form} />
           <div className="border-t pt-5">
-            <RouteFields form={form} />
+            <RouteFields form={form} onUploadingChange={setGpxUploading} />
           </div>
           <div className="border-t pt-5">
             <h3 className="mb-3 font-semibold">지점·구간</h3>
@@ -310,12 +311,12 @@ export function CourseEditor({
           ) : (
             <span className="text-sm text-muted-foreground">저장됨</span>
           )}
-          <Button type="button" variant="ghost" size="sm" disabled={!dirty || saving} onClick={revert}>
+          <Button type="button" variant="ghost" size="sm" disabled={!dirty || saving || gpxUploading} onClick={revert}>
             <Undo2 className="mr-1 h-4 w-4" />
             되돌리기
           </Button>
-          <Button type="button" disabled={!dirty || saving} onClick={() => void save()}>
-            {saving ? "저장 중…" : "저장"}
+          <Button type="button" disabled={!dirty || saving || gpxUploading} onClick={() => void save()}>
+            {saving ? "저장 중…" : gpxUploading ? "GPX 올리는 중…" : "저장"}
           </Button>
         </div>
       </div>
