@@ -32,6 +32,16 @@ export function localizeEvent(event: Event, locale: Locale): Event {
             originalName: course.originalName ?? course.name,
             name:
               translated(course.originalName ?? course.name, course.nameEn, locale) ?? course.name,
+            points: course.points?.map((p) => ({
+              ...p,
+              name: translated(p.name, p.nameEn, locale),
+              note: translated(p.note, p.noteEn, locale),
+            })),
+            segments: course.segments?.map((g) => ({
+              ...g,
+              name: translated(g.name, g.nameEn, locale),
+              note: translated(g.note, g.noteEn, locale),
+            })),
           })),
         },
       ]),
@@ -39,5 +49,5 @@ export function localizeEvent(event: Event, locale: Locale): Event {
   };
 }
 export function eventDisplayName(event: Event, locale: Locale) {
-  return event.name || `${event.location} ${locale === "en" ? "Gran Fondo" : "그란폰도"}`;
+  return event.name || (locale === "en" ? event.location : `${event.location} 그란폰도`);
 }

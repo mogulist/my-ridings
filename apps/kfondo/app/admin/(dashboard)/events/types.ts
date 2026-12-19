@@ -2,10 +2,18 @@ import type {
   EventRow,
   EventEditionRow,
   CourseRow,
+  CoursePointRow,
+  CourseSegmentRow,
 } from "@/lib/database.types";
 
+/** 어드민 화면의 코스: 지점·구간을 함께 불러온다 */
+export type CourseWithPoints = CourseRow & {
+  course_points?: CoursePointRow[];
+  course_segments?: CourseSegmentRow[];
+};
+
 export type EventEditionWithCourses = EventEditionRow & {
-  courses: CourseRow[];
+  courses: CourseWithPoints[];
 };
 
 export type EventWithEditions = EventRow & {

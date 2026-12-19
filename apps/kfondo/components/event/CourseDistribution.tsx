@@ -1,11 +1,12 @@
 "use client";
 
+import { Info } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
-import { peakHour } from "@/lib/event/dot-histogram";
+import { peakHour, peakMinutes } from "@/lib/event/dot-histogram";
 import { formatKm } from "@/lib/event/format";
 import type { EventEdition, TrendCell } from "@/lib/event/load-event-data";
-import { buildCourseRecords, makeFakeCourse, type CourseRecords } from "@/lib/event/records";
+import { buildCourseRecords, makeFakeCourse, resolveKomKey, type CourseRecords } from "@/lib/event/records";
 import type { useSortedRecords } from "@/lib/event/use-sorted";
 import { AreaEmpty, AreaError, Skeleton } from "./AreaState";
 import { FAKE_COURSE } from "@/lib/event/dev-fake";
@@ -16,6 +17,8 @@ type Props = {
   edition: EventEdition;
   trend: Record<string, TrendCell[]>;
   sorted: ReturnType<typeof useSortedRecords>;
+  /** KOM 기록만 있는 해: sorted는 KOM 정렬 기록이고, 종목마다 KOM 기록 줄을 그린다 */
+  kom?: boolean;
   devState: DevState;
   /** 개발 스위치로 강제한 상태를 이 영역만 푼다 */
   clearDev: () => void;
@@ -44,6 +47,7 @@ export function CourseDistribution({
   edition,
   trend,
   sorted,
+  kom = false,
   devState,
   clearDev,
   courseCount,
@@ -60,7 +64,11 @@ export function CourseDistribution({
   const records = useMemo(() => {
     if (state.kind !== "ready") return null;
     let list: { id: string; name: string; distanceKm: number; rec: CourseRecords; fake?: boolean }[] = edition.courses.map(
-      (c) => ({ id: c.id, name: c.name, distanceKm: c.distanceKm, rec: buildCourseRecords(state.json, c.sortedKey) }),
+      (c) => {
+        const key = kom ? resolveKomKey(state.json, c.sortedKey) : c.sortedKey;
+        const rec = key ? buildCourseRecords(state.json, key) : { pts: [] as CourseRecords["pts"] } as CourseRecords;
+        return { id: c.id, name: kom ? `${c.name} KOM` : c.name, distanceKm: c.distanceKm, rec };
+      },
     );
     if (courseCount === "1") list = list.slice(0, 1);
     if (courseCount === "3") {
@@ -72,7 +80,7 @@ export function CourseDistribution({
       }
     }
     return list;
-  }, [state, edition.courses, courseCount]);
+  }, [state, edition.courses, courseCount, kom]);
 
   const rows = useMemo<DotRow[]>(() => {
     if (!records) return [];
@@ -82,17 +90,18 @@ export function CourseDistribution({
       const cell = trend[id]?.find((c) => c.year === edition.year);
       const parts = [
         rec.pts.length > 0
-          ? t("finished", { v0: rec.pts.length })
+          ? t(kom ? "komRecorded" : "finished", { v0: rec.pts.length })
           : cell?.cancelled
             ? t("cancelledYear", { v0: edition.year })
             : t("noRecords"),
       ];
-      if (cell?.dnf != null && !fake && rec.pts.length > 0) parts.push(t("dnf", { v0: cell.dnf }));
+      if (!kom && cell?.dnf != null && !fake && rec.pts.length > 0) parts.push(t("dnf", { v0: cell.dnf }));
       const plotHeight =
         rec.pts.length === 0 ? 0 : emphasisCourseId ? (id === emphasisCourseId ? (narrow ? 130 : 170) : 44) : even;
-      return { id, title: `${name} ${formatKm(distanceKm).replace(".0km", "km")}`, sub: parts.join(" · "), pts: rec.pts, plotHeight, fake };
+      // KOM 줄은 구간 기록이라 코스 거리를 붙이지 않는다
+      return { id, title: kom ? name : `${name} ${formatKm(distanceKm).replace(".0km", "km")}`, sub: parts.join(" · "), pts: rec.pts, plotHeight, fake };
     });
-  }, [records, trend, edition.year, emphasisCourseId, narrow, t]);
+  }, [records, trend, edition.year, emphasisCourseId, narrow, t, kom]);
 
   // 결과 페이지는 내 종목을 맨 위에
   const orderedRows = emphasisCourseId
@@ -143,6 +152,11 @@ export function CourseDistribution({
   const summary = orderedRows
     .filter((r) => r.pts.length > 0)
     .map((r) => {
+      if (kom) {
+        // KOM 구간 기록은 몇 분짜리라 5분 구간으로 요약한다
+        const m = peakMinutes(r.pts) ?? 0;
+        return t("summaryKom", { v0: r.title, v1: r.pts.length, v2: m, v3: m + 5 });
+      }
       const h = peakHour(r.pts);
       return t("summary", { v0: r.title, v1: r.pts.length, v2: h ?? 0, v3: (h ?? 0) + 1 });
     })
@@ -150,6 +164,12 @@ export function CourseDistribution({
 
   return (
     <figure className={`space-y-2 transition-opacity ${stale ? "opacity-50" : ""}`} aria-busy={stale}>
+      {kom ? (
+        <p className="flex items-start gap-2 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
+          <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {t("komReason", { v0: edition.year })}
+        </p>
+      ) : null}
       <DotHistogram
         legend={<GenderLegend hasUnknown={hasUnknown} />}
         rows={visibleRows}
@@ -167,7 +187,7 @@ export function CourseDistribution({
         </button>
       ) : null}
       <figcaption className="text-sm text-muted-foreground kf-num">
-        {summary} {t("note")}
+        {summary} {t(kom ? "noteKom" : "note")}
       </figcaption>
     </figure>
   );

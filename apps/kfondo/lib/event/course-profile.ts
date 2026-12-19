@@ -1,6 +1,6 @@
 import { addCumulativeDistance, parseGpxToPoints, type GpxPoint } from "@/lib/gpx";
-import type { Event } from "@/lib/types";
-import { makeFakePois, type FakeSummit, type FakeSupply } from "./fake-pois";
+import type { CoursePoint, CourseSegment, Event } from "@/lib/types";
+import { makeFakePois, type FakeSummit } from "./fake-pois";
 
 /** 고도 프로필을 그릴 때 쓰는 간격(km). 100m마다 한 점 */
 const STEP_KM = 0.1;
@@ -21,13 +21,47 @@ export type Climb = {
   category: ClimbCategory;
 };
 
+/** 프로필에 그리는 보급소. 지명과 메모는 이미 화면 언어로 바뀌어 있다 */
+export type ProfileSupply = {
+  id: string;
+  /** km 순서 번호. 화면에서 "1보급소"처럼 붙인다 */
+  number: number;
+  /** 지명(없을 수 있다) */
+  name?: string;
+  km: number;
+  kind?: CoursePoint["aidKind"];
+  cutoff?: string;
+  note?: string;
+  isFake: boolean;
+};
+
+/** 보급소가 아닌 지점(컷오프, 화장실, 분기 등). 이름·메모는 화면 언어로 바뀌어 있다 */
+export type ProfilePoint = {
+  id: string;
+  kind: Exclude<CoursePoint["kind"], "aid">;
+  km: number;
+  name?: string;
+  cutoff?: string;
+  note?: string;
+};
+
+/** KOM·계측 등 구간 */
+export type ProfileSegment = {
+  id: string;
+  kind: CourseSegment["kind"];
+  fromKm: number;
+  toKm: number;
+  name?: string;
+  note?: string;
+};
+
 export type CourseProfile = {
   courseId: string;
   /** 이 GPX가 속한 대회 연도 */
   gpxYear: number;
   /** 화면에서 고른 연도. 그해 GPX가 없으면 gpxYear와 다르다 */
   requestedYear: number;
-  /** 보급소 위치의 기준 연도. 그해 보급소 정보가 없으면 null */
+  /** 보급소·지점·구간의 기준 연도. 그해 정보가 하나도 없으면 null */
   supplyYear: number | null;
   totalKm: number;
   gainM: number;
@@ -40,7 +74,9 @@ export type CourseProfile = {
   fixedRanges: { fromKm: number; toKm: number }[];
   climbs: Climb[];
   summits: FakeSummit[];
-  supplies: FakeSupply[];
+  supplies: ProfileSupply[];
+  points: ProfilePoint[];
+  segments: ProfileSegment[];
   rideWithGpsUrl?: string;
   stravaUrl?: string;
 };
@@ -212,11 +248,65 @@ export function pickCourseGpx(event: Event, courseId: string, year?: number) {
   return null;
 }
 
-export async function loadCourseProfile(
-  event: Event,
-  courseId: string,
-  year?: number,
-): Promise<CourseProfile | null> {
+/**
+ * 고른 연도의 이 코스 보급소·지점·구간. 그해 정보가 하나도 없으면 supplyYear는 null.
+ * GPX가 다른 해 것이면 길이가 조금 다를 수 있어 km를 코스 끝으로 맞춘다.
+ * 보급소는 km 순서로 1번부터 번호를 붙인다.
+ */
+export function pickCoursePoints(event: Event, courseId: string, year: number, totalKm: number) {
+  const course = event.yearDetails[year]?.courses.find((c) => c.id === courseId);
+  const clamp = (km: number) => round(Math.min(Math.max(km, 0), totalKm), 1);
+  const all = [...(course?.points ?? [])].sort((a, b) => a.km - b.km);
+  const supplies: ProfileSupply[] = all
+    .filter((p) => p.kind === "aid")
+    .map((p, i) => ({
+      id: p.id,
+      number: i + 1,
+      name: p.name,
+      km: clamp(p.km),
+      kind: p.aidKind,
+      cutoff: p.cutoff,
+      note: p.note,
+      isFake: false,
+    }));
+  const points: ProfilePoint[] = all
+    .filter((p): p is CoursePoint & { kind: ProfilePoint["kind"] } => p.kind !== "aid")
+    .map((p) => ({ id: p.id, kind: p.kind, km: clamp(p.km), name: p.name, cutoff: p.cutoff, note: p.note }));
+  const segments: ProfileSegment[] = [...(course?.segments ?? [])]
+    .sort((a, b) => a.fromKm - b.fromKm)
+    .map((g) => ({ id: g.id, kind: g.kind, fromKm: clamp(g.fromKm), toKm: clamp(g.toKm), name: g.name, note: g.note }))
+    .filter((g) => g.toKm > g.fromKm);
+  const any = supplies.length + points.length + segments.length > 0;
+  return { supplies, points, segments, supplyYear: any ? year : null };
+}
+
+/**
+ * GPX 글에서 100m 간격 고도·경사를 만든다. 서버(코스 페이지)와 브라우저(어드민)에서 같이 쓴다.
+ * 점이 두 개보다 적으면 null.
+ */
+export function buildProfileSeries(gpxText: string) {
+  const raw = addCumulativeDistance(parseGpxToPoints(gpxText));
+  if (raw.length < 2) return null;
+
+  const { ele: repaired, fixedRanges } = repairElevation(raw);
+  const sampled = resample(raw, repaired);
+  const smoothEle = smooth(sampled.ele, 3);
+  const grade = smoothEle.map((_, i) => {
+    // 경사는 앞뒤 300m(총 600m) 구간으로 본다. 100m 단위는 색이 줄무늬처럼 튄다
+    const a = Math.max(0, i - 3);
+    const b = Math.min(smoothEle.length - 1, i + 3);
+    const dKm = sampled.km[b] - sampled.km[a];
+    return dKm > 0 ? ((smoothEle[b] - smoothEle[a]) / (dKm * 1000)) * 100 : 0;
+  });
+  let gainM = 0;
+  for (let i = 1; i < smoothEle.length; i++) {
+    const d = smoothEle[i] - smoothEle[i - 1];
+    if (d > 0) gainM += d;
+  }
+  return { sampled, smoothEle, grade, gainM, fixedRanges };
+}
+
+export async function loadCourseProfile(event: Event, courseId: string, year?: number): Promise<CourseProfile | null> {
   const picked = pickCourseGpx(event, courseId, year);
   if (!picked) return null;
   const { year: gpxYear, course } = picked;
@@ -224,31 +314,21 @@ export async function loadCourseProfile(
   try {
     const res = await fetch(course.gpxBlobUrl as string, { next: { revalidate: 2592000 } });
     if (!res.ok) return null;
-    const raw = addCumulativeDistance(parseGpxToPoints(await res.text()));
-    if (raw.length < 2) return null;
-
-    const { ele: repaired, fixedRanges } = repairElevation(raw);
-    const sampled = resample(raw, repaired);
-    const smoothEle = smooth(sampled.ele, 3);
-    const grade = smoothEle.map((_, i) => {
-      // 경사는 앞뒤 300m(총 600m) 구간으로 본다. 100m 단위는 색이 줄무늬처럼 튄다
-      const a = Math.max(0, i - 3);
-      const b = Math.min(smoothEle.length - 1, i + 3);
-      const dKm = sampled.km[b] - sampled.km[a];
-      return dKm > 0 ? ((smoothEle[b] - smoothEle[a]) / (dKm * 1000)) * 100 : 0;
-    });
-    let gainM = 0;
-    for (let i = 1; i < smoothEle.length; i++) {
-      const d = smoothEle[i] - smoothEle[i - 1];
-      if (d > 0) gainM += d;
-    }
+    const series = buildProfileSeries(await res.text());
+    if (!series) return null;
+    const { sampled, smoothEle, grade, gainM, fixedRanges } = series;
     const climbs = findClimbs(sampled.km, smoothEle);
     const latestYear = Math.max(...event.years);
-    // 고개·보급소 데이터는 아직 없다. KFONDO_FAKE_POIS=1일 때만 화면 확인용 예시를 채운다(운영은 비움)
-    const { summits, supplies, supplyYear } =
-      process.env.KFONDO_FAKE_POIS === "1"
-        ? makeFakePois(climbs, sampled.totalKm, requestedYear, latestYear)
-        : { summits: [], supplies: [], supplyYear: null };
+    // 고개 정상 데이터는 아직 없다. KFONDO_FAKE_POIS=1일 때만 화면 확인용 예시를 채운다(운영은 비움).
+    // 보급소는 실제 데이터를 쓰고, 그해 보급소가 없을 때만 같은 스위치로 예시를 채운다.
+    const fake =
+      process.env.KFONDO_FAKE_POIS === "1" ? makeFakePois(climbs, sampled.totalKm, requestedYear, latestYear) : null;
+    const summits = fake?.summits ?? [];
+    const real = pickCoursePoints(event, courseId, requestedYear, sampled.totalKm);
+    const { supplies, supplyYear } =
+      real.supplies.length > 0 || !fake
+        ? real
+        : { supplies: fake.supplies as ProfileSupply[], supplyYear: real.supplyYear ?? fake.supplyYear };
 
     return {
       courseId,
@@ -266,6 +346,8 @@ export async function loadCourseProfile(
       climbs,
       summits,
       supplies,
+      points: real.points,
+      segments: real.segments,
       rideWithGpsUrl: course.rideWithGpsUrl,
       stravaUrl: course.stravaUrl,
     };

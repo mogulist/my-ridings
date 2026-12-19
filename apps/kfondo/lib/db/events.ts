@@ -7,14 +7,55 @@ import type { Locale } from "@/i18n/routing";
 
 import { supabase, isSupabaseEnabled } from "../supabase";
 import type { Event, EventYearDetail, RaceCategory } from "../types";
-import type { EventRow, EventEditionRow, CourseRow } from "../database.types";
+import type {
+  EventRow,
+  EventEditionRow,
+  CourseRow,
+  CoursePointRow,
+  CourseSegmentRow,
+} from "../database.types";
 
 // DB Row들을 조합하여 Event 객체로 변환
 type EventWithRelations = EventRow & {
   event_editions: (EventEditionRow & {
-    courses: CourseRow[];
+    // 지점·구간은 대회 단건 조회에서만 함께 불러온다
+    courses: (CourseRow & {
+      course_points?: CoursePointRow[];
+      course_segments?: CourseSegmentRow[];
+    })[];
   })[];
 };
+
+const text = (v: string | null) => v?.trim() || undefined;
+
+function mapPoint(row: CoursePointRow) {
+  return {
+    id: row.id,
+    kind: row.kind,
+    km: row.km,
+    name: text(row.name),
+    nameEn: text(row.name_en),
+    aidKind: row.aid_kind ?? undefined,
+    cutoff: text(row.cutoff),
+    note: text(row.note),
+    noteEn: text(row.note_en),
+    sourceUrl: text(row.source_url),
+  };
+}
+
+function mapSegment(row: CourseSegmentRow) {
+  return {
+    id: row.id,
+    kind: row.kind,
+    fromKm: row.from_km,
+    toKm: row.to_km,
+    name: text(row.name),
+    nameEn: text(row.name_en),
+    note: text(row.note),
+    noteEn: text(row.note_en),
+    sourceUrl: text(row.source_url),
+  };
+}
 
 function mapRowToEvent(row: EventWithRelations): Event {
   // yearDetails 객체 재구성
@@ -46,6 +87,12 @@ function mapRowToEvent(row: EventWithRelations): Event {
           rideWithGpsUrl: course.ride_with_gps_url?.trim() || undefined,
           gpxBlobUrl: course.gpx_blob_url?.trim() || undefined,
           hasKom: course.has_kom === true,
+          points: course.course_points
+            ? [...course.course_points].sort((a, b) => a.km - b.km).map(mapPoint)
+            : undefined,
+          segments: course.course_segments
+            ? [...course.course_segments].sort((a, b) => a.from_km - b.from_km).map(mapSegment)
+            : undefined,
         })) || []
       ).sort((a, b) => (COURSE_TYPE_ORDER[a.id] ?? 99) - (COURSE_TYPE_ORDER[b.id] ?? 99));
 
@@ -136,7 +183,7 @@ export async function getEventById(
 
   const { data, error } = await supabase
     .from("events")
-    .select("*, event_editions(*, courses(*))")
+    .select("*, event_editions(*, courses(*, course_points(*), course_segments(*)))")
     .eq("slug", eventSlug) // id 대신 slug로 조회
     .single();
 

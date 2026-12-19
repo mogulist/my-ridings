@@ -158,13 +158,19 @@ function TimeAxis({
       {layout?.ticks.map((tick, i, all) =>
         showTick(i, all.length, tickEvery, plusLast) ? (
           <span
-            key={tick.hour}
+            key={tick.minute}
             className={`absolute top-0.5 -translate-x-1/2 whitespace-nowrap text-muted-foreground kf-num ${
               compact ? "text-[9px]" : "text-[11px]"
             }`}
             style={{ left: Math.max(compact ? 14 : 20, Math.min(width - (compact ? 14 : 22), tick.x)) }}
           >
-            {plusLast && i === (layout?.ticks.length ?? 0) - 1 ? t("hoursPlus", { v0: tick.hour }) : t("hours", { v0: tick.hour })}
+            {layout?.tickUnit === "minute"
+              ? plusLast && i === (layout?.ticks.length ?? 0) - 1
+                ? t("minutesPlus", { v0: tick.minute })
+                : t("minutes", { v0: tick.minute })
+              : plusLast && i === (layout?.ticks.length ?? 0) - 1
+                ? t("hoursPlus", { v0: tick.hour })
+                : t("hours", { v0: tick.hour })}
           </span>
         ) : null,
       )}

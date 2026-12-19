@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CourseProfile } from "@/lib/event/course-profile";
 import { formatGrade, formatKm, formatM } from "@/lib/event/format";
+import { POINT_COLOR, SEGMENT_COLOR } from "@/lib/event/point-style";
 
 export const GRADE_BANDS = [
   { max: 3, key: "lt3", varName: "--kf-grade-0" },
@@ -30,10 +31,13 @@ const SUPPLY_ROW = 30;
 
 export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact }: Props) {
   const t = useTranslations("eventUi.profile");
+  // 종류 이름은 키를 조합해 찾는다
+  const tk = (key: string) => t(key as Parameters<typeof t>[0]);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [openSummit, setOpenSummit] = useState<string | null>(null);
-  const [openSupply, setOpenSupply] = useState<string | null>(null);
+  /** 누른 표시. "s:" 보급소, "p:" 지점, "g:" 구간 + id */
+  const [openKey, setOpenKey] = useState<string | null>(null);
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -47,8 +51,9 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact 
   const narrowCompact = compact && width < 640;
   const plotH = compact ? (narrowCompact ? 56 : 150) : width < 640 ? 150 : 220;
   const supplyRow = narrowCompact ? 24 : SUPPLY_ROW;
-  // 보급소가 없는 해에는 아래 줄을 비워 두지 않는다
-  const height = TOP + plotH + AXIS + (profile.supplies.length > 0 ? supplyRow : 0);
+  // 보급소·지점이 없는 해에는 아래 줄을 비워 두지 않는다
+  const hasRow = profile.supplies.length > 0 || profile.points.length > 0;
+  const height = TOP + plotH + AXIS + (hasRow ? supplyRow : 0);
   const padL = 34;
   const padR = 8;
 
@@ -104,7 +109,13 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact 
       const left = Math.max(0, Math.min(width - w, s.x - w / 2));
       const row = lastRight.findIndex((r) => left > r + 4);
       if (row >= 0) lastRight[row] = left + w;
-      return { ...s, labelLeft: left, labelW: w, labelVisible: row >= 0, row: Math.max(0, row) };
+      return {
+        ...s,
+        labelLeft: left,
+        labelW: w,
+        labelVisible: row >= 0,
+        row: Math.max(0, row),
+      };
     });
 
     return { x, y, base, areas, line, yTicks, xTicks, summits: placed, total };
@@ -129,7 +140,13 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact 
   };
 
   const si = scrubIndex;
-  const supplyOpen = profile.supplies.find((s) => s.id === openSupply);
+  const supplyOpen = profile.supplies.find((s) => `s:${s.id}` === openKey);
+  const pointOpen = profile.points.find((p) => `p:${p.id}` === openKey);
+  const segmentOpen = profile.segments.find((g) => `g:${g.id}` === openKey);
+  const toggleOpen = (key: string) => setOpenKey((cur) => (cur === key ? null : key));
+  // "1보급소 · 안동호 보트 선착장". 지명이 없으면 번호만
+  const supplyLabel = (s: CourseProfile["supplies"][number]) =>
+    [t("aidNumber", { v0: s.number }), s.name].filter(Boolean).join(" · ");
 
   return (
     <div ref={wrapRef} className="w-full">
@@ -146,12 +163,16 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact 
           aria-valuenow={si != null ? profile.km[si] : 0}
           aria-valuetext={
             si != null
-              ? t("ariaValue", { v0: formatKm(profile.km[si]), v1: formatM(profile.ele[si]), v2: formatGrade(profile.grade[si]) })
+              ? t("ariaValue", {
+                  v0: formatKm(profile.km[si]),
+                  v1: formatM(profile.ele[si]),
+                  v2: formatGrade(profile.grade[si]),
+                })
               : t("noSelection")
           }
           onKeyDown={onKey}
           onPointerDown={(e) => {
-            setOpenSupply(null);
+            setOpenKey(null);
             (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
             onScrub(indexFromClientX(e.clientX, e.currentTarget));
           }}
@@ -165,8 +186,20 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact 
         >
           {geom.yTicks.map((e) => (
             <g key={e}>
-              <line x1={padL} x2={width - padR} y1={geom.y(e)} y2={geom.y(e)} className="stroke-border" strokeWidth={1} />
-              <text x={padL - 4} y={geom.y(e) + 3} textAnchor="end" className="fill-muted-foreground text-[10px] kf-num">
+              <line
+                x1={padL}
+                x2={width - padR}
+                y1={geom.y(e)}
+                y2={geom.y(e)}
+                className="stroke-border"
+                strokeWidth={1}
+              />
+              <text
+                x={padL - 4}
+                y={geom.y(e) + 3}
+                textAnchor="end"
+                className="fill-muted-foreground text-[10px] kf-num"
+              >
                 {e.toLocaleString("ko-KR")}
               </text>
             </g>
@@ -200,11 +233,20 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact 
                 const a = Math.max(0, Math.round(range.fromKm / 0.1));
                 const b = Math.min(profile.km.length - 1, Math.round(range.toKm / 0.1));
                 let d = "";
-                for (let i = a; i <= b; i++) d += `${i === a ? "M" : "L"}${geom.x(profile.km[i]).toFixed(1)},${geom.y(profile.ele[i]).toFixed(1)}`;
+                for (let i = a; i <= b; i++)
+                  d += `${i === a ? "M" : "L"}${geom.x(profile.km[i]).toFixed(1)},${geom.y(profile.ele[i]).toFixed(1)}`;
                 return <path d={d} fill="none" className="stroke-foreground" strokeWidth={2.75} />;
               })()}
               {[range.fromKm, range.toKm].map((k) => (
-                <line key={k} x1={geom.x(k)} x2={geom.x(k)} y1={TOP - 2} y2={geom.base} className="stroke-foreground" strokeWidth={1.5} />
+                <line
+                  key={k}
+                  x1={geom.x(k)}
+                  x2={geom.x(k)}
+                  y1={TOP - 2}
+                  y2={geom.base}
+                  className="stroke-foreground"
+                  strokeWidth={1.5}
+                />
               ))}
             </g>
           ) : null}
@@ -223,6 +265,32 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact 
             />
           ))}
 
+          {/* KOM·계측 구간: 프로필 바닥에 색 띠. 누르면 이름이 보인다 */}
+          {profile.segments.map((g) => {
+            const x1 = geom.x(g.fromKm);
+            const w = Math.max(3, geom.x(g.toKm) - x1);
+            const label = [tk("segmentKind." + g.kind), g.name].filter(Boolean).join(" · ");
+            return (
+              <g key={g.id}>
+                <rect x={x1} y={geom.base - 5} width={w} height={5} fill={SEGMENT_COLOR[g.kind]} pointerEvents="none" />
+                <rect
+                  x={x1}
+                  y={geom.base - 16}
+                  width={w}
+                  height={16}
+                  fill="transparent"
+                  className="cursor-pointer"
+                  role="button"
+                  aria-label={`${label} ${g.fromKm}~${g.toKm}km`}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    toggleOpen(`g:${g.id}`);
+                  }}
+                />
+              </g>
+            );
+          })}
+
           {geom.xTicks.map((k) => (
             <text
               key={k}
@@ -240,10 +308,20 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact 
             const show = s.labelVisible || openSummit === s.id;
             return (
               <g key={s.id}>
-                <path d={`M${s.x - 5},${s.y - 3} L${s.x + 5},${s.y - 3} L${s.x},${s.y - 11} Z`} className="fill-foreground" />
+                <path
+                  d={`M${s.x - 5},${s.y - 3} L${s.x + 5},${s.y - 3} L${s.x},${s.y - 11} Z`}
+                  className="fill-foreground"
+                />
                 {show ? (
                   <>
-                    <line x1={s.x} x2={s.x} y1={s.row === 0 ? 13 : 27} y2={s.y - 12} className="stroke-muted-foreground" strokeWidth={0.75} />
+                    <line
+                      x1={s.x}
+                      x2={s.x}
+                      y1={s.row === 0 ? 13 : 27}
+                      y2={s.y - 12}
+                      className="stroke-muted-foreground"
+                      strokeWidth={0.75}
+                    />
                     <text
                       x={s.labelLeft + s.labelW / 2}
                       y={s.row === 0 ? 10 : 24}
@@ -275,16 +353,31 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact 
           {profile.supplies.map((s) => {
             const x = geom.x(s.km);
             const top = geom.base + AXIS + 1;
-            const open = openSupply === s.id;
+            const open = openKey === `s:${s.id}`;
             return (
               <g key={s.id}>
-                <line x1={x} x2={x} y1={TOP} y2={geom.base} stroke="var(--kf-fake)" strokeDasharray="2 3" pointerEvents="none" />
+                {/* 예시 데이터만 노란 점선, 실제 보급소는 회색 점선 */}
+                <line
+                  x1={x}
+                  x2={x}
+                  y1={TOP}
+                  y2={geom.base}
+                  stroke={s.isFake ? "var(--kf-fake)" : undefined}
+                  className={s.isFake ? undefined : "stroke-muted-foreground/60"}
+                  strokeDasharray="2 3"
+                  pointerEvents="none"
+                />
                 <path
                   d={`M${x - 5},${top} L${x + 5},${top} L${x + 3.5},${top + 9} L${x - 3.5},${top + 9} Z`}
                   className={open ? "fill-foreground stroke-foreground" : "fill-background stroke-foreground"}
                   strokeWidth={1.5}
                 />
-                <text x={x} y={top + 20} textAnchor="middle" className="fill-foreground text-[10px] font-semibold kf-num">
+                <text
+                  x={x}
+                  y={top + 20}
+                  textAnchor="middle"
+                  className="fill-foreground text-[10px] font-semibold kf-num"
+                >
                   {s.km}km
                 </text>
                 <rect
@@ -295,10 +388,43 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact 
                   fill="transparent"
                   className="cursor-pointer"
                   role="button"
-                  aria-label={`${s.name} ${s.km}km`}
+                  aria-label={`${supplyLabel(s)} ${s.km}km`}
                   onPointerDown={(e) => {
                     e.stopPropagation();
-                    setOpenSupply(open ? null : s.id);
+                    toggleOpen(`s:${s.id}`);
+                  }}
+                />
+              </g>
+            );
+          })}
+
+          {/* 보급소가 아닌 지점: 축 아래 줄에 색 마름모 */}
+          {profile.points.map((p) => {
+            const x = geom.x(p.km);
+            const cy = geom.base + AXIS + 6;
+            const open = openKey === `p:${p.id}`;
+            const label = [tk("pointKind." + p.kind), p.name].filter(Boolean).join(" · ");
+            return (
+              <g key={p.id}>
+                <path
+                  d={`M${x},${cy - 6} L${x + 6},${cy} L${x},${cy + 6} L${x - 6},${cy} Z`}
+                  fill={POINT_COLOR[p.kind]}
+                  stroke={open ? "currentColor" : "white"}
+                  strokeWidth={open ? 2 : 1.5}
+                  className="text-foreground"
+                />
+                <rect
+                  x={x - 14}
+                  y={cy - 14}
+                  width={28}
+                  height={28}
+                  fill="transparent"
+                  className="cursor-pointer"
+                  role="button"
+                  aria-label={`${label} ${p.km}km`}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    toggleOpen(`p:${p.id}`);
                   }}
                 />
               </g>
@@ -315,7 +441,13 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact 
                 className="stroke-foreground"
                 strokeWidth={1}
               />
-              <circle cx={geom.x(profile.km[si])} cy={geom.y(profile.ele[si])} r={4} className="fill-background stroke-foreground" strokeWidth={2} />
+              <circle
+                cx={geom.x(profile.km[si])}
+                cy={geom.y(profile.ele[si])}
+                r={4}
+                className="fill-background stroke-foreground"
+                strokeWidth={2}
+              />
             </g>
           ) : null}
         </svg>
@@ -326,13 +458,42 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact 
       {/* 누른 보급소 이름: 프로필 바로 아래 한 줄 */}
       {supplyOpen ? (
         <p className="flex items-center gap-2 text-sm kf-num" role="status">
-          <span className="font-semibold">{supplyOpen.name}</span>
+          <span className="font-semibold">{supplyLabel(supplyOpen)}</span>
           <span>{supplyOpen.km}km</span>
           <span className="text-muted-foreground">
-            {t(`supplyKind.${supplyOpen.kind}`)}
-            {supplyOpen.cutoff ? ` · ${t("cutoff", { v0: supplyOpen.cutoff })}` : ""}
+            {[
+              supplyOpen.kind ? t(`supplyKind.${supplyOpen.kind}`) : null,
+              supplyOpen.cutoff ? t("cutoff", { v0: supplyOpen.cutoff }) : null,
+              supplyOpen.note ?? null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </span>
           {supplyOpen.isFake ? <span className="kf-fake-tag">{t("fake")}</span> : null}
+        </p>
+      ) : pointOpen ? (
+        <p className="flex items-center gap-2 text-sm kf-num" role="status">
+          <span className="font-semibold">
+            {[tk("pointKind." + pointOpen.kind), pointOpen.name].filter(Boolean).join(" · ")}
+          </span>
+          <span>{pointOpen.km}km</span>
+          <span className="text-muted-foreground">
+            {[pointOpen.cutoff ? t("cutoff", { v0: pointOpen.cutoff }) : null, pointOpen.note ?? null]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+        </p>
+      ) : segmentOpen ? (
+        <p className="flex items-center gap-2 text-sm kf-num" role="status">
+          <span className="font-semibold">
+            {[tk("segmentKind." + segmentOpen.kind), segmentOpen.name].filter(Boolean).join(" · ")}
+          </span>
+          <span>
+            {segmentOpen.fromKm}~{segmentOpen.toKm}km
+          </span>
+          <span className="text-muted-foreground">
+            {[formatKm(segmentOpen.toKm - segmentOpen.fromKm), segmentOpen.note ?? null].filter(Boolean).join(" · ")}
+          </span>
         </p>
       ) : null}
     </div>

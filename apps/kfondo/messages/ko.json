@@ -189,6 +189,7 @@
       "cutoff": "컷오프 {v0}",
       "fake": "예시",
       "gradeLegend": "경사 범례",
+      "aidNumber": "{v0}보급소",
       "supplyKind": {
         "water": "물",
         "snack": "간식",
@@ -199,7 +200,24 @@
         "3to6": "3~6%",
         "6to9": "6~9%",
         "gte9": "9% 이상"
-      }
+      },
+      "pointKind": {
+        "start": "출발",
+        "finish": "도착",
+        "cutoff": "컷오프",
+        "split": "코스 분기",
+        "merge": "코스 합류",
+        "toilet": "화장실",
+        "danger": "위험",
+        "other": "기타"
+      },
+      "segmentKind": {
+        "kom": "KOM",
+        "timing": "계측 구간",
+        "other": "구간"
+      },
+      "aidShort": "{v0}보급",
+      "startFinish": "출발·도착"
     },
     "reactions": {
       "attendAria": "참가 표시",
@@ -221,7 +239,11 @@
       "noData": "연도별 인원 자료가 없습니다.",
       "summary": "{v0}년부터 {v1}년까지의 신청·출발·완주 인원. 가장 최근 기록이 있는 {v2}년 완주자는 {v3, number}명입니다.",
       "course": "종목",
-      "singleYearNote": "{v0}년 자료만 있어요. 두 해 이상 쌓이면 연도별 비교가 보여요."
+      "singleYearNote": "{v0}년 자료만 있어요. 두 해 이상 쌓이면 연도별 비교가 보여요.",
+      "komShort": "KOM {v0, number}명",
+      "noCourse": "종목 없음",
+      "komOnlyRow": "KOM 구간 기록만 공개 · KOM 기록 {v0, number}명",
+      "noCourseRow": "이 해에는 이 종목이 없었어요"
     },
     "nearby": {
       "title": "내 기록 앞뒤",
@@ -278,10 +300,16 @@
       "female": "여",
       "unknownGender": "성별 정보 없음",
       "legendAria": "점 색: 성별",
-      "hoursPlus": "{v0}시간+"
+      "hoursPlus": "{v0}시간+",
+      "minutes": "{v0}분",
+      "minutesPlus": "{v0}분+"
     },
     "dist": {
       "finished": "완주 {v0, number}명",
+      "komRecorded": "KOM 기록 {v0, number}명",
+      "summaryKom": "{v0} 기록자 {v1, number}명, 가장 많은 사람이 {v2}~{v3}분 사이에 들어왔습니다.",
+      "komReason": "{v0}년은 공식 자료가 KOM 구간 기록만 공개돼, 완주 시간 대신 KOM 구간 기록을 보여 줘요. 출발·완주 인원은 알 수 없어요.",
+      "noteKom": "이름·배번은 보여 주지 않아요.",
       "cancelledYear": "{v0} 취소",
       "noRecords": "기록 없음",
       "dnf": "미완주 {v0, number}명",
@@ -324,6 +352,7 @@
       "submit": "내 순위 보기",
       "submitting": "순위 계산 중…",
       "distTitle": "완주 분포",
+      "distTitleKom": "KOM 기록 분포",
       "trendTitle": "연도별 비교",
       "trendWhat": "연도별 자료",
       "trendEmpty": "연도별 자료가 아직 없어요",
@@ -338,7 +367,7 @@
     "course": {
       "category": "{v0}급",
       "start": "출발",
-      "finish": "결승",
+      "finish": "도착",
       "summit": "고개 정상",
       "supply": "보급",
       "grade": "경사 {v0}",
@@ -365,8 +394,11 @@
       "poiPending": "고개 정상·보급소 정보 준비 중. 프로필과 오르막은 GPX에서 계산했어요.",
       "noSupplyYear": "{v0}년 보급소 정보가 없어 프로필에 보급소를 표시하지 않았어요.",
       "fakeNotice": "고개 이름과 보급소 위치·컷오프는 화면 확인용입니다.",
-      "mapShow": "지도 보기",
-      "mapHide": "지도 접기",
+      "viewAria": "위에 고정할 보기",
+      "viewProfile": "고도 프로필만",
+      "viewMap": "지도만",
+      "viewBoth": "지도와 고도 프로필",
+      "mapResize": "지도 높이 조절: 끌거나 위아래 화살표, 두 번 누르면 처음 높이",
       "listAria": "코스 목록",
       "climbsTab": "오르막 {v0}곳",
       "stopsTab": "구간표",
@@ -374,12 +406,14 @@
       "noClimbs": "4급 이상 오르막이 없습니다.",
       "climbTitle": "오르막 {v0} ({v1})",
       "top": "꼭대기 {v0}",
-      "stopsNote": "출발부터 결승까지 고개 정상과 보급소를 km 순으로. 줄을 누르면 다음 지점까지가 표시돼요.",
+      "stopsNote": "출발부터 도착까지 고개 정상, 보급소와 여러 지점을 km 순으로. 줄을 누르면 다음 지점까지가 표시돼요.",
       "toNext": "다음까지 {v0} · +{v1}",
       "nextAria": "다음으로",
       "eventPage": "{v0} 대회 페이지",
       "latestCourse": "{v0} 최신 코스 ({v1})",
-      "findMine": "내 기록 찾기"
+      "findMine": "내 기록 찾기",
+      "segmentsTitle": "KOM·계측 구간",
+      "pointsYear": "보급소·지점: {v0}년 기준"
     },
     "map": {
       "failTitle": "지도를 불러오지 못했어요",

@@ -171,10 +171,119 @@ export type Database = {
           updated_at?: string;
         };
       };
+      course_points: {
+        Row: {
+          id: string;
+          course_id: string;
+          kind: PointKind;
+          km: number;
+          name: string | null;
+          name_en: string | null;
+          aid_kind: AidKind | null;
+          cutoff: string | null;
+          note: string | null;
+          note_en: string | null;
+          source_url: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          course_id: string;
+          kind: PointKind;
+          km: number;
+          name?: string | null;
+          name_en?: string | null;
+          aid_kind?: AidKind | null;
+          cutoff?: string | null;
+          note?: string | null;
+          note_en?: string | null;
+          source_url?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          course_id?: string;
+          kind?: PointKind;
+          km?: number;
+          name?: string | null;
+          name_en?: string | null;
+          aid_kind?: AidKind | null;
+          cutoff?: string | null;
+          note?: string | null;
+          note_en?: string | null;
+          source_url?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+      };
+      course_segments: {
+        Row: {
+          id: string;
+          course_id: string;
+          kind: SegmentKind;
+          from_km: number;
+          to_km: number;
+          name: string | null;
+          name_en: string | null;
+          note: string | null;
+          note_en: string | null;
+          source_url: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          course_id: string;
+          kind: SegmentKind;
+          from_km: number;
+          to_km: number;
+          name?: string | null;
+          name_en?: string | null;
+          note?: string | null;
+          note_en?: string | null;
+          source_url?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          course_id?: string;
+          kind?: SegmentKind;
+          from_km?: number;
+          to_km?: number;
+          name?: string | null;
+          name_en?: string | null;
+          note?: string | null;
+          note_en?: string | null;
+          source_url?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+      };
     };
   };
 };
 
+/** 코스 지점 종류: 출발, 도착, 보급소, 컷오프, 코스 분기, 코스 합류, 화장실, 위험, 기타 */
+export type PointKind =
+  | "start"
+  | "finish"
+  | "aid"
+  | "cutoff"
+  | "split"
+  | "merge"
+  | "toilet"
+  | "danger"
+  | "other";
+/** 보급소 종류: 물, 간식, 식사 */
+export type AidKind = "water" | "snack" | "meal";
+/** 코스 구간 종류: KOM, 계측 구간, 기타 */
+export type SegmentKind = "kom" | "timing" | "other";
+
 export type EventRow = Database["public"]["Tables"]["events"]["Row"];
 export type EventEditionRow = Database["public"]["Tables"]["event_editions"]["Row"];
 export type CourseRow = Database["public"]["Tables"]["courses"]["Row"];
+export type CoursePointRow = Database["public"]["Tables"]["course_points"]["Row"];
+export type CourseSegmentRow = Database["public"]["Tables"]["course_segments"]["Row"];

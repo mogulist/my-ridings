@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -26,38 +27,28 @@ import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import { revalidateHomePage, revalidateEventPage } from "@/app/actions/revalidate";
 import { toast } from "sonner";
-import { CourseFormDialog } from "./course-form-dialog";
-import type { EventEditionWithCourses } from "./types";
-import type { CourseRow } from "@/lib/database.types";
+import { NewCourseDialog } from "./new-course-dialog";
+import { courseReadiness } from "./course-points";
+import { cn } from "@/lib/utils";
+import type { CourseWithPoints, EventEditionWithCourses } from "./types";
+
+const pointCount = (c: CourseWithPoints | null) =>
+  (c?.course_points?.length ?? 0) + (c?.course_segments?.length ?? 0);
 
 type CoursesTabProps = {
+  eventId: string;
   eventSlug: string;
   editions: EventEditionWithCourses[];
 };
 
-export function CoursesTab({ eventSlug, editions }: CoursesTabProps) {
+export function CoursesTab({ eventId, eventSlug, editions }: CoursesTabProps) {
   const router = useRouter();
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [editingCourse, setEditingCourse] = useState<CourseRow | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<CourseRow | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<CourseWithPoints | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
   const sortedEditions = [...editions].sort((a, b) => b.year - a.year);
 
-  function handleAdd() {
-    setEditingCourse(null);
-    setDialogOpen(true);
-  }
-
-  function handleEdit(course: CourseRow) {
-    setEditingCourse(course);
-    setDialogOpen(true);
-  }
-
-  function handleDialogClose(open: boolean) {
-    if (!open) setEditingCourse(null);
-    setDialogOpen(open);
-  }
 
   async function handleDeleteConfirm() {
     if (!deleteTarget) return;
@@ -83,7 +74,7 @@ export function CoursesTab({ eventSlug, editions }: CoursesTabProps) {
   return (
     <div className="rounded-lg border bg-card p-6">
       <div className="mb-4 flex justify-end">
-        <Button onClick={handleAdd} variant="outline" size="sm">
+        <Button onClick={() => setDialogOpen(true)} variant="outline" size="sm">
           + 새 코스 추가
         </Button>
       </div>
@@ -108,8 +99,8 @@ export function CoursesTab({ eventSlug, editions }: CoursesTabProps) {
                     <TableHead>거리 (km)</TableHead>
                     <TableHead>고도 (m)</TableHead>
                     <TableHead>접수 인원</TableHead>
-                    <TableHead className="w-[72px] text-center">KOM</TableHead>
-                    <TableHead className="w-[100px]">작업</TableHead>
+                    <TableHead>준비 상태</TableHead>
+                    <TableHead className="w-[96px]">작업</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -126,7 +117,12 @@ export function CoursesTab({ eventSlug, editions }: CoursesTabProps) {
                           <Badge variant="secondary">{course.course_type}</Badge>
                         </TableCell>
                         <TableCell>
-                          {course.name}
+                          <Link
+                            href={`/admin/events/${eventId}/courses/${course.id}`}
+                            className="font-medium text-primary underline-offset-2 hover:underline"
+                          >
+                            {course.name}
+                          </Link>
                           {course.name_en && (
                             <p lang="en" className="text-xs text-muted-foreground">
                               {course.name_en}
@@ -136,18 +132,33 @@ export function CoursesTab({ eventSlug, editions }: CoursesTabProps) {
                         <TableCell>{course.distance}</TableCell>
                         <TableCell>{course.elevation.toLocaleString()}</TableCell>
                         <TableCell>{course.registered_count}명</TableCell>
-                        <TableCell className="text-center text-muted-foreground">
-                          {course.has_kom ? "○" : "—"}
+                        <TableCell>
+                          <div className="flex max-w-md flex-wrap gap-1">
+                            {courseReadiness(course).map((chip) => (
+                              <span
+                                key={chip.label}
+                                title={chip.title}
+                                className={cn(
+                                  "rounded-full border px-2 py-0.5 text-xs",
+                                  chip.missing
+                                    ? "border-dashed border-amber-400 text-amber-700"
+                                    : "bg-muted/60 text-foreground",
+                                )}
+                              >
+                                {chip.label}
+                              </span>
+                            ))}
+                          </div>
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-2">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => handleEdit(course)}
-                              aria-label="수정"
-                            >
-                              <Pencil className="h-4 w-4" />
+                            <Button variant="ghost" size="icon" asChild>
+                              <Link
+                                href={`/admin/events/${eventId}/courses/${course.id}`}
+                                aria-label={`${edition.year}년 ${course.name} 수정`}
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </Link>
                             </Button>
                             <Button
                               variant="ghost"
@@ -170,15 +181,14 @@ export function CoursesTab({ eventSlug, editions }: CoursesTabProps) {
         )}
       </div>
 
-      <CourseFormDialog
+      <NewCourseDialog
         open={dialogOpen}
-        onOpenChange={handleDialogClose}
+        onOpenChange={setDialogOpen}
+        eventId={eventId}
         editions={sortedEditions}
-        course={editingCourse}
-        onSuccess={async () => {
+        onCreated={async () => {
           await revalidateEventPage(eventSlug);
           await revalidateHomePage();
-          router.refresh();
         }}
       />
 
@@ -189,7 +199,12 @@ export function CoursesTab({ eventSlug, editions }: CoursesTabProps) {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>코스 삭제</AlertDialogTitle>
-            <AlertDialogDescription>이 코스를 삭제하시겠습니까?</AlertDialogDescription>
+            <AlertDialogDescription>
+              이 코스를 삭제하시겠습니까?
+              {pointCount(deleteTarget) > 0
+                ? ` 코스 지점·구간 ${pointCount(deleteTarget)}개도 함께 삭제됩니다.`
+                : ""}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>취소</AlertDialogCancel>

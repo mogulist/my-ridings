@@ -55,5 +55,5 @@ K-Fondo에 **이미 등록된 대회**의 새 연도 기록을 넣거나, 신규
 | 방식 | 용도 |
 |------|------|
 | **이 허브(`ADD_EVENT.md`) + `docs/events/*.md`** | 절차의 단일 근거. 상세는 주제별 파일만 갱신하면 됨 |
-| **프로젝트 스킬** `add-new-records` | 통상 **어드민에 에디션·코스가 이미 있는 경우** 기록 수집·정제·배포용 **행동 체크리스트**. slug·제공처·검증 BIB 요청, SmartChip 샘플 검증 등. DB 메타 신규 생성은 [supabase-prep](./events/supabase-prep.md) 참고(스킬 기본 범위 밖) |
+| **프로젝트 스킬** `kfondo-add-new-records` | 통상 **어드민에 에디션·코스가 이미 있는 경우** 기록 수집·정제·배포용 **행동 체크리스트**. slug·제공처·검증 BIB 요청, SmartChip 샘플 검증 등. DB 메타 신규 생성은 [supabase-prep](./events/supabase-prep.md) 참고(스킬 기본 범위 밖) |
 | **스크립트** | `bun run publish:edition-records` — Blob 업로드 및 에디션 URL·(선택) 상태 갱신. **KOM** 업로드 시 `--has-kom <course_type>`까지 포함(누락 시 UI에서 KOM 비활성). 시크릿은 `.env.local`에만 둡니다 |

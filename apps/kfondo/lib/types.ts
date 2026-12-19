@@ -92,6 +92,41 @@ export type RaceCategory = {
   gpxBlobUrl?: string;
   /** 에디션에 KOM Blob이 있을 때 이 코스에만 [전체/KOM] 노출 */
   hasKom?: boolean;
+  /** 그해 이 코스의 지점·구간(km 순). 대회 단건 조회에서만 채운다 */
+  points?: CoursePoint[];
+  segments?: CourseSegment[];
+};
+
+export type CoursePointKind = "start" | "finish" | "aid" | "cutoff" | "split" | "merge" | "toilet" | "danger" | "other";
+
+/** 코스 지점. 위치는 km, 지도 좌표는 화면에서 GPX로 계산한다 */
+export type CoursePoint = {
+  id: string;
+  kind: CoursePointKind;
+  km: number;
+  /** 지명. 보급소 번호("1보급소")는 화면에서 km 순서로 붙인다 */
+  name?: string;
+  nameEn?: string;
+  /** 보급소 종류 */
+  aidKind?: "water" | "snack" | "meal";
+  /** 통과 제한 시각 "HH:MM" */
+  cutoff?: string;
+  note?: string;
+  noteEn?: string;
+  sourceUrl?: string;
+};
+
+/** 코스 구간: KOM, 계측 구간 등 */
+export type CourseSegment = {
+  id: string;
+  kind: "kom" | "timing" | "other";
+  fromKm: number;
+  toKm: number;
+  name?: string;
+  nameEn?: string;
+  note?: string;
+  noteEn?: string;
+  sourceUrl?: string;
 };
 
 // 연도별 대회 정보

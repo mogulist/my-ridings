@@ -40,6 +40,14 @@ CREATE POLICY "Enable insert for admins only" ON courses FOR INSERT WITH CHECK (
 CREATE POLICY "Enable update for admins only" ON courses FOR UPDATE USING (is_admin());
 CREATE POLICY "Enable delete for admins only" ON courses FOR DELETE USING (is_admin());
 
+-- 코스 지점·구간 테이블 정책
+CREATE POLICY "Enable insert for admins only" ON course_points FOR INSERT WITH CHECK (is_admin());
+CREATE POLICY "Enable update for admins only" ON course_points FOR UPDATE USING (is_admin()) WITH CHECK (is_admin());
+CREATE POLICY "Enable delete for admins only" ON course_points FOR DELETE USING (is_admin());
+CREATE POLICY "Enable insert for admins only" ON course_segments FOR INSERT WITH CHECK (is_admin());
+CREATE POLICY "Enable update for admins only" ON course_segments FOR UPDATE USING (is_admin()) WITH CHECK (is_admin());
+CREATE POLICY "Enable delete for admins only" ON course_segments FOR DELETE USING (is_admin());
+
 -- 초기 관리자 추가 (사용자 본인 이메일)
 -- 실행 전 아래 이메일을 본인 GitHub 이메일로 변경하세요!
 -- INSERT INTO admin_whitelist (email) VALUES ('your-email@example.com');

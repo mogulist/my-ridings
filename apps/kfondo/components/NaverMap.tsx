@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { Expand, Locate } from "lucide-react";
 import type { NaverMapInstance } from "@/types/naver-maps";
+import { mountCallouts, type MapCallout } from "@/lib/event/map-callouts";
 
 type NaverMapProps = {
   width?: string;
@@ -15,7 +16,14 @@ type NaverMapProps = {
   highlightPosition?: [number, number] | null;
   /** 코스 중 강조할 구간(오르막 등). [lat, lng][] 또는 null. fitBounds에는 넣지 않는다 */
   highlightPath?: [number, number][] | null;
+  /** 코스 위 지점(보급소 등). 글자는 화면에서 만든 것만 넣는다 */
+  markers?: MapMarker[];
+  /** 코스 위에 색을 칠할 구간(KOM 등). fitBounds에는 넣지 않는다 */
+  paths?: MapPath[];
 };
+
+export type MapMarker = MapCallout;
+export type MapPath = { key: string; path: [number, number][]; color: string };
 
 const DEFAULT_CENTER = { lat: 35.9, lng: 128.0 };
 const DEFAULT_ZOOM = 8;
@@ -39,6 +47,8 @@ export function NaverMap({
   polylines,
   highlightPosition = null,
   highlightPath = null,
+  markers,
+  paths,
 }: NaverMapProps) {
   const t = useTranslations();
 
@@ -48,6 +58,37 @@ export function NaverMap({
   const highlightMarkerRef = useRef<unknown>(null);
   const highlightPathRef = useRef<unknown>(null);
   const [isMapLoaded, setIsMapLoaded] = useState(false);
+
+  // 구간 색칠과 지점 표시. 코스 선 위, 강조 표시 아래
+  useEffect(() => {
+    if (!isMapLoaded || !window.naver?.maps || !mapInstanceRef.current) return;
+    const maps = window.naver.maps as unknown as {
+      Polyline: new (o: unknown) => { setMap: (m: null) => void };
+      LatLng: new (lat: number, lng: number) => unknown;
+    };
+    const map = mapInstanceRef.current as unknown;
+    const objects: { setMap: (m: null) => void }[] = [];
+    for (const p of paths ?? []) {
+      if (p.path.length < 2) continue;
+      objects.push(
+        new maps.Polyline({
+          map,
+          path: p.path.map(([lat, lng]) => new maps.LatLng(lat, lng)),
+          strokeColor: p.color,
+          strokeWeight: STROKE_WEIGHT + 3,
+          strokeOpacity: 0.9,
+          zIndex: 50,
+        }),
+      );
+    }
+    // 지점: 점과 잇는 선, 겹치지 않게 놓은 알약. 어드민 지도와 같은 모양
+    // 알약이 코스 선을 가리지 않게 코스 선도 넘긴다
+    const removeCallouts = markers?.length ? mountCallouts(maps, map, markers, (polylines ?? []).flat()) : () => {};
+    return () => {
+      objects.forEach((o) => o.setMap(null));
+      removeCallouts();
+    };
+  }, [isMapLoaded, markers, paths, polylines]);
 
   useEffect(() => {
     if (!mapRef.current) return;
@@ -78,6 +119,8 @@ export function NaverMap({
 
   function initMap() {
     if (!mapRef.current || !window.naver?.maps) return;
+    // 개발 모드에서는 effect가 두 번 돌아 지도가 겹쳐 생기고, 뒤에 생긴 지도가 선과 표시를 가린다
+    if (mapInstanceRef.current) return;
     try {
       const map = new window.naver.maps.Map(mapRef.current, {
         center: new window.naver.maps.LatLng(DEFAULT_CENTER.lat, DEFAULT_CENTER.lng),
@@ -150,7 +193,9 @@ export function NaverMap({
     if (!isMapLoaded || !window.naver?.maps || !mapInstanceRef.current) return;
     const map = mapInstanceRef.current;
     const maps = window.naver.maps;
-    const prev = highlightMarkerRef.current as { setMap: (m: null) => void } | null;
+    const prev = highlightMarkerRef.current as {
+      setMap: (m: null) => void;
+    } | null;
     if (prev?.setMap) prev.setMap(null);
     highlightMarkerRef.current = null;
     if (highlightPosition) {
@@ -180,7 +225,9 @@ export function NaverMap({
 
   useEffect(() => {
     if (!isMapLoaded || !window.naver?.maps || !mapInstanceRef.current) return;
-    const prev = highlightPathRef.current as { setMap: (m: null) => void } | null;
+    const prev = highlightPathRef.current as {
+      setMap: (m: null) => void;
+    } | null;
     if (prev?.setMap) prev.setMap(null);
     highlightPathRef.current = null;
     if (!highlightPath || highlightPath.length < 2) return;
