@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
-import { NaverMap } from "@/components/NaverMap";
+import { NaverMap, type MapMarker, type MapPath } from "@/components/NaverMap";
 
 type Props = {
   lat: number[];
@@ -13,6 +13,10 @@ type Props = {
   forceFail: boolean;
   rideWithGpsUrl?: string;
   stravaUrl?: string;
+  /** 보급소·지점·출발·도착 표시 */
+  markers?: MapMarker[];
+  /** KOM 등 구간 색칠 */
+  paths?: MapPath[];
 };
 
 /** 몇 초 안에 지도가 안 뜨면 오류 안내로 바꾼다 */
@@ -20,7 +24,7 @@ const MAP_TIMEOUT_MS = 6000;
 /** 한 번 인증이 실패하면 이 페이지에서는 다시 불러도 신호가 오지 않으므로 기억해 둔다 */
 let naverAuthFailed = false;
 
-export function CourseMap({ lat, lng, highlight, range, forceFail, rideWithGpsUrl, stravaUrl }: Props) {
+export function CourseMap({ lat, lng, highlight, range, forceFail, rideWithGpsUrl, stravaUrl, markers, paths }: Props) {
   const t = useTranslations("eventUi.map");
   const [attempt, setAttempt] = useState(0);
   const [loadStatus, setStatus] = useState<"loading" | "ready" | "failed">(() =>
@@ -107,7 +111,13 @@ export function CourseMap({ lat, lng, highlight, range, forceFail, rideWithGpsUr
 
   return (
     <div className="relative h-64 overflow-hidden rounded-lg border lg:h-[calc(100vh-6rem)]" key={attempt}>
-      <NaverMap polylines={polylines} highlightPosition={highlight} highlightPath={rangePath} />
+      <NaverMap
+        polylines={polylines}
+        highlightPosition={highlight}
+        highlightPath={rangePath}
+        markers={markers}
+        paths={paths}
+      />
     </div>
   );
 }

@@ -200,7 +200,24 @@
         "3to6": "3~6%",
         "6to9": "6~9%",
         "gte9": "9% 이상"
-      }
+      },
+      "pointKind": {
+        "start": "출발",
+        "finish": "도착",
+        "cutoff": "컷오프",
+        "split": "코스 분기",
+        "merge": "코스 합류",
+        "toilet": "화장실",
+        "danger": "위험",
+        "other": "기타"
+      },
+      "segmentKind": {
+        "kom": "KOM",
+        "timing": "계측 구간",
+        "other": "구간"
+      },
+      "aidShort": "{v0}보급",
+      "startFinish": "출발·도착"
     },
     "reactions": {
       "attendAria": "참가 표시",
@@ -339,7 +356,7 @@
     "course": {
       "category": "{v0}급",
       "start": "출발",
-      "finish": "결승",
+      "finish": "도착",
       "summit": "고개 정상",
       "supply": "보급",
       "grade": "경사 {v0}",
@@ -375,12 +392,14 @@
       "noClimbs": "4급 이상 오르막이 없습니다.",
       "climbTitle": "오르막 {v0} ({v1})",
       "top": "꼭대기 {v0}",
-      "stopsNote": "출발부터 결승까지 고개 정상과 보급소를 km 순으로. 줄을 누르면 다음 지점까지가 표시돼요.",
+      "stopsNote": "출발부터 도착까지 고개 정상, 보급소와 여러 지점을 km 순으로. 줄을 누르면 다음 지점까지가 표시돼요.",
       "toNext": "다음까지 {v0} · +{v1}",
       "nextAria": "다음으로",
       "eventPage": "{v0} 대회 페이지",
       "latestCourse": "{v0} 최신 코스 ({v1})",
-      "findMine": "내 기록 찾기"
+      "findMine": "내 기록 찾기",
+      "segmentsTitle": "KOM·계측 구간",
+      "pointsYear": "보급소·지점: {v0}년 기준"
     },
     "map": {
       "failTitle": "지도를 불러오지 못했어요",

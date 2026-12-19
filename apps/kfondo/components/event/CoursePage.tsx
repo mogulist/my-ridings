@@ -1,11 +1,13 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, MapIcon, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, MapIcon, Spline, Timer, X } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Link, useRouter } from "@/i18n/navigation";
 import type { CourseProfile } from "@/lib/event/course-profile";
 import { formatGrade, formatKm, formatM } from "@/lib/event/format";
+import { autoEnds, pillHtml, POINT_COLOR, SEGMENT_COLOR } from "@/lib/event/point-style";
+import type { MapMarker, MapPath } from "@/components/NaverMap";
 import type { EventCourse } from "@/lib/event/load-event-data";
 import { coursePath, eventPath } from "@/lib/event/routes";
 import { AreaEmpty, AreaError, FakeDataNotice, Skeleton } from "./AreaState";
@@ -41,9 +43,20 @@ export type CourseYear = {
 
 const signed = (v: number, fmt: (n: number) => string) => `${v >= 0 ? "+" : "-"}${fmt(Math.abs(v))}`;
 
-type Selection = { key: string; fromKm: number; toKm: number; title: string; detail: string };
-type Stop = { km: number; name: string; eleM: number; kind: string; fake: boolean };
-
+type Selection = {
+  key: string;
+  fromKm: number;
+  toKm: number;
+  title: string;
+  detail: string;
+};
+type Stop = {
+  km: number;
+  name: string;
+  eleM: number;
+  kind: string;
+  fake: boolean;
+};
 
 /**
  * 고정 프로필이 화면 위에 붙었는지. 붙으면 휴대폰에서 버튼 줄 뒤를 바탕색으로 덮어
@@ -100,6 +113,8 @@ export function CoursePage({
 }: Props) {
   const t = useTranslations("eventUi.course");
   const tp = useTranslations("eventUi.profile");
+  // 종류 이름은 키를 조합해 찾는다
+  const tk = useCallback((key: string) => tp(key as Parameters<typeof tp>[0]), [tp]);
   const cat = (c: string) => (c === "HC" ? "HC" : t("category", { v0: c }));
   // 개발용 가짜 데이터: 세 번째 종목과 2016년부터의 연도(가장 오래된 해를 복사)
   const [many, setMany] = useDevMany();
@@ -137,16 +152,57 @@ export function CoursePage({
   const poiState = stateFor("pois");
   // 개발 스위치 '빈 값'을 정상·보급소에 걸면 그 표시만 빠진다
   const profile = useMemo(
-    () => (realProfile && poiState === "empty" ? { ...realProfile, summits: [], supplies: [] } : realProfile),
+    () =>
+      realProfile && poiState === "empty"
+        ? {
+            ...realProfile,
+            summits: [],
+            supplies: [],
+            points: [],
+            segments: [],
+          }
+        : realProfile,
     [realProfile, poiState],
   );
 
   const stops = useMemo<Stop[]>(() => {
     if (!profile) return [];
     const eleAt = (km: number) => profile.ele[Math.min(profile.ele.length - 1, Math.round(km / 0.1))];
+    // 직접 넣은 출발·도착 지점이 있으면 그 km와 이름을 쓴다
+    const manualStart = profile.points.find((p) => p.kind === "start");
+    const manualFinish = profile.points.find((p) => p.kind === "finish");
+    const startKm = manualStart?.km ?? 0;
+    const finishKm = manualFinish?.km ?? profile.totalKm;
     return [
-      { km: 0, name: t("start"), eleM: profile.ele[0], kind: "", fake: false },
-      ...profile.summits.map((s) => ({ km: s.km, name: s.name, eleM: s.eleM, kind: t("summit"), fake: s.isFake })),
+      {
+        km: startKm,
+        name: manualStart?.name || t("start"),
+        eleM: eleAt(startKm),
+        kind: "",
+        fake: false,
+      },
+      ...profile.points
+        .filter((p) => p.kind !== "start" && p.kind !== "finish")
+        .map((p) => ({
+          km: p.km,
+          name: p.name || tk(`pointKind.${p.kind}`),
+          eleM: eleAt(p.km),
+          kind: [
+            p.name ? tk(`pointKind.${p.kind}`) : null,
+            p.cutoff ? tp("cutoff", { v0: p.cutoff }) : null,
+            p.note ?? null,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          fake: false,
+        })),
+      ...profile.summits.map((s) => ({
+        km: s.km,
+        name: s.name,
+        eleM: s.eleM,
+        kind: t("summit"),
+        fake: s.isFake,
+      })),
       ...profile.supplies.map((s) => ({
         km: s.km,
         name: [tp("aidNumber", { v0: s.number }), s.name].filter(Boolean).join(" · "),
@@ -161,9 +217,59 @@ export function CoursePage({
           .join(" · "),
         fake: s.isFake,
       })),
-      { km: profile.totalKm, name: t("finish"), eleM: profile.ele[profile.ele.length - 1], kind: "", fake: false },
+      {
+        km: finishKm,
+        name: manualFinish?.name || t("finish"),
+        eleM: eleAt(finishKm),
+        kind: "",
+        fake: false,
+      },
     ].sort((a, b) => a.km - b.km);
-  }, [profile, t, tp]);
+  }, [profile, t, tp, tk]);
+
+  // 지도 표시: GPX 처음·끝의 출발·도착(직접 넣은 것이 있으면 그것), 보급소, 다른 지점, 구간 색칠
+  const mapMarkers = useMemo<MapMarker[]>(() => {
+    if (!profile) return [];
+    const at = (km: number): [number, number] => {
+      const i = Math.max(0, Math.min(profile.lat.length - 1, Math.round(km / 0.1)));
+      return [profile.lat[i], profile.lng[i]];
+    };
+    const has = (k: string) => profile.points.some((p) => p.kind === k);
+    const ends = autoEnds(profile.lat, profile.lng, has("start"), has("finish")).map((e) => ({
+      key: `auto-${e.kind}`,
+      position: e.position,
+      html: pillHtml(e.kind === "both" ? tp("startFinish") : tk(`pointKind.${e.kind}`), POINT_COLOR.start),
+      zIndex: 10,
+    }));
+    const supplies = profile.supplies.map((s) => ({
+      key: `s-${s.id}`,
+      position: at(s.km),
+      html: pillHtml(tp("aidShort", { v0: s.number }), POINT_COLOR.aid, {
+        title: `${[tp("aidNumber", { v0: s.number }), s.name].filter(Boolean).join(" · ")} ${s.km}km`,
+      }),
+      zIndex: 30,
+    }));
+    const points = profile.points.map((p) => ({
+      key: `p-${p.id}`,
+      position: at(p.km),
+      html: pillHtml(tk(`pointKind.${p.kind}`), POINT_COLOR[p.kind], {
+        title: `${[tk(`pointKind.${p.kind}`), p.name].filter(Boolean).join(" · ")} ${p.km}km`,
+      }),
+      zIndex: 20,
+    }));
+    return [...ends, ...points, ...supplies];
+  }, [profile, tp, tk]);
+
+  const mapPaths = useMemo<MapPath[]>(() => {
+    if (!profile) return [];
+    return profile.segments.map((g) => {
+      const a = Math.max(0, Math.round(g.fromKm / 0.1));
+      const b = Math.min(profile.lat.length - 1, Math.round(g.toKm / 0.1));
+      const path: [number, number][] = [];
+      for (let i = a; i <= b; i++) path.push([profile.lat[i], profile.lng[i]]);
+      return { key: g.id, path, color: SEGMENT_COLOR[g.kind] };
+    });
+  }, [profile]);
 
   const gainBetween = (fromKm: number, toKm: number) => {
     if (!profile) return 0;
@@ -196,6 +302,8 @@ export function CoursePage({
       forceFail={dev.mapFail}
       rideWithGpsUrl={profile.rideWithGpsUrl}
       stravaUrl={profile.stravaUrl}
+      markers={mapMarkers}
+      paths={mapPaths}
     />
   ) : null;
 
@@ -208,7 +316,8 @@ export function CoursePage({
       </span>
     ) : selected ? (
       <span className="truncate">
-        <span className="font-semibold">{selected.title}</span> <span className="text-xs opacity-80">{selected.detail}</span>
+        <span className="font-semibold">{selected.title}</span>{" "}
+        <span className="text-xs opacity-80">{selected.detail}</span>
       </span>
     ) : null;
 
@@ -247,11 +356,16 @@ export function CoursePage({
     <main className="mx-auto w-full max-w-6xl px-4 pb-28">
       {/* 제목: 스크롤하면 올라간다. "‹ 대회명"은 데스크톱에서만(휴대폰은 위쪽 뒤로 버튼) */}
       <div className="space-y-2 pt-3 pb-1">
-        <Link href={eventPath(eventId)} className="-ml-1 hidden h-9 items-center md:inline-flex gap-0.5 text-sm text-muted-foreground hover:text-foreground">
+        <Link
+          href={eventPath(eventId)}
+          className="-ml-1 hidden h-9 items-center md:inline-flex gap-0.5 text-sm text-muted-foreground hover:text-foreground"
+        >
           <ChevronLeft className="size-4" aria-hidden />
           {eventName}
         </Link>
-        <h1 id="page-title" className="text-2xl font-bold tracking-tight">{t("title", { v0: course.name })}</h1>
+        <h1 id="page-title" className="text-2xl font-bold tracking-tight">
+          {t("title", { v0: course.name })}
+        </h1>
         {/* 종목: 제목 아래 밑줄 탭. 연도(칩)보다 한 단계 위. 넘치면 좌우로 민다 */}
         {courses.length > 1 ? (
           <ScrollRow as="nav" aria-label={t("courseAria")} selectedKey={course.id} className="gap-4 border-b pb-0">
@@ -316,9 +430,7 @@ export function CoursePage({
         {/* 취소된 해: 공지를 먼저, 계획됐던 코스는 그 아래에 흐리게 */}
         {yearInfo.cancelled ? (
           <div className="border-l-4 border-foreground bg-muted/60 px-3 py-2 text-sm" role="note">
-            <p className="font-semibold">
-              {t("cancelledTitle", { v0: selectedYear, v1: course.name })}
-            </p>
+            <p className="font-semibold">{t("cancelledTitle", { v0: selectedYear, v1: course.name })}</p>
             {yearInfo.notice ? <p className="mt-0.5">{yearInfo.notice}</p> : null}
             <p className="mt-1 text-xs text-muted-foreground">{t("cancelledBelow")}</p>
           </div>
@@ -343,7 +455,9 @@ export function CoursePage({
             ) : null}
             {profile.supplyYear != null ? (
               <li>
-                {t("supplyYear", { v0: profile.supplyYear })}{" "}
+                {profile.points.length + profile.segments.length > 0
+                  ? t("pointsYear", { v0: profile.supplyYear })
+                  : t("supplyYear", { v0: profile.supplyYear })}{" "}
                 {profile.supplies.some((s) => s.isFake) ? <span className="kf-fake-tag">{tp("fake")}</span> : null}
               </li>
             ) : null}
@@ -376,7 +490,12 @@ export function CoursePage({
               ref={sticky}
               className="sticky top-[var(--kf-header-h)] z-30 -mx-4 border-b bg-background px-4 pb-1 md:pb-2 lg:mx-0 lg:px-0"
             >
-              {stuck ? <div aria-hidden className="absolute inset-x-0 bottom-full h-[var(--kf-header-h)] bg-background md:hidden" /> : null}
+              {stuck ? (
+                <div
+                  aria-hidden
+                  className="absolute inset-x-0 bottom-full h-[var(--kf-header-h)] bg-background md:hidden"
+                />
+              ) : null}
               <div className="hidden md:block">{infoLine}</div>
               <div className={yearInfo.cancelled ? "opacity-60" : undefined}>
                 <ElevationProfile profile={profile} scrubIndex={scrub} onScrub={setScrub} range={range} compact />
@@ -416,7 +535,10 @@ export function CoursePage({
             </div>
 
             <div className="space-y-3 pt-3">
-              {profile.summits.length === 0 && profile.supplies.length === 0 ? (
+              {profile.summits.length === 0 &&
+              profile.supplies.length === 0 &&
+              profile.points.length === 0 &&
+              profile.segments.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("poiPending")}</p>
               ) : profile.supplies.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("noSupplyYear", { v0: selectedYear })}</p>
@@ -464,6 +586,68 @@ export function CoursePage({
 
               {tab === "climbs" ? (
                 <div role="tabpanel" id="panel-climbs" aria-labelledby="tab-climbs" className="space-y-2">
+                  {profile.segments.length > 0 ? (
+                    <div className="space-y-2 pb-2">
+                      <h2 className="text-sm font-semibold">{t("segmentsTitle")}</h2>
+                      <ul className="divide-y rounded-lg border kf-num">
+                        {profile.segments.map((g) => {
+                          const key = `segment-${g.id}`;
+                          const sel = selected?.key === key;
+                          const kindLabel = tk(`segmentKind.${g.kind}`);
+                          const title = [kindLabel, g.name].filter(Boolean).join(" · ");
+                          const len = g.toKm - g.fromKm;
+                          const gain = gainBetween(g.fromKm, g.toKm);
+                          const grade = len > 0 ? (gain / (len * 1000)) * 100 : 0;
+                          return (
+                            <li key={key}>
+                              <button
+                                type="button"
+                                aria-pressed={sel}
+                                onClick={() =>
+                                  toggle({
+                                    key,
+                                    fromKm: g.fromKm,
+                                    toKm: g.toKm,
+                                    title,
+                                    detail: `${g.fromKm.toFixed(1)}~${g.toKm.toFixed(1)}km · ${formatKm(len)} · +${formatM(gain)}`,
+                                  })
+                                }
+                                className={`grid min-h-14 w-full grid-cols-[2.75rem_minmax(0,1fr)_auto] items-center gap-x-3 border-l-4 px-3 py-2 text-left text-sm ${
+                                  sel ? "border-foreground bg-muted" : "border-transparent hover:bg-muted/50"
+                                }`}
+                              >
+                                <span
+                                  className="flex h-6 items-center justify-center rounded text-xs font-semibold text-white"
+                                  style={{ background: SEGMENT_COLOR[g.kind] }}
+                                >
+                                  {g.kind === "kom" ? (
+                                    "KOM"
+                                  ) : g.kind === "timing" ? (
+                                    <Timer className="size-3.5" aria-hidden />
+                                  ) : (
+                                    <Spline className="size-3.5" aria-hidden />
+                                  )}
+                                </span>
+                                <span className="min-w-0">
+                                  <span className="block font-semibold">{g.name || kindLabel}</span>
+                                  <span className="block text-xs text-muted-foreground">
+                                    {g.fromKm.toFixed(1)}~{g.toKm.toFixed(1)}km
+                                    {g.note ? ` · ${g.note}` : ""}
+                                  </span>
+                                </span>
+                                <span className="text-right">
+                                  <span className="block">
+                                    {formatKm(len)} · {formatGrade(grade)}
+                                  </span>
+                                  <span className="block text-xs text-muted-foreground">+{formatM(gain)}</span>
+                                </span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  ) : null}
                   <p className="text-xs text-muted-foreground">{t("climbNote")}</p>
                   {profile.climbs.length === 0 ? (
                     <p className="text-sm text-muted-foreground">{t("noClimbs")}</p>
@@ -482,7 +666,10 @@ export function CoursePage({
                                   key,
                                   fromKm: c.startKm,
                                   toKm: c.endKm,
-                                  title: t("climbTitle", { v0: i + 1, v1: cat(c.category) }),
+                                  title: t("climbTitle", {
+                                    v0: i + 1,
+                                    v1: cat(c.category),
+                                  }),
                                   detail: `${c.startKm.toFixed(1)}~${c.endKm.toFixed(1)}km · ${formatKm(c.lengthKm)} · ${formatGrade(c.avgGrade)} · +${formatM(c.gainM)}`,
                                 })
                               }
@@ -537,7 +724,10 @@ export function CoursePage({
                             <span className="block">{formatM(s.eleM)}</span>
                             {next ? (
                               <span className="block text-xs text-muted-foreground">
-                                {t("toNext", { v0: formatKm(next.km - s.km), v1: formatM(gain) })}
+                                {t("toNext", {
+                                  v0: formatKm(next.km - s.km),
+                                  v1: formatM(gain),
+                                })}
                               </span>
                             ) : null}
                           </span>
@@ -576,10 +766,24 @@ export function CoursePage({
               <nav aria-label={t("nextAria")} className="divide-y rounded-lg border">
                 {[
                   [eventPath(eventId), t("eventPage", { v0: eventName })],
-                  ...(isLatest ? [] : [[coursePath(eventId, course.id), t("latestCourse", { v0: course.name, v1: years[0].year })]]),
+                  ...(isLatest
+                    ? []
+                    : [
+                        [
+                          coursePath(eventId, course.id),
+                          t("latestCourse", {
+                            v0: course.name,
+                            v1: years[0].year,
+                          }),
+                        ],
+                      ]),
                   [`${eventPath(eventId)}#find`, t("findMine")],
                 ].map(([href, label]) => (
-                  <Link key={href} href={href} className="flex min-h-12 items-center justify-between px-3 hover:bg-muted/50">
+                  <Link
+                    key={href}
+                    href={href}
+                    className="flex min-h-12 items-center justify-between px-3 hover:bg-muted/50"
+                  >
                     <span className="font-semibold">{label}</span>
                     <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
                   </Link>

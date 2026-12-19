@@ -2,49 +2,33 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Expand } from "lucide-react";
-import type { PointKind, SegmentKind } from "@/lib/database.types";
+import {
+  autoEnds,
+  pillHtml as basePill,
+  POINT_COLOR,
+  SEGMENT_COLOR,
+} from "@/lib/event/point-style";
 import { POINT_KIND_LABELS } from "./course-points";
 import type { PickerMarker, PickerSegment } from "./course-profile-picker";
-import { latLngAt, nearestKm, pathBetween, type GpxSeries } from "./use-gpx-series";
+import {
+  latLngAt,
+  nearestKm,
+  pathBetween,
+  type GpxSeries,
+} from "./use-gpx-series";
 
 // 네이버 지도 타입 정의(types/naver-maps.d.ts)는 공개 지도에 필요한 만큼만 있어 여기서는 느슨하게 쓴다
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type NMaps = any;
 type NObject = { setMap: (m: unknown) => void };
 
-const MARKER_COLOR: Record<PointKind, string> = {
-  start: "#059669",
-  finish: "#059669",
-  aid: "#18181b",
-  cutoff: "#dc2626",
-  split: "#7c3aed",
-  merge: "#7c3aed",
-  toilet: "#0284c7",
-  danger: "#d97706",
-  other: "#64748b",
-};
-const SEGMENT_COLOR: Record<SegmentKind, string> = {
-  kom: "#f59e0b",
-  timing: "#0ea5e9",
-  other: "#64748b",
-};
+const MARKER_COLOR = POINT_COLOR;
 const ROUTE_COLOR = "#fb7185";
-/** 출발점과 도착점이 이보다 가까우면 표시 하나로 합친다 */
-const SAME_PLACE_KM = 0.2;
 /** 지도를 눌렀을 때 경로에서 이보다 멀면 지점을 만들지 않는다 */
 const PICK_LIMIT_KM = 0.5;
 
-function pillHtml(text: string, color: string, selected: boolean) {
-  const ring = selected ? "box-shadow:0 0 0 3px rgba(24,24,27,.35);" : "box-shadow:0 1px 3px rgba(0,0,0,.3);";
-  return `<div style="transform:translate(-50%,-50%);display:inline-block;white-space:nowrap;padding:1px 7px;border-radius:999px;background:${color};color:#fff;font:600 11px/16px system-ui,sans-serif;border:2px solid #fff;${ring}cursor:pointer">${text}</div>`;
-}
-
-/** 가까운 두 점 사이 거리(km). 짧은 거리라 평면으로 본다 */
-function distanceKm(a: [number, number], b: [number, number]) {
-  const dy = a[0] - b[0];
-  const dx = (a[1] - b[1]) * Math.cos((a[0] * Math.PI) / 180);
-  return Math.sqrt(dx * dx + dy * dy) * 111.32;
-}
+const pillHtml = (text: string, color: string, selected: boolean) =>
+  basePill(text, color, { selected });
 
 function loadNaver(): Promise<NMaps> {
   const w = window as any;
@@ -60,7 +44,9 @@ function loadNaver(): Promise<NMaps> {
       document.head.appendChild(script);
     }
     script.addEventListener("load", () => resolve(w.naver.maps));
-    script.addEventListener("error", () => reject(new Error("네이버 지도 스크립트를 불러오지 못했습니다")));
+    script.addEventListener("error", () =>
+      reject(new Error("네이버 지도 스크립트를 불러오지 못했습니다")),
+    );
   });
 }
 
@@ -146,8 +132,12 @@ export function CoursePointsMap({
   const routePath = useMemo(() => {
     if (!series) return null;
     const path: [number, number][] = [];
-    for (let i = 0; i < series.lat.length; i += 2) path.push([series.lat[i], series.lng[i]]);
-    path.push([series.lat[series.lat.length - 1], series.lng[series.lng.length - 1]]);
+    for (let i = 0; i < series.lat.length; i += 2)
+      path.push([series.lat[i], series.lng[i]]);
+    path.push([
+      series.lat[series.lat.length - 1],
+      series.lng[series.lng.length - 1],
+    ]);
     return path;
   }, [series]);
 
@@ -155,8 +145,14 @@ export function CoursePointsMap({
     const maps = mapsRef.current;
     if (!maps || !mapRef.current || !routePath) return;
     const bounds = new maps.LatLngBounds();
-    for (const [lat, lng] of routePath) bounds.extend(new maps.LatLng(lat, lng));
-    mapRef.current.fitBounds(bounds, { top: 30, right: 30, bottom: 30, left: 30 });
+    for (const [lat, lng] of routePath)
+      bounds.extend(new maps.LatLng(lat, lng));
+    mapRef.current.fitBounds(bounds, {
+      top: 30,
+      right: 30,
+      bottom: 30,
+      left: 30,
+    });
   }
 
   // 코스 선. 코스가 바뀌면 화면에 맞춘다
@@ -184,7 +180,9 @@ export function CoursePointsMap({
       (s) =>
         new maps.Polyline({
           map: mapRef.current,
-          path: pathBetween(series, s.fromKm, s.toKm).map(([lat, lng]) => new maps.LatLng(lat, lng)),
+          path: pathBetween(series, s.fromKm, s.toKm).map(
+            ([lat, lng]) => new maps.LatLng(lat, lng),
+          ),
           strokeColor: SEGMENT_COLOR[s.kind],
           strokeWeight: s.key === selectedKey ? 9 : 7,
           strokeOpacity: 0.85,
@@ -199,7 +197,12 @@ export function CoursePointsMap({
     const maps = mapsRef.current;
     if (!ready || !series) return;
     const objects: NObject[] = [];
-    const place = (pos: [number, number], html: string, zIndex: number, onClick?: () => void) => {
+    const place = (
+      pos: [number, number],
+      html: string,
+      zIndex: number,
+      onClick?: () => void,
+    ) => {
       const marker = new maps.Marker({
         map: mapRef.current,
         position: new maps.LatLng(pos[0], pos[1]),
@@ -210,26 +213,45 @@ export function CoursePointsMap({
       objects.push(marker);
     };
 
-    const first: [number, number] = [series.lat[0], series.lng[0]];
-    const last: [number, number] = [series.lat[series.lat.length - 1], series.lng[series.lng.length - 1]];
-    const gapKm = distanceKm(first, last);
-    const auto = "#059669";
-    if (!hasManualStart && !hasManualFinish && gapKm < SAME_PLACE_KM) {
-      place(first, pillHtml("출발·도착", auto, false), 10);
-    } else {
-      if (!hasManualStart) place(first, pillHtml("출발", auto, false), 10);
-      if (!hasManualFinish) place(last, pillHtml("도착", auto, false), 10);
+    const endLabel = {
+      start: "출발",
+      finish: "도착",
+      both: "출발·도착",
+    } as const;
+    for (const e of autoEnds(
+      series.lat,
+      series.lng,
+      hasManualStart,
+      hasManualFinish,
+    )) {
+      place(
+        e.position,
+        pillHtml(endLabel[e.kind], POINT_COLOR.start, false),
+        10,
+      );
     }
 
     for (const m of markers) {
       const selected = m.key === selectedKey;
-      const text = m.kind === "aid" ? `${m.short}보급` : POINT_KIND_LABELS[m.kind];
-      place(latLngAt(series, m.km), pillHtml(text, MARKER_COLOR[m.kind], selected), selected ? 30 : 20, () =>
-        onSelect(selected ? null : m.key),
+      const text =
+        m.kind === "aid" ? `${m.short}보급` : POINT_KIND_LABELS[m.kind];
+      place(
+        latLngAt(series, m.km),
+        pillHtml(text, MARKER_COLOR[m.kind], selected),
+        selected ? 30 : 20,
+        () => onSelect(selected ? null : m.key),
       );
     }
     return () => objects.forEach((o) => o.setMap(null));
-  }, [ready, series, markers, selectedKey, hasManualStart, hasManualFinish, onSelect]);
+  }, [
+    ready,
+    series,
+    markers,
+    selectedKey,
+    hasManualStart,
+    hasManualFinish,
+    onSelect,
+  ]);
 
   // 프로필에 올린 위치와 구간 시작점
   useEffect(() => {
@@ -273,7 +295,8 @@ export function CoursePointsMap({
   if (failed) {
     return (
       <div className="flex h-full min-h-64 items-center justify-center rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-        네이버 지도를 불러오지 못했습니다. 이 주소가 지도 키의 허용 주소에 있는지 확인하세요.
+        네이버 지도를 불러오지 못했습니다. 이 주소가 지도 키의 허용 주소에
+        있는지 확인하세요.
       </div>
     );
   }
