@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useWatch, type UseFormReturn } from "react-hook-form";
 import { z } from "zod";
-import { Ruler } from "lucide-react";
+import { FileCheck, Ruler, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   FormControl,
@@ -251,58 +251,64 @@ export function RouteFields({ form }: { form: CourseForm }) {
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[1fr_auto_auto]">
+    <div className="grid gap-4 lg:grid-cols-[1fr_auto]">
       <div className="space-y-2">
         <FormLabel>GPX 파일</FormLabel>
-        <div className="flex min-h-9 flex-wrap items-center gap-2">
-          {gpxUrl ? (
-            <>
-              <a
-                href={gpxUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="max-w-[16rem] truncate text-sm text-primary underline-offset-2 hover:underline"
-              >
-                {decodeURIComponent(gpxUrl.split("/").pop() ?? "GPX")}
-              </a>
-              <Button type="button" variant="outline" size="sm" disabled={measuring} onClick={measureFromGpx}>
-                <Ruler className="mr-1 h-4 w-4" />
-                {measuring ? "읽는 중…" : "GPX 기준으로 거리·고도 채우기"}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => form.setValue("gpx_blob_url", "", { shouldDirty: true })}
-              >
-                GPX 빼기
-              </Button>
-            </>
-          ) : (
-            <span className="text-sm text-muted-foreground">GPX 없음</span>
-          )}
-        </div>
-        <Input
-          type="file"
-          aria-label="GPX 파일 올리기"
-          className="max-w-sm"
-          accept=".gpx,application/gpx+xml,application/xml,text/xml"
-          disabled={uploading}
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            e.target.value = "";
-            if (f) void upload(f);
-          }}
-        />
+        {/* GPX가 있으면 파일 이름과 빼기 버튼만, 없을 때만 파일 선택 칸을 보여 준다 */}
+        {gpxUrl ? (
+          <div className="flex min-h-9 flex-wrap items-center gap-2">
+            {/* 올린 파일 이름은 해시라 보여 주지 않고, 올라가 있다는 것만 알린다 */}
+            <span className="flex items-center gap-1.5 text-sm">
+              <FileCheck className="h-4 w-4 text-emerald-600" />
+              GPX가 올라가 있습니다
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => form.setValue("gpx_blob_url", "", { shouldDirty: true })}
+            >
+              <X className="mr-1 h-4 w-4" />
+              GPX 빼기
+            </Button>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              type="file"
+              aria-label="GPX 파일 올리기"
+              className="max-w-sm"
+              accept=".gpx,application/gpx+xml,application/xml,text/xml"
+              disabled={uploading}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f) void upload(f);
+              }}
+            />
+            {uploading && <span className="text-sm text-muted-foreground">올리는 중…</span>}
+          </div>
+        )}
         <p className="text-xs text-muted-foreground">
           GPX가 있으면 공개 페이지에 고도 프로필과 네이버맵 경로가 나옵니다.
         </p>
       </div>
-      <div className="w-full lg:w-36">
-        <NumberField form={form} name="distance" label="거리 (km) *" step={0.1} />
-      </div>
-      <div className="w-full lg:w-36">
-        <NumberField form={form} name="elevation" label="획득고도 (m) *" />
+      <div className="space-y-2">
+        <div className="grid grid-cols-2 gap-4 lg:flex">
+          <div className="lg:w-36">
+            <NumberField form={form} name="distance" label="거리 (km) *" step={0.1} />
+          </div>
+          <div className="lg:w-36">
+            <NumberField form={form} name="elevation" label="획득고도 (m) *" />
+          </div>
+        </div>
+        {/* 공식 값 대신 GPX로 잰 값을 쓰고 싶을 때만 누른다 */}
+        {gpxUrl && (
+          <Button type="button" variant="outline" size="sm" disabled={measuring} onClick={measureFromGpx}>
+            <Ruler className="mr-1 h-4 w-4" />
+            {measuring ? "읽는 중…" : "GPX 값으로 채우기"}
+          </Button>
+        )}
       </div>
     </div>
   );
