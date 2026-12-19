@@ -40,7 +40,7 @@ export function Footer() {
                 disabled={!hydrated}
                 aria-pressed={locale === value}
                 onClick={() => change(value)}
-                className={`inline-flex min-h-11 items-center px-1 ${focusRing} ${
+                className={`inline-flex min-h-11 items-center px-1 text-sm ${focusRing} ${
                   locale === value ? "font-semibold text-foreground" : "hover:text-foreground"
                 }`}
               >
