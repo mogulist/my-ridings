@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { Expand, Locate } from "lucide-react";
 import type { NaverMapInstance } from "@/types/naver-maps";
+import { mountCallouts, type MapCallout } from "@/lib/event/map-callouts";
 
 type NaverMapProps = {
   width?: string;
@@ -15,18 +16,13 @@ type NaverMapProps = {
   highlightPosition?: [number, number] | null;
   /** 코스 중 강조할 구간(오르막 등). [lat, lng][] 또는 null. fitBounds에는 넣지 않는다 */
   highlightPath?: [number, number][] | null;
-  /** 코스 위 표시(보급소 등). html은 화면에서 만든 안전한 글자만 넣는다 */
+  /** 코스 위 지점(보급소 등). 글자는 화면에서 만든 것만 넣는다 */
   markers?: MapMarker[];
   /** 코스 위에 색을 칠할 구간(KOM 등). fitBounds에는 넣지 않는다 */
   paths?: MapPath[];
 };
 
-export type MapMarker = {
-  key: string;
-  position: [number, number];
-  html: string;
-  zIndex?: number;
-};
+export type MapMarker = MapCallout;
 export type MapPath = { key: string; path: [number, number][]; color: string };
 
 const DEFAULT_CENTER = { lat: 35.9, lng: 128.0 };
@@ -68,9 +64,7 @@ export function NaverMap({
     if (!isMapLoaded || !window.naver?.maps || !mapInstanceRef.current) return;
     const maps = window.naver.maps as unknown as {
       Polyline: new (o: unknown) => { setMap: (m: null) => void };
-      Marker: new (o: unknown) => { setMap: (m: null) => void };
       LatLng: new (lat: number, lng: number) => unknown;
-      Point: new (x: number, y: number) => unknown;
     };
     const map = mapInstanceRef.current as unknown;
     const objects: { setMap: (m: null) => void }[] = [];
@@ -87,18 +81,14 @@ export function NaverMap({
         }),
       );
     }
-    for (const m of markers ?? []) {
-      objects.push(
-        new maps.Marker({
-          map,
-          position: new maps.LatLng(m.position[0], m.position[1]),
-          icon: { content: m.html, anchor: new maps.Point(0, 0) },
-          zIndex: m.zIndex ?? 20,
-        }),
-      );
-    }
-    return () => objects.forEach((o) => o.setMap(null));
-  }, [isMapLoaded, markers, paths]);
+    // 지점: 점과 잇는 선, 겹치지 않게 놓은 알약. 어드민 지도와 같은 모양
+    // 알약이 코스 선을 가리지 않게 코스 선도 넘긴다
+    const removeCallouts = markers?.length ? mountCallouts(maps, map, markers, (polylines ?? []).flat()) : () => {};
+    return () => {
+      objects.forEach((o) => o.setMap(null));
+      removeCallouts();
+    };
+  }, [isMapLoaded, markers, paths, polylines]);
 
   useEffect(() => {
     if (!mapRef.current) return;

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import { Link, useRouter } from "@/i18n/navigation";
 import type { CourseProfile } from "@/lib/event/course-profile";
 import { formatGrade, formatKm, formatM } from "@/lib/event/format";
-import { autoEnds, pillHtml, POINT_COLOR, SEGMENT_COLOR } from "@/lib/event/point-style";
+import { autoEnds, POINT_COLOR, SEGMENT_COLOR } from "@/lib/event/point-style";
 import type { MapMarker, MapPath } from "@/components/NaverMap";
 import type { EventCourse } from "@/lib/event/load-event-data";
 import { coursePath, eventPath } from "@/lib/event/routes";
@@ -238,23 +238,27 @@ export function CoursePage({
     const ends = autoEnds(profile.lat, profile.lng, has("start"), has("finish")).map((e) => ({
       key: `auto-${e.kind}`,
       position: e.position,
-      html: pillHtml(e.kind === "both" ? tp("startFinish") : tk(`pointKind.${e.kind}`), POINT_COLOR.start),
+      text: e.kind === "both" ? tp("startFinish") : tk(`pointKind.${e.kind}`),
+      color: POINT_COLOR.start,
+      priority: 0,
       zIndex: 10,
     }));
     const supplies = profile.supplies.map((s) => ({
       key: `s-${s.id}`,
       position: at(s.km),
-      html: pillHtml(tp("aidShort", { v0: s.number }), POINT_COLOR.aid, {
-        title: `${[tp("aidNumber", { v0: s.number }), s.name].filter(Boolean).join(" · ")} ${s.km}km`,
-      }),
+      text: tp("aidShort", { v0: s.number }),
+      color: POINT_COLOR.aid,
+      title: `${[tp("aidNumber", { v0: s.number }), s.name].filter(Boolean).join(" · ")} ${s.km}km`,
+      priority: 1,
       zIndex: 30,
     }));
     const points = profile.points.map((p) => ({
       key: `p-${p.id}`,
       position: at(p.km),
-      html: pillHtml(tk(`pointKind.${p.kind}`), POINT_COLOR[p.kind], {
-        title: `${[tk(`pointKind.${p.kind}`), p.name].filter(Boolean).join(" · ")} ${p.km}km`,
-      }),
+      text: tk(`pointKind.${p.kind}`),
+      color: POINT_COLOR[p.kind],
+      title: `${[tk(`pointKind.${p.kind}`), p.name].filter(Boolean).join(" · ")} ${p.km}km`,
+      priority: 2,
       zIndex: 20,
     }));
     return [...ends, ...points, ...supplies];

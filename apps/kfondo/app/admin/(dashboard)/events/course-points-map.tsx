@@ -2,12 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Expand } from "lucide-react";
-import {
-  autoEnds,
-  pillHtml as basePill,
-  POINT_COLOR,
-  SEGMENT_COLOR,
-} from "@/lib/event/point-style";
+import { mountCallouts, type MapCallout } from "@/lib/event/map-callouts";
+import { autoEnds, POINT_COLOR, SEGMENT_COLOR } from "@/lib/event/point-style";
 import { POINT_KIND_LABELS } from "./course-points";
 import type { PickerMarker, PickerSegment } from "./course-profile-picker";
 import {
@@ -22,13 +18,9 @@ import {
 type NMaps = any;
 type NObject = { setMap: (m: unknown) => void };
 
-const MARKER_COLOR = POINT_COLOR;
 const ROUTE_COLOR = "#fb7185";
 /** 지도를 눌렀을 때 경로에서 이보다 멀면 지점을 만들지 않는다 */
 const PICK_LIMIT_KM = 0.5;
-
-const pillHtml = (text: string, color: string, selected: boolean) =>
-  basePill(text, color, { selected });
 
 function loadNaver(): Promise<NMaps> {
   const w = window as any;
@@ -192,60 +184,41 @@ export function CoursePointsMap({
     return () => lines.forEach((l) => l.setMap(null));
   }, [ready, series, segments, selectedKey]);
 
-  // 지점 표시와 GPX 처음·끝의 출발·도착 자동 표시
+  // 지점 표시와 GPX 처음·끝의 출발·도착 자동 표시. 공개 지도와 같은 모양으로 그린다
   useEffect(() => {
     const maps = mapsRef.current;
     if (!ready || !series) return;
-    const objects: NObject[] = [];
-    const place = (
-      pos: [number, number],
-      html: string,
-      zIndex: number,
-      onClick?: () => void,
-    ) => {
-      const marker = new maps.Marker({
-        map: mapRef.current,
-        position: new maps.LatLng(pos[0], pos[1]),
-        icon: { content: html, anchor: new maps.Point(0, 0) },
-        zIndex,
-      });
-      if (onClick) maps.Event.addListener(marker, "click", onClick);
-      objects.push(marker);
-    };
-
     const endLabel = {
       start: "출발",
       finish: "도착",
       both: "출발·도착",
     } as const;
-    for (const e of autoEnds(
-      series.lat,
-      series.lng,
-      hasManualStart,
-      hasManualFinish,
-    )) {
-      place(
-        e.position,
-        pillHtml(endLabel[e.kind], POINT_COLOR.start, false),
-        10,
-      );
-    }
-
+    const items: MapCallout[] = autoEnds(series.lat, series.lng, hasManualStart, hasManualFinish).map((e) => ({
+      key: `auto-${e.kind}`,
+      position: e.position,
+      text: endLabel[e.kind],
+      color: POINT_COLOR.start,
+      priority: 0,
+      zIndex: 10,
+    }));
     for (const m of markers) {
       const selected = m.key === selectedKey;
-      const text =
-        m.kind === "aid" ? `${m.short}보급` : POINT_KIND_LABELS[m.kind];
-      place(
-        latLngAt(series, m.km),
-        pillHtml(text, MARKER_COLOR[m.kind], selected),
-        selected ? 30 : 20,
-        () => onSelect(selected ? null : m.key),
-      );
+      items.push({
+        key: m.key,
+        position: latLngAt(series, m.km),
+        text: m.kind === "aid" ? `${m.short}보급` : POINT_KIND_LABELS[m.kind],
+        color: POINT_COLOR[m.kind],
+        title: m.title,
+        selected,
+        priority: m.kind === "aid" ? 1 : 2,
+        onClick: () => onSelect(selected ? null : m.key),
+      });
     }
-    return () => objects.forEach((o) => o.setMap(null));
+    return mountCallouts(maps, mapRef.current, items, routePath ?? []);
   }, [
     ready,
     series,
+    routePath,
     markers,
     selectedKey,
     hasManualStart,
