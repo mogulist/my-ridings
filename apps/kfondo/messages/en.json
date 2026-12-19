@@ -387,6 +387,7 @@
       "viewProfile": "Elevation profile",
       "viewMap": "Map",
       "viewBoth": "Map and profile",
+      "mapResize": "Resize map: drag or use arrow keys, double-click to reset",
       "listAria": "Course details",
       "climbsTab": "{v0, plural, one {# climb} other {# climbs}}",
       "stopsTab": "Segments",

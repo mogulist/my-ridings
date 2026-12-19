@@ -17,6 +17,8 @@ type Props = {
   markers?: MapMarker[];
   /** 지도 높이(Tailwind 높이 클래스). 위에 고정할 때 보기 모드에 따라 바꾼다 */
   heightClass?: string;
+  /** 사용자가 정한 지도 높이(px). 있으면 heightClass 대신 쓴다 */
+  height?: number;
   /** KOM 등 구간 색칠 */
   paths?: MapPath[];
 };
@@ -37,6 +39,7 @@ export function CourseMap({
   markers,
   paths,
   heightClass = "h-64",
+  height,
 }: Props) {
   const t = useTranslations("eventUi.map");
   const [attempt, setAttempt] = useState(0);
@@ -123,7 +126,11 @@ export function CourseMap({
   }
 
   return (
-    <div className={`relative overflow-hidden rounded-lg border ${heightClass}`} key={attempt}>
+    <div
+      className={`relative overflow-hidden rounded-lg border ${height ? "" : heightClass}`}
+      style={height ? { height } : undefined}
+      key={attempt}
+    >
       <NaverMap
         polylines={polylines}
         highlightPosition={highlight}

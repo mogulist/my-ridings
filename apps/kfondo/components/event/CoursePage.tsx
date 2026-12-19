@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, MapIcon, Mountain, Rows2, Spline, Timer, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, GripHorizontal, MapIcon, Mountain, Rows2, Spline, Timer, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -126,6 +126,94 @@ function useViewMode(isDesktop: boolean) {
 }
 
 const VIEW_EVENT = "kf-course-view";
+
+/** 데스크톱 지도 높이(px) 한계 */
+const MAP_MIN_H = 160;
+const mapMaxH = () => Math.round(window.innerHeight * 0.75);
+const clampMapH = (h: number) => Math.round(Math.min(mapMaxH(), Math.max(MAP_MIN_H, h)));
+
+/** 데스크톱에서 사용자가 정한 지도 높이. 보기(지도만·둘 다)마다 따로 기억한다. null이면 기본 높이 */
+function useMapHeight(view: ViewMode) {
+  const key = `kf-course-map-h-${view}`;
+  const stored = useSyncExternalStore(
+    subscribeView,
+    () => {
+      try {
+        const n = Number(window.localStorage.getItem(key));
+        return n > 0 ? n : null;
+      } catch {
+        return null;
+      }
+    },
+    () => null,
+  );
+  const save = (h: number | null) => {
+    try {
+      if (h == null) window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, String(h));
+    } catch {
+      // 저장하지 못하면 이번 끌기만 반영되지 않는다
+    }
+    window.dispatchEvent(new Event(VIEW_EVENT));
+  };
+  return [stored, save] as const;
+}
+
+/**
+ * 지도 아래 손잡이. 끌거나 위아래 화살표로 지도 높이를 바꾸고, 두 번 누르면 처음 높이로 돌아간다.
+ * 끄는 동안은 onDrag로 화면만 바꾸고, 놓을 때 onCommit으로 저장한다.
+ */
+function MapResizeHandle({
+  label,
+  currentHeight,
+  onDrag,
+  onCommit,
+}: {
+  label: string;
+  currentHeight: () => number;
+  onDrag: (h: number) => void;
+  onCommit: (h: number | null) => void;
+}) {
+  const drag = useRef<{ y: number; h: number; last: number } | null>(null);
+  return (
+    <div
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label={label}
+      title={label}
+      tabIndex={0}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        const h = currentHeight();
+        drag.current = { y: e.clientY, h, last: h };
+      }}
+      onPointerMove={(e) => {
+        if (!drag.current) return;
+        const h = clampMapH(drag.current.h + e.clientY - drag.current.y);
+        drag.current.last = h;
+        onDrag(h);
+      }}
+      onPointerUp={() => {
+        if (drag.current && drag.current.last !== drag.current.h) onCommit(drag.current.last);
+        drag.current = null;
+      }}
+      onPointerCancel={() => {
+        drag.current = null;
+        onCommit(clampMapH(currentHeight()));
+      }}
+      onDoubleClick={() => onCommit(null)}
+      onKeyDown={(e) => {
+        if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+        e.preventDefault();
+        onCommit(clampMapH(currentHeight() + (e.key === "ArrowDown" ? 24 : -24)));
+      }}
+      className="group flex h-4 cursor-row-resize touch-none select-none items-center justify-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+    >
+      <GripHorizontal className="size-4 text-muted-foreground group-hover:text-foreground" aria-hidden />
+    </div>
+  );
+}
 function subscribeView(onChange: () => void) {
   window.addEventListener("storage", onChange);
   window.addEventListener(VIEW_EVENT, onChange);
@@ -188,6 +276,11 @@ export function CoursePage({
   const [selected, setSelected] = useState<Selection | null>(null);
   const [scrub, setScrub] = useState<number | null>(null);
   const [view, setView] = useViewMode(isDesktop);
+  const [savedMapH, saveMapH] = useMapHeight(view);
+  // 끄는 동안의 높이. 놓으면 저장한 값으로 돌아간다
+  const [dragMapH, setDragMapH] = useState<number | null>(null);
+  const mapBox = useRef<HTMLDivElement>(null);
+  const mapH = isDesktop ? (dragMapH ?? savedMapH ?? undefined) : undefined;
   const { sentinel, sticky, stuck } = useStuck();
 
   const profileState = stateFor("profile");
@@ -341,6 +434,7 @@ export function CoursePage({
 
   const map = profile ? (
     <CourseMap
+      height={mapH}
       heightClass={
         isDesktop ? (view === "map" ? "h-[min(30rem,50vh)]" : "h-[min(22rem,30vh)]") : view === "map" ? "h-56" : "h-48"
       }
@@ -546,7 +640,23 @@ export function CoursePage({
                 />
               ) : null}
               <div className="hidden md:block">{infoLine}</div>
-              {view !== "profile" ? <div className={view === "both" ? "pb-1" : undefined}>{map}</div> : null}
+              {view !== "profile" ? (
+                <div ref={mapBox} className={view === "both" && !isDesktop ? "pb-1" : undefined}>
+                  {map}
+                  {/* 데스크톱: 지도 아래 손잡이로 높이 조절 */}
+                  {isDesktop ? (
+                    <MapResizeHandle
+                      label={t("mapResize")}
+                      currentHeight={() => mapBox.current?.firstElementChild?.getBoundingClientRect().height ?? 300}
+                      onDrag={setDragMapH}
+                      onCommit={(h) => {
+                        saveMapH(h);
+                        setDragMapH(null);
+                      }}
+                    />
+                  ) : null}
+                </div>
+              ) : null}
               {view !== "map" ? (
                 <div className={yearInfo.cancelled ? "opacity-60" : undefined}>
                   <ElevationProfile profile={profile} scrubIndex={scrub} onScrub={setScrub} range={range} compact />

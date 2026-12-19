@@ -387,6 +387,7 @@
       "viewProfile": "고도 프로필만",
       "viewMap": "지도만",
       "viewBoth": "지도와 고도 프로필",
+      "mapResize": "지도 높이 조절: 끌거나 위아래 화살표, 두 번 누르면 처음 높이",
       "listAria": "코스 목록",
       "climbsTab": "오르막 {v0}곳",
       "stopsTab": "구간표",
