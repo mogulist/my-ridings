@@ -4,7 +4,8 @@ import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CourseProfile } from "@/lib/event/course-profile";
 import { formatGrade, formatKm, formatM } from "@/lib/event/format";
-import { POINT_COLOR, SEGMENT_COLOR } from "@/lib/event/point-style";
+import { SEGMENT_COLOR } from "@/lib/event/point-style";
+import { PointGlyph } from "./PointIcon";
 
 export const GRADE_BANDS = [
   { max: 3, key: "lt3", varName: "--kf-grade-0" },
@@ -21,6 +22,8 @@ type Props = {
   onScrub: (index: number | null) => void;
   /** 고른 오르막·구간. 이 범위만 밝게, 나머지는 흐리게 */
   range: { fromKm: number; toKm: number } | null;
+  /** 지점 목록에서 고른 위치(km). 그 자리에 세로선과 점을 그린다 */
+  pointKm?: number | null;
   /** 화면 위에 고정할 때: 낮게(휴대폰 56px, 넓은 화면 150px) */
   compact?: boolean;
 };
@@ -28,8 +31,10 @@ type Props = {
 const TOP = 30; // 정상 이름표 두 줄
 const AXIS = 16;
 const SUPPLY_ROW = 30;
+/** 같은 자리 아이콘 사이 간격 */
+const ICON_STEP = 18;
 
-export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact }: Props) {
+export function ElevationProfile({ profile, scrubIndex, onScrub, range, pointKm, compact }: Props) {
   const t = useTranslations("eventUi.profile");
   // 종류 이름은 키를 조합해 찾는다
   const tk = (key: string) => t(key as Parameters<typeof t>[0]);
@@ -50,7 +55,7 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact 
   // 휴대폰 고정 프로필은 버튼 줄(56px)·범례와 합쳐 가리는 높이가 200px 이하가 되게 낮춘다
   const narrowCompact = compact && width < 640;
   const plotH = compact ? (narrowCompact ? 56 : 150) : width < 640 ? 150 : 220;
-  const supplyRow = narrowCompact ? 24 : SUPPLY_ROW;
+  const supplyRow = narrowCompact ? 28 : SUPPLY_ROW;
   // 보급소·지점이 없는 해에는 아래 줄을 비워 두지 않는다
   const hasRow = profile.supplies.length > 0 || profile.points.length > 0;
   const height = TOP + plotH + AXIS + (hasRow ? supplyRow : 0);
@@ -147,6 +152,28 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact 
   // "1보급소 · 안동호 보트 선착장". 지명이 없으면 번호만
   const supplyLabel = (s: CourseProfile["supplies"][number]) =>
     [t("aidNumber", { v0: s.number }), s.name].filter(Boolean).join(" · ");
+
+  // 같은 자리(100m 이내)의 아이콘은 겹치지 않게 가로로 나란히 놓는다
+  const spotMap = new Map<string, { dx: number; w: number; cx: number; keys: string[] }>();
+  if (geom) {
+    const all = [
+      ...profile.supplies.map((s) => ({ key: `s:${s.id}`, km: s.km })),
+      ...profile.points.map((p) => ({ key: `p:${p.id}`, km: p.km })),
+    ].sort((a, b) => a.km - b.km);
+    const groups: (typeof all)[] = [];
+    for (const it of all) {
+      const last = groups[groups.length - 1];
+      if (last && it.km - last[last.length - 1].km <= 0.1) last.push(it);
+      else groups.push([it]);
+    }
+    for (const g of groups) {
+      const cx = geom.x(g[0].km);
+      const keys = g.map((it) => it.key);
+      g.forEach((it, i) => {
+        spotMap.set(it.key, { dx: (i - (g.length - 1) / 2) * ICON_STEP, w: g.length * ICON_STEP, cx, keys });
+      });
+    }
+  }
 
   return (
     <div ref={wrapRef} className="w-full">
@@ -251,6 +278,28 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact 
             </g>
           ) : null}
 
+          {/* 지점 목록에서 고른 위치 */}
+          {pointKm != null ? (
+            <g pointerEvents="none">
+              <line
+                x1={geom.x(pointKm)}
+                x2={geom.x(pointKm)}
+                y1={TOP - 2}
+                y2={geom.base}
+                className="stroke-foreground"
+                strokeWidth={1.5}
+              />
+              <circle
+                cx={geom.x(pointKm)}
+                cy={geom.y(profile.ele[Math.max(0, Math.min(profile.ele.length - 1, Math.round(pointKm / 0.1)))])}
+                r={5}
+                fill="#10b981"
+                stroke="white"
+                strokeWidth={2}
+              />
+            </g>
+          ) : null}
+
           {/* 보간한 GPX 오류 구간 */}
           {profile.fixedRanges.map((r) => (
             <rect
@@ -349,11 +398,12 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact 
             );
           })}
 
-          {/* 보급소: 축 아래 컵 모양 + km. 누르면 이름이 보인다 */}
+          {/* 보급소: 축 아래 바나나 아이콘 + km. 누르면 이름이 보인다 */}
           {profile.supplies.map((s) => {
             const x = geom.x(s.km);
             const top = geom.base + AXIS + 1;
-            const open = openKey === `s:${s.id}`;
+            const spot = spotMap.get(`s:${s.id}`) ?? { dx: 0, w: ICON_STEP, cx: x, keys: [] };
+            const groupOpen = openKey != null && spot.keys.includes(openKey);
             return (
               <g key={s.id}>
                 {/* 예시 데이터만 노란 점선, 실제 보급소는 회색 점선 */}
@@ -367,23 +417,22 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact 
                   strokeDasharray="2 3"
                   pointerEvents="none"
                 />
-                <path
-                  d={`M${x - 5},${top} L${x + 5},${top} L${x + 3.5},${top + 9} L${x - 3.5},${top + 9} Z`}
-                  className={open ? "fill-foreground stroke-foreground" : "fill-background stroke-foreground"}
-                  strokeWidth={1.5}
-                />
+                {groupOpen && spot.keys[0] === `s:${s.id}` ? (
+                  <rect x={spot.cx - spot.w / 2 - 2} y={top - 3} width={spot.w + 4} height={22} rx={5} className="fill-foreground/10" />
+                ) : null}
+                <PointGlyph kind="aid" x={x + spot.dx - 7} y={top} size={14} />
                 <text
                   x={x}
-                  y={top + 20}
+                  y={top + 25}
                   textAnchor="middle"
                   className="fill-foreground text-[10px] font-semibold kf-num"
                 >
                   {s.km}km
                 </text>
                 <rect
-                  x={x - 22}
+                  x={x + spot.dx - ICON_STEP / 2}
                   y={top - 14}
-                  width={44}
+                  width={ICON_STEP}
                   height={44}
                   fill="transparent"
                   className="cursor-pointer"
@@ -398,25 +447,23 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact 
             );
           })}
 
-          {/* 보급소가 아닌 지점: 축 아래 줄에 색 마름모 */}
+          {/* 보급소가 아닌 지점: 축 아래 줄에 종류 아이콘 */}
           {profile.points.map((p) => {
             const x = geom.x(p.km);
             const cy = geom.base + AXIS + 6;
-            const open = openKey === `p:${p.id}`;
+            const spot = spotMap.get(`p:${p.id}`) ?? { dx: 0, w: ICON_STEP, cx: x, keys: [] };
+            const groupOpen = openKey != null && spot.keys.includes(openKey);
             const label = [tk("pointKind." + p.kind), p.name].filter(Boolean).join(" · ");
             return (
               <g key={p.id}>
-                <path
-                  d={`M${x},${cy - 6} L${x + 6},${cy} L${x},${cy + 6} L${x - 6},${cy} Z`}
-                  fill={POINT_COLOR[p.kind]}
-                  stroke={open ? "currentColor" : "white"}
-                  strokeWidth={open ? 2 : 1.5}
-                  className="text-foreground"
-                />
+                {groupOpen && spot.keys[0] === `p:${p.id}` ? (
+                  <rect x={spot.cx - spot.w / 2 - 2} y={cy - 8} width={spot.w + 4} height={22} rx={5} className="fill-foreground/10" />
+                ) : null}
+                <PointGlyph kind={p.kind} x={x + spot.dx - 7} y={cy - 5} size={14} />
                 <rect
-                  x={x - 14}
+                  x={x + spot.dx - ICON_STEP / 2}
                   y={cy - 14}
-                  width={28}
+                  width={ICON_STEP}
                   height={28}
                   fill="transparent"
                   className="cursor-pointer"

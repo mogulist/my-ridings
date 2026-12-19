@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { Link, useRouter } from "@/i18n/navigation";
 import type { CourseProfile } from "@/lib/event/course-profile";
+import type { CoursePointKind } from "@/lib/types";
 import { formatGrade, formatKm, formatM } from "@/lib/event/format";
 import { autoEnds, POINT_COLOR, SEGMENT_COLOR } from "@/lib/event/point-style";
 import type { MapMarker, MapPath } from "@/components/NaverMap";
@@ -14,6 +15,7 @@ import { AreaEmpty, AreaError, FakeDataNotice, Skeleton } from "./AreaState";
 import { FAKE_COURSE, fakeOlderYears } from "@/lib/event/dev-fake";
 import { DevStateSwitch, useDevMany, useDevState } from "./DevStateSwitch";
 import { ElevationProfile } from "./ElevationProfile";
+import { PointIcon } from "./PointIcon";
 import { GradeLegend } from "./GradeLegend";
 import { CourseMap } from "./CourseMap";
 import { ScrollRow } from "./ScrollRow";
@@ -49,14 +51,27 @@ type Selection = {
   toKm: number;
   title: string;
   detail: string;
+  /** 지점을 골랐을 때 그 km. 있으면 구간 대신 이 위치 하나만 프로필·지도에 표시한다 */
+  pointKm?: number;
 };
+/** 중요 지점 목록의 한 줄. 같은 자리의 지점(보급소+화장실 등)은 한 줄로 합친다 */
 type Stop = {
+  key: string;
   km: number;
-  name: string;
   eleM: number;
-  kind: string;
+  kinds: CoursePointKind[];
+  /** 큰 글씨: 종류(화장실, 컷오프, 1보급소) */
+  title: string;
+  /** 작은 글씨: 지명, 메모 */
+  sub: string;
+  /** 컷오프 시각. 중요해서 큰 줄에 눈에 띄게 보인다 */
+  cutoff?: string;
+  /** 큰 글씨 종류가 이미 "컷오프"면 시각만 붙인다("컷오프 13:00") */
+  cutoffIsTitle: boolean;
   fake: boolean;
 };
+/** 이 거리(km) 안의 지점은 같은 자리로 본다 */
+const SAME_SPOT_KM = 0.1;
 
 /**
  * 고정 프로필이 화면 위에 붙었는지. 붙으면 휴대폰에서 버튼 줄 뒤를 바탕색으로 덮어
@@ -303,64 +318,64 @@ export function CoursePage({
   const stops = useMemo<Stop[]>(() => {
     if (!profile) return [];
     const eleAt = (km: number) => profile.ele[Math.min(profile.ele.length - 1, Math.round(km / 0.1))];
-    // 직접 넣은 출발·도착 지점이 있으면 그 km와 이름을 쓴다
-    const manualStart = profile.points.find((p) => p.kind === "start");
-    const manualFinish = profile.points.find((p) => p.kind === "finish");
-    const startKm = manualStart?.km ?? 0;
-    const finishKm = manualFinish?.km ?? profile.totalKm;
-    return [
-      {
-        km: startKm,
-        name: manualStart?.name || t("start"),
-        eleM: eleAt(startKm),
-        kind: "",
-        fake: false,
-      },
+    type Item = {
+      km: number;
+      kind: CoursePointKind;
+      label: string;
+      name?: string;
+      cutoff?: string;
+      extras: string[];
+      fake: boolean;
+    };
+    const items: Item[] = [
+      ...profile.supplies.map<Item>((s) => ({
+        km: s.km,
+        kind: "aid",
+        label: tp("aidNumber", { v0: s.number }),
+        name: s.name,
+        cutoff: s.cutoff,
+        extras: [s.kind ? tp(`supplyKind.${s.kind}`) : null, s.note ?? null].filter((v): v is string => !!v),
+        fake: s.isFake,
+      })),
+      // 출발·도착은 당연하므로 목록에서 뺀다
       ...profile.points
         .filter((p) => p.kind !== "start" && p.kind !== "finish")
-        .map((p) => ({
+        .map<Item>((p) => ({
           km: p.km,
-          name: p.name || tk(`pointKind.${p.kind}`),
-          eleM: eleAt(p.km),
-          kind: [
-            p.name ? tk(`pointKind.${p.kind}`) : null,
-            p.cutoff ? tp("cutoff", { v0: p.cutoff }) : null,
-            p.note ?? null,
-          ]
-            .filter(Boolean)
-            .join(" · "),
+          kind: p.kind,
+          // 종류가 "기타"면 종류 이름은 뜻이 없으니 지명을 큰 글씨로 쓴다
+          label: p.kind === "other" && p.name ? p.name : tk(`pointKind.${p.kind}`),
+          name: p.kind === "other" ? undefined : p.name,
+          cutoff: p.cutoff,
+          extras: [p.note ?? null].filter((v): v is string => !!v),
           fake: false,
         })),
-      ...profile.summits.map((s) => ({
-        km: s.km,
-        name: s.name,
-        eleM: s.eleM,
-        kind: t("summit"),
-        fake: s.isFake,
-      })),
-      ...profile.supplies.map((s) => ({
-        km: s.km,
-        name: [tp("aidNumber", { v0: s.number }), s.name].filter(Boolean).join(" · "),
-        eleM: eleAt(s.km),
-        kind: [
-          t("supply"),
-          s.kind ? tp(`supplyKind.${s.kind}`) : null,
-          s.cutoff ? tp("cutoff", { v0: s.cutoff }) : null,
-          s.note ?? null,
-        ]
-          .filter(Boolean)
-          .join(" · "),
-        fake: s.isFake,
-      })),
-      {
-        km: finishKm,
-        name: manualFinish?.name || t("finish"),
-        eleM: eleAt(finishKm),
-        kind: "",
-        fake: false,
-      },
-    ].sort((a, b) => a.km - b.km);
-  }, [profile, t, tp, tk]);
+    ].sort((x, y) => x.km - y.km || (x.kind === "aid" ? -1 : 0) - (y.kind === "aid" ? -1 : 0));
+
+    const groups: Item[][] = [];
+    for (const it of items) {
+      const last = groups[groups.length - 1];
+      if (last && it.km - last[last.length - 1].km <= SAME_SPOT_KM) last.push(it);
+      else groups.push([it]);
+    }
+    const uniq = <T,>(list: T[]) => [...new Set(list)];
+    return groups.map((g, i) => {
+      const km = g[0].km;
+      const cutoff = g.find((it) => it.cutoff)?.cutoff;
+      return {
+        key: `stop-${i}-${km}`,
+        km,
+        eleM: eleAt(km),
+        // 컷오프 시각이 붙은 지점은 타이머 아이콘도 함께 보인다
+        kinds: uniq([...g.map((it) => it.kind), ...(cutoff ? (["cutoff"] as const) : [])]),
+        cutoff,
+        cutoffIsTitle: g.some((it) => it.kind === "cutoff"),
+        title: uniq(g.map((it) => it.label)).join(" · "),
+        sub: uniq([...g.map((it) => it.name).filter((v): v is string => !!v), ...g.flatMap((it) => it.extras)]).join(" · "),
+        fake: g.some((it) => it.fake),
+      };
+    });
+  }, [profile, tp, tk]);
 
   // 지도 표시: GPX 처음·끝의 출발·도착(직접 넣은 것이 있으면 그것), 보급소, 다른 지점, 구간 색칠
   const mapMarkers = useMemo<MapMarker[]>(() => {
@@ -430,7 +445,14 @@ export function CoursePage({
   };
 
   const highlight: [number, number] | null = profile && scrub != null ? [profile.lat[scrub], profile.lng[scrub]] : null;
-  const range = selected ? { fromKm: selected.fromKm, toKm: selected.toKm } : null;
+  // 지점을 골랐으면 구간 대신 그 자리 하나만 표시한다
+  const pointKm = selected?.pointKm ?? null;
+  const range = selected && pointKm == null ? { fromKm: selected.fromKm, toKm: selected.toKm } : null;
+  const pointPos = useMemo<[number, number] | null>(() => {
+    if (!profile || pointKm == null) return null;
+    const i = Math.max(0, Math.min(profile.lat.length - 1, Math.round(pointKm / 0.1)));
+    return [profile.lat[i], profile.lng[i]];
+  }, [profile, pointKm]);
 
   const map = profile ? (
     <CourseMap
@@ -440,7 +462,8 @@ export function CoursePage({
       }
       lat={profile.lat}
       lng={profile.lng}
-      highlight={highlight}
+      highlight={highlight ?? pointPos}
+      focus={pointPos}
       range={range}
       forceFail={dev.mapFail}
       rideWithGpsUrl={profile.rideWithGpsUrl}
@@ -659,7 +682,14 @@ export function CoursePage({
               ) : null}
               {view !== "map" ? (
                 <div className={yearInfo.cancelled ? "opacity-60" : undefined}>
-                  <ElevationProfile profile={profile} scrubIndex={scrub} onScrub={setScrub} range={range} compact />
+                  <ElevationProfile
+                    profile={profile}
+                    scrubIndex={scrub}
+                    onScrub={setScrub}
+                    range={range}
+                    pointKm={pointKm}
+                    compact
+                  />
                 </div>
               ) : null}
               <div className="flex items-center justify-between gap-2 pt-1">
@@ -742,7 +772,7 @@ export function CoursePage({
                 {(
                   [
                     ["climbs", t("climbsTab", { v0: profile.climbs.length })],
-                    ["stops", t("stopsTab")],
+                    ["stops", t("stopsTab", { v0: stops.length })],
                   ] as const
                 ).map(([id, label]) => (
                   <button
@@ -880,62 +910,64 @@ export function CoursePage({
               ) : (
                 <div role="tabpanel" id="panel-stops" aria-labelledby="tab-stops" className="space-y-2">
                   <p className="text-xs text-muted-foreground">{t("stopsNote")}</p>
-                  <ul className="divide-y rounded-lg border kf-num">
-                    {stops.map((s, i) => {
-                      const next = stops[i + 1];
-                      const key = `stop-${s.km}-${s.name}`;
-                      const sel = selected?.key === key;
-                      const gain = next ? gainBetween(s.km, next.km) : 0;
-                      const body = (
-                        <>
-                          <span className="font-semibold">{s.km.toFixed(1)}</span>
-                          <span className="min-w-0">
-                            <span className="flex flex-wrap items-center gap-1">
-                              <span className="font-semibold">{s.name}</span>
-                              {s.fake ? <span className="kf-fake-tag">{tp("fake")}</span> : null}
-                            </span>
-                            {s.kind ? <span className="block text-xs text-muted-foreground">{s.kind}</span> : null}
-                          </span>
-                          <span className="text-right">
-                            <span className="block">{formatM(s.eleM)}</span>
-                            {next ? (
-                              <span className="block text-xs text-muted-foreground">
-                                {t("toNext", {
-                                  v0: formatKm(next.km - s.km),
-                                  v1: formatM(gain),
-                                })}
-                              </span>
-                            ) : null}
-                          </span>
-                        </>
-                      );
-                      const cls = `grid min-h-14 w-full grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-x-3 border-l-4 px-3 py-2 text-left text-sm`;
-                      return (
-                        <li key={key}>
-                          {next ? (
+                  {stops.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">{t("noStops")}</p>
+                  ) : (
+                    <ul className="divide-y rounded-lg border kf-num">
+                      {stops.map((s) => {
+                        const sel = selected?.key === s.key;
+                        return (
+                          <li key={s.key}>
                             <button
                               type="button"
                               aria-pressed={sel}
                               onClick={() =>
                                 toggle({
-                                  key,
+                                  key: s.key,
                                   fromKm: s.km,
-                                  toKm: next.km,
-                                  title: `${s.name} → ${next.name}`,
-                                  detail: `${s.km.toFixed(1)}~${next.km.toFixed(1)}km · ${formatKm(next.km - s.km)} · +${formatM(gain)}`,
+                                  toKm: s.km,
+                                  pointKm: s.km,
+                                  title: s.title,
+                                  detail: [`${s.km.toFixed(1)}km`, formatM(s.eleM), s.cutoff ? tp("cutoff", { v0: s.cutoff }) : null, s.sub]
+                                    .filter(Boolean)
+                                    .join(" · "),
                                 })
                               }
-                              className={`${cls} ${sel ? "border-foreground bg-muted" : "border-transparent hover:bg-muted/50"}`}
+                              className={`grid min-h-14 w-full grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-x-3 border-l-4 px-3 py-2 text-left text-sm ${
+                                sel ? "border-foreground bg-muted" : "border-transparent hover:bg-muted/50"
+                              }`}
                             >
-                              {body}
+                              <span className="leading-tight">
+                                <span className="block font-semibold">{s.km.toFixed(1)}</span>
+                                <span className="block text-xs text-muted-foreground">km</span>
+                              </span>
+                              <span className="min-w-0">
+                                <span className="flex items-center gap-2">
+                                  <span className="flex shrink-0 items-center gap-1">
+                                    {s.kinds.map((k) => (
+                                      <PointIcon key={k} kind={k} className="size-4" />
+                                    ))}
+                                  </span>
+                                  <span className="font-semibold">{s.title}</span>
+                                  {s.cutoff ? (
+                                    <span className="font-semibold text-red-600 dark:text-red-400">
+                                      {s.cutoffIsTitle ? s.cutoff : tp("cutoff", { v0: s.cutoff })}
+                                    </span>
+                                  ) : null}
+                                  {s.fake ? <span className="kf-fake-tag">{tp("fake")}</span> : null}
+                                </span>
+                                {s.sub ? <span className="block text-xs text-muted-foreground">{s.sub}</span> : null}
+                              </span>
+                              <span className="text-right leading-tight">
+                                <span className="block">{Math.round(s.eleM).toLocaleString("ko-KR")}</span>
+                                <span className="block text-xs text-muted-foreground">{t("stopEle")}</span>
+                              </span>
                             </button>
-                          ) : (
-                            <div className={`${cls} border-transparent`}>{body}</div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
                 </div>
               )}
 

@@ -14,6 +14,8 @@ type NaverMapProps = {
   polylines?: [number, number][][];
   /** 고도 그래프 등에서 하이라이트할 위치. [lat, lng] 또는 null */
   highlightPosition?: [number, number] | null;
+  /** 지도를 옮겨 보여 줄 위치. 값이 바뀔 때마다 그쪽으로 이동한다 */
+  focusPosition?: [number, number] | null;
   /** 코스 중 강조할 구간(오르막 등). [lat, lng][] 또는 null. fitBounds에는 넣지 않는다 */
   highlightPath?: [number, number][] | null;
   /** 코스 위 지점(보급소 등). 글자는 화면에서 만든 것만 넣는다 */
@@ -33,6 +35,8 @@ const STROKE_WEIGHT = 4;
 /** fitBounds 시 픽셀 단위 여백 (FitBoundsOptions) */
 const FIT_BOUNDS_PADDING = 24;
 
+/** 지점으로 이동할 때 최소한 이 정도로는 확대한다(코스 전체가 보이는 배율에서는 위치가 가늠되지 않는다) */
+const FOCUS_MIN_ZOOM = 13;
 const HIGHLIGHT_MARKER_SIZE = 16;
 /** 사이트 컬러 emerald (Tailwind emerald-500) */
 const HIGHLIGHT_MARKER_COLOR = "#10b981";
@@ -46,6 +50,7 @@ export function NaverMap({
   height = "100%",
   polylines,
   highlightPosition = null,
+  focusPosition = null,
   highlightPath = null,
   markers,
   paths,
@@ -222,6 +227,49 @@ export function NaverMap({
       highlightMarkerRef.current = marker;
     }
   }, [isMapLoaded, highlightPosition]);
+
+  // 지점 목록에서 고른 위치로 지도를 옮긴다. 선택을 풀면 코스 전체가 보이게 되돌린다
+  const hadFocusRef = useRef(false);
+  useEffect(() => {
+    if (!isMapLoaded || !window.naver?.maps || !mapInstanceRef.current) return;
+    const map = mapInstanceRef.current;
+    if (!focusPosition) {
+      if (hadFocusRef.current) {
+        hadFocusRef.current = false;
+        const bounds = computeBounds();
+        if (bounds && map.fitBounds) {
+          map.fitBounds(bounds, {
+            top: FIT_BOUNDS_PADDING,
+            right: FIT_BOUNDS_PADDING,
+            bottom: FIT_BOUNDS_PADDING,
+            left: FIT_BOUNDS_PADDING,
+          });
+        }
+      }
+      return;
+    }
+    hadFocusRef.current = true;
+    const target = new window.naver.maps.LatLng(focusPosition[0], focusPosition[1]);
+    const zoom = Math.max(map.getZoom?.() ?? FOCUS_MIN_ZOOM, FOCUS_MIN_ZOOM);
+    if (map.morph) map.morph(target, zoom);
+    else {
+      map.setCenter(target);
+      map.setZoom(zoom);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isMapLoaded, focusPosition]);
+
+  useEffect(() => {
+    if (!isMapLoaded || !window.naver?.maps || !mapInstanceRef.current || !focusPosition) return;
+    const map = mapInstanceRef.current;
+    const target = new window.naver.maps.LatLng(focusPosition[0], focusPosition[1]);
+    const zoom = Math.max(map.getZoom?.() ?? FOCUS_MIN_ZOOM, FOCUS_MIN_ZOOM);
+    if (map.morph) map.morph(target, zoom);
+    else {
+      map.setCenter(target);
+      map.setZoom(zoom);
+    }
+  }, [isMapLoaded, focusPosition]);
 
   useEffect(() => {
     if (!isMapLoaded || !window.naver?.maps || !mapInstanceRef.current) return;

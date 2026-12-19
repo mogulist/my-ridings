@@ -8,6 +8,8 @@ type Props = {
   lat: number[];
   lng: number[];
   highlight: [number, number] | null;
+  /** 지점 목록에서 고른 위치. 바뀔 때마다 지도를 그쪽으로 옮긴다 */
+  focus?: [number, number] | null;
   /** 고른 오르막·구간의 km 범위 */
   range?: { fromKm: number; toKm: number } | null;
   forceFail: boolean;
@@ -32,6 +34,7 @@ export function CourseMap({
   lat,
   lng,
   highlight,
+  focus,
   range,
   forceFail,
   rideWithGpsUrl,
@@ -134,6 +137,7 @@ export function CourseMap({
       <NaverMap
         polylines={polylines}
         highlightPosition={highlight}
+        focusPosition={focus}
         highlightPath={rangePath}
         markers={markers}
         paths={paths}
