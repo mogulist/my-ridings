@@ -20,10 +20,8 @@ export default function LoginPage() {
   const handleGithubLogin = async () => {
     setIsLoading(true);
     posthog.capture("admin_login_attempted", { provider: "github" });
-    const baseUrl =
-      typeof window !== "undefined"
-        ? process.env.NEXT_PUBLIC_SITE_URL || window.location.origin
-        : process.env.NEXT_PUBLIC_SITE_URL || "";
+    // 로그인한 그 주소로 돌아온다. 로컬(localhost:3003)에서도 운영 주소로 빠지지 않게
+    const baseUrl = window.location.origin;
     const redirectTo = `${baseUrl.replace(/\/$/, "")}/admin/auth/callback`;
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "github",
