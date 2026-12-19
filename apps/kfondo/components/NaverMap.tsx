@@ -34,6 +34,18 @@ const STROKE_COLOR = "#fb7185";
 const STROKE_WEIGHT = 4;
 /** fitBounds 시 픽셀 단위 여백 (FitBoundsOptions) */
 const FIT_BOUNDS_PADDING = 24;
+/**
+ * 지도 오른쪽 위 단추 줄이 차지하는 폭(px). 휴대폰은 단추가 작고 둘뿐이라 좁다.
+ * 코스와 알약이 이 폭을 비워 단추에 가려지지 않게 한다
+ */
+const controlsStrip = () =>
+  typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches ? 56 : 40;
+const fitPadding = () => ({
+  top: FIT_BOUNDS_PADDING,
+  right: FIT_BOUNDS_PADDING + controlsStrip(),
+  bottom: FIT_BOUNDS_PADDING,
+  left: FIT_BOUNDS_PADDING,
+});
 
 /** 지점으로 이동할 때 최소한 이 정도로는 확대한다(코스 전체가 보이는 배율에서는 위치가 가늠되지 않는다) */
 const FOCUS_MIN_ZOOM = 13;
@@ -88,7 +100,7 @@ export function NaverMap({
     }
     // 지점: 점과 잇는 선, 겹치지 않게 놓은 알약. 어드민 지도와 같은 모양
     // 알약이 코스 선을 가리지 않게 코스 선도 넘긴다
-    const removeCallouts = markers?.length ? mountCallouts(maps, map, markers, (polylines ?? []).flat()) : () => {};
+    const removeCallouts = markers?.length ? mountCallouts(maps, map, markers, (polylines ?? []).flat(), controlsStrip) : () => {};
     return () => {
       objects.forEach((o) => o.setMap(null));
       removeCallouts();
@@ -185,12 +197,7 @@ export function NaverMap({
     const bounds = new maps.LatLngBounds();
     bounds.extend(new maps.LatLng(minLat, minLng) as unknown);
     bounds.extend(new maps.LatLng(maxLat, maxLng) as unknown);
-    const fitOptions = {
-      top: FIT_BOUNDS_PADDING,
-      right: FIT_BOUNDS_PADDING,
-      bottom: FIT_BOUNDS_PADDING,
-      left: FIT_BOUNDS_PADDING,
-    };
+    const fitOptions = fitPadding();
     map.fitBounds(bounds, fitOptions);
   }, [isMapLoaded, polylines]);
 
@@ -238,12 +245,7 @@ export function NaverMap({
         hadFocusRef.current = false;
         const bounds = computeBounds();
         if (bounds && map.fitBounds) {
-          map.fitBounds(bounds, {
-            top: FIT_BOUNDS_PADDING,
-            right: FIT_BOUNDS_PADDING,
-            bottom: FIT_BOUNDS_PADDING,
-            left: FIT_BOUNDS_PADDING,
-          });
+          map.fitBounds(bounds, fitPadding());
         }
       }
       return;
@@ -354,23 +356,18 @@ export function NaverMap({
     const map = mapInstanceRef.current;
     const bounds = computeBounds();
     if (!map?.fitBounds || !bounds) return;
-    map.fitBounds(bounds, {
-      top: FIT_BOUNDS_PADDING,
-      right: FIT_BOUNDS_PADDING,
-      bottom: FIT_BOUNDS_PADDING,
-      left: FIT_BOUNDS_PADDING,
-    });
+    map.fitBounds(bounds, fitPadding());
   };
 
   return (
     <div className="relative w-full h-full" style={{ width, height }}>
       <div ref={mapRef} className="w-full h-full min-h-0" />
       {isMapLoaded && (
-        <div className="absolute top-4 right-4 flex flex-col gap-1 z-10">
+        <div className="absolute top-1 right-1 md:top-4 md:right-4 flex flex-col gap-1 z-10">
           <button
             type="button"
             onClick={handleZoomIn}
-            className="w-9 h-9 flex items-center justify-center bg-white border border-gray-300 rounded shadow hover:bg-gray-50 text-gray-700"
+            className="hidden md:flex w-9 h-9 items-center justify-center bg-white border border-gray-300 rounded shadow hover:bg-gray-50 text-gray-700"
             aria-label={t("map.zoomIn")}
           >
             <span className="text-lg font-medium leading-none">+</span>
@@ -378,7 +375,7 @@ export function NaverMap({
           <button
             type="button"
             onClick={handleZoomOut}
-            className="w-9 h-9 flex items-center justify-center bg-white border border-gray-300 rounded shadow hover:bg-gray-50 text-gray-700"
+            className="hidden md:flex w-9 h-9 items-center justify-center bg-white border border-gray-300 rounded shadow hover:bg-gray-50 text-gray-700"
             aria-label={t("map.zoomOut")}
           >
             <span className="text-lg font-medium leading-none">−</span>
@@ -387,7 +384,7 @@ export function NaverMap({
             type="button"
             onClick={handleCenterOnMarker}
             disabled={!highlightPosition}
-            className="w-9 h-9 flex items-center justify-center bg-white border border-gray-300 rounded shadow hover:bg-gray-50 text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white"
+            className="w-8 h-8 md:w-9 md:h-9 flex items-center justify-center bg-white border border-gray-300 rounded shadow hover:bg-gray-50 text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white"
             aria-label={t("map.goToMarker")}
           >
             <Locate className="size-4" />
@@ -396,7 +393,7 @@ export function NaverMap({
             type="button"
             onClick={handleFitCourse}
             disabled={!polylines?.length}
-            className="w-9 h-9 flex items-center justify-center bg-white border border-gray-300 rounded shadow hover:bg-gray-50 text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white"
+            className="w-8 h-8 md:w-9 md:h-9 flex items-center justify-center bg-white border border-gray-300 rounded shadow hover:bg-gray-50 text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white"
             aria-label={t("map.fitCourse")}
           >
             <Expand className="size-4" />
