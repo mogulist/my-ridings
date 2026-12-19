@@ -8,7 +8,7 @@ import type { CourseProfile } from "@/lib/event/course-profile";
 import type { CoursePointKind } from "@/lib/types";
 import { formatGrade, formatKm, formatM } from "@/lib/event/format";
 import { autoEnds, POINT_COLOR, SEGMENT_COLOR } from "@/lib/event/point-style";
-import type { MapMarker, MapPath } from "@/components/NaverMap";
+import type { MapMarker } from "@/components/NaverMap";
 import type { EventCourse } from "@/lib/event/load-event-data";
 import { coursePath, eventPath } from "@/lib/event/routes";
 import { AreaEmpty, AreaError, FakeDataNotice, Skeleton } from "./AreaState";
@@ -418,17 +418,6 @@ export function CoursePage({
     return [...ends, ...points, ...supplies];
   }, [profile, tp, tk]);
 
-  const mapPaths = useMemo<MapPath[]>(() => {
-    if (!profile) return [];
-    return profile.segments.map((g) => {
-      const a = Math.max(0, Math.round(g.fromKm / 0.1));
-      const b = Math.min(profile.lat.length - 1, Math.round(g.toKm / 0.1));
-      const path: [number, number][] = [];
-      for (let i = a; i <= b; i++) path.push([profile.lat[i], profile.lng[i]]);
-      return { key: g.id, path, color: SEGMENT_COLOR[g.kind] };
-    });
-  }, [profile]);
-
   const gainBetween = (fromKm: number, toKm: number) => {
     if (!profile) return 0;
     const a = Math.round(fromKm / 0.1);
@@ -473,7 +462,6 @@ export function CoursePage({
       rideWithGpsUrl={profile.rideWithGpsUrl}
       stravaUrl={profile.stravaUrl}
       markers={mapMarkers}
-      paths={mapPaths}
     />
   ) : null;
 

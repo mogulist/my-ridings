@@ -4,7 +4,6 @@ import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CourseProfile } from "@/lib/event/course-profile";
 import { formatGrade, formatKm, formatM } from "@/lib/event/format";
-import { SEGMENT_COLOR } from "@/lib/event/point-style";
 import { PointGlyph } from "./PointIcon";
 
 export const GRADE_BANDS = [
@@ -41,7 +40,7 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, pointKm,
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [openSummit, setOpenSummit] = useState<string | null>(null);
-  /** 누른 표시. "s:" 보급소, "p:" 지점, "g:" 구간 + id */
+  /** 누른 표시. "s:" 보급소, "p:" 지점 + id */
   const [openKey, setOpenKey] = useState<string | null>(null);
 
   useEffect(() => {
@@ -147,7 +146,6 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, pointKm,
   const si = scrubIndex;
   const supplyOpen = profile.supplies.find((s) => `s:${s.id}` === openKey);
   const pointOpen = profile.points.find((p) => `p:${p.id}` === openKey);
-  const segmentOpen = profile.segments.find((g) => `g:${g.id}` === openKey);
   const toggleOpen = (key: string) => setOpenKey((cur) => (cur === key ? null : key));
   // "1보급소 · 안동호 보트 선착장". 지명이 없으면 번호만
   const supplyLabel = (s: CourseProfile["supplies"][number]) =>
@@ -313,32 +311,6 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, pointKm,
               strokeDasharray="2 2"
             />
           ))}
-
-          {/* KOM·계측 구간: 프로필 바닥에 색 띠. 누르면 이름이 보인다 */}
-          {profile.segments.map((g) => {
-            const x1 = geom.x(g.fromKm);
-            const w = Math.max(3, geom.x(g.toKm) - x1);
-            const label = [tk("segmentKind." + g.kind), g.name].filter(Boolean).join(" · ");
-            return (
-              <g key={g.id}>
-                <rect x={x1} y={geom.base - 5} width={w} height={5} fill={SEGMENT_COLOR[g.kind]} pointerEvents="none" />
-                <rect
-                  x={x1}
-                  y={geom.base - 16}
-                  width={w}
-                  height={16}
-                  fill="transparent"
-                  className="cursor-pointer"
-                  role="button"
-                  aria-label={`${label} ${g.fromKm}~${g.toKm}km`}
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    toggleOpen(`g:${g.id}`);
-                  }}
-                />
-              </g>
-            );
-          })}
 
           {geom.xTicks.map((k) => (
             <text
@@ -528,18 +500,6 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, pointKm,
             {[pointOpen.cutoff ? t("cutoff", { v0: pointOpen.cutoff }) : null, pointOpen.note ?? null]
               .filter(Boolean)
               .join(" · ")}
-          </span>
-        </p>
-      ) : segmentOpen ? (
-        <p className="flex items-center gap-2 text-sm kf-num" role="status">
-          <span className="font-semibold">
-            {[tk("segmentKind." + segmentOpen.kind), segmentOpen.name].filter(Boolean).join(" · ")}
-          </span>
-          <span>
-            {segmentOpen.fromKm}~{segmentOpen.toKm}km
-          </span>
-          <span className="text-muted-foreground">
-            {[formatKm(segmentOpen.toKm - segmentOpen.fromKm), segmentOpen.note ?? null].filter(Boolean).join(" · ")}
           </span>
         </p>
       ) : null}
