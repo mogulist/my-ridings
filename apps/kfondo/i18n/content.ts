@@ -49,5 +49,5 @@ export function localizeEvent(event: Event, locale: Locale): Event {
   };
 }
 export function eventDisplayName(event: Event, locale: Locale) {
-  return event.name || `${event.location} ${locale === "en" ? "Gran Fondo" : "그란폰도"}`;
+  return event.name || (locale === "en" ? event.location : `${event.location} 그란폰도`);
 }

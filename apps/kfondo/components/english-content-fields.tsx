@@ -8,7 +8,7 @@ export function EnglishContentFields<T extends FieldValues>({
   fields,
 }: {
   form: UseFormReturn<T>;
-  fields: { name: Path<T>; label: string }[];
+  fields: { name: Path<T>; label: string; placeholder?: string }[];
 }) {
   return (
     <section className="space-y-4 border-t pt-4">
@@ -16,7 +16,7 @@ export function EnglishContentFields<T extends FieldValues>({
       <p className="text-sm text-muted-foreground">
         비워 두면 한국어 원문을 표시합니다. 영어 SEO는 미입력 시 자동 생성합니다.
       </p>
-      {fields.map(({ name, label }) => (
+      {fields.map(({ name, label, placeholder }) => (
         <FormField
           key={name}
           control={form.control}
@@ -29,6 +29,7 @@ export function EnglishContentFields<T extends FieldValues>({
                   {...field}
                   value={typeof field.value === "string" ? field.value : ""}
                   lang="en"
+                  placeholder={placeholder}
                   rows={2}
                 />
               </FormControl>

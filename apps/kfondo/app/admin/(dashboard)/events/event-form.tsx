@@ -408,7 +408,11 @@ export function EventForm({ initialData, editMode = false, onEditModeChange }: E
             <EnglishContentFields
               form={form}
               fields={[
-                { name: "name_en", label: "대회명 (영어)" },
+                {
+                  name: "name_en",
+                  label: "대회명 (영어)",
+                  placeholder: "Tongyeong (끝의 Gran Fondo는 빼고 입력)",
+                },
                 { name: "location_en", label: "지역 (영어)" },
                 { name: "comment_en", label: "코멘트 (영어)" },
                 { name: "meta_title_en", label: "SEO 제목 (영어)" },
