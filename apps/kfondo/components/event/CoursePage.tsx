@@ -1,8 +1,8 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, MapIcon, Spline, Timer, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, MapIcon, Mountain, Rows2, Spline, Timer, X } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { Link, useRouter } from "@/i18n/navigation";
 import type { CourseProfile } from "@/lib/event/course-profile";
 import { formatGrade, formatKm, formatM } from "@/lib/event/format";
@@ -101,6 +101,48 @@ function useIsDesktop() {
   return desktop;
 }
 
+/** 위에 고정해 둘 것: 고도 프로필, 지도, 또는 둘 다 */
+type ViewMode = "profile" | "map" | "both";
+const VIEW_MODES: ViewMode[] = ["profile", "map", "both"];
+
+/**
+ * 고른 보기를 브라우저에 기억한다. 휴대폰과 데스크톱은 따로 기억하고,
+ * 처음에는 휴대폰은 프로필만, 데스크톱은 둘 다 보여 준다.
+ */
+function useViewMode(isDesktop: boolean) {
+  const key = isDesktop ? "kf-course-view-desktop" : "kf-course-view-mobile";
+  const fallback: ViewMode = isDesktop ? "both" : "profile";
+  const stored = useSyncExternalStore(subscribeView, () => readView(key), () => null);
+  const view = stored ?? fallback;
+  const setView = (mode: ViewMode) => {
+    try {
+      window.localStorage.setItem(key, mode);
+    } catch {
+      // 저장하지 못하면 바뀌지 않는다(사생활 보호 모드 등 드문 경우)
+    }
+    window.dispatchEvent(new Event(VIEW_EVENT));
+  };
+  return [view, setView] as const;
+}
+
+const VIEW_EVENT = "kf-course-view";
+function subscribeView(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(VIEW_EVENT, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(VIEW_EVENT, onChange);
+  };
+}
+function readView(key: string): ViewMode | null {
+  try {
+    const v = window.localStorage.getItem(key);
+    return v && (VIEW_MODES as string[]).includes(v) ? (v as ViewMode) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function CoursePage({
   eventId,
   eventName,
@@ -145,7 +187,7 @@ export function CoursePage({
   const [tab, setTab] = useState<"climbs" | "stops">("climbs");
   const [selected, setSelected] = useState<Selection | null>(null);
   const [scrub, setScrub] = useState<number | null>(null);
-  const [mapOpen, setMapOpen] = useState(false);
+  const [view, setView] = useViewMode(isDesktop);
   const { sentinel, sticky, stuck } = useStuck();
 
   const profileState = stateFor("profile");
@@ -299,6 +341,9 @@ export function CoursePage({
 
   const map = profile ? (
     <CourseMap
+      heightClass={
+        isDesktop ? (view === "map" ? "h-[min(30rem,50vh)]" : "h-[min(22rem,30vh)]") : view === "map" ? "h-56" : "h-48"
+      }
       lat={profile.lat}
       lng={profile.lng}
       highlight={highlight}
@@ -485,10 +530,10 @@ export function CoursePage({
           })}
         </AreaEmpty>
       ) : (
-        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:gap-8">
+        <div>
           <div>
-            {/* 고도 프로필: 헤더(--kf-header-h) 바로 아래에 고정.
-                휴대폰에서 가리는 높이 = 버튼 줄 56 + 프로필 102(보급소 줄 있으면 126) + 범례 12 + 여백 5 = 175(199)px */}
+            {/* 고도 프로필·지도: 헤더(--kf-header-h) 바로 아래에 고정. 무엇을 고정할지는 오른쪽 아래 단추로 고른다.
+                휴대폰에서 가리는 높이(프로필만) = 버튼 줄 56 + 프로필 102(보급소 줄 있으면 126) + 범례 줄 28 + 여백 5 */}
             <div ref={sentinel} aria-hidden />
             <div
               ref={sticky}
@@ -501,10 +546,43 @@ export function CoursePage({
                 />
               ) : null}
               <div className="hidden md:block">{infoLine}</div>
-              <div className={yearInfo.cancelled ? "opacity-60" : undefined}>
-                <ElevationProfile profile={profile} scrubIndex={scrub} onScrub={setScrub} range={range} compact />
+              {view !== "profile" ? <div className={view === "both" ? "pb-1" : undefined}>{map}</div> : null}
+              {view !== "map" ? (
+                <div className={yearInfo.cancelled ? "opacity-60" : undefined}>
+                  <ElevationProfile profile={profile} scrubIndex={scrub} onScrub={setScrub} range={range} compact />
+                </div>
+              ) : null}
+              <div className="flex items-center justify-between gap-2 pt-1">
+                {view !== "map" ? <GradeLegend /> : <span />}
+                <div
+                  role="radiogroup"
+                  aria-label={t("viewAria")}
+                  className="flex shrink-0 rounded-md bg-muted p-0.5"
+                >
+                  {(
+                    [
+                      ["profile", Mountain, t("viewProfile")],
+                      ["map", MapIcon, t("viewMap")],
+                      ["both", Rows2, t("viewBoth")],
+                    ] as const
+                  ).map(([mode, Icon, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      role="radio"
+                      aria-checked={view === mode}
+                      aria-label={label}
+                      title={label}
+                      onClick={() => setView(mode)}
+                      className={`flex h-6 w-8 items-center justify-center rounded ${
+                        view === mode ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      <Icon className="size-3.5" aria-hidden />
+                    </button>
+                  ))}
+                </div>
               </div>
-              <GradeLegend />
             </div>
 
             {/* 휴대폰: 아무것도 고르지 않았을 때만 안내 문구(고정하지 않음) */}
@@ -548,22 +626,6 @@ export function CoursePage({
                 <p className="text-sm text-muted-foreground">{t("noSupplyYear", { v0: selectedYear })}</p>
               ) : profile.supplies.some((s) => s.isFake) ? (
                 <FakeDataNotice>{t("fakeNotice")}</FakeDataNotice>
-              ) : null}
-
-              {/* 휴대폰: 지도는 접어 둔다 */}
-              {!isDesktop ? (
-                <div className="space-y-2">
-                  <button
-                    type="button"
-                    aria-expanded={mapOpen}
-                    onClick={() => setMapOpen((o) => !o)}
-                    className="flex h-11 w-full items-center justify-center gap-2 rounded-md border text-sm font-semibold"
-                  >
-                    <MapIcon className="size-4" aria-hidden />
-                    {mapOpen ? t("mapHide") : t("mapShow")}
-                  </button>
-                  {mapOpen ? map : null}
-                </div>
               ) : null}
 
               <div role="tablist" aria-label={t("listAria")} className="grid grid-cols-2 rounded-md bg-muted p-1">
@@ -796,12 +858,6 @@ export function CoursePage({
             </div>
           </div>
 
-          {/* 데스크톱: 지도는 오른쪽 열 */}
-          {isDesktop ? (
-            <aside className="pt-2">
-              <div className="sticky top-[calc(var(--kf-header-h)+1rem)]">{map}</div>
-            </aside>
-          ) : null}
         </div>
       )}
 

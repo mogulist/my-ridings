@@ -19,7 +19,7 @@ export type MapCallout = {
   onClick?: () => void;
 };
 
-type Rect = { x: number; y: number; w: number; h: number };
+export type Rect = { x: number; y: number; w: number; h: number };
 
 export type CalloutAnchor = { key: string; x: number; y: number; w: number; h: number };
 export type CalloutOffset = { dx: number; dy: number };
@@ -42,7 +42,11 @@ const DIRECTIONS: [number, number][] = [
 /** 점에서 알약 가장자리까지 띄울 거리(px) */
 const DISTANCES = [18, 34, 54, 78, 104];
 
-/** 자리 점수의 무게. 알약끼리 겹침과 코스 선 가림이 가장 나쁘고, 그다음이 멀리 놓기와 안쪽으로 놓기다 */
+/**
+ * 자리 점수의 무게. 지도 밖으로 잘리는 것이 가장 나쁘고, 그다음이 알약끼리 겹침, 코스 선 가림,
+ * 멀리 놓기와 안쪽으로 놓기 순이다. 코스 선은 몇 번 지나든 한 번만 센다(구불구불한 곳이 지나치게 무겁지 않게)
+ */
+const COST_OUTSIDE_PER_PX = 100;
 const COST_OVERLAP_PER_PX = 10;
 const COST_ROUTE_HIT = 3000;
 const COST_PER_DISTANCE_STEP = 40;
@@ -99,11 +103,16 @@ function directionsFor(a: CalloutAnchor, center: [number, number] | null) {
 export type LayoutOptions = {
   /** 코스 선(화면 좌표 px). 알약이 이 선을 가리지 않게 한다 */
   route?: [number, number][];
+  /** 지금 보이는 지도 영역(화면 좌표 px). 알약이 밖으로 잘리지 않게 한다 */
+  viewport?: Rect;
 };
+
+/** 지도 테두리와 알약 사이에 둘 여백(px) */
+const VIEWPORT_INSET = 4;
 
 /**
  * 알약 자리를 정한다. anchors는 화면 좌표(px)의 점 위치와 알약 크기이고, 놓을 순서대로 준다.
- * 이미 놓은 알약, 모든 점, 코스 선을 피하고, 그중 점에 가깝고 코스 바깥쪽인 자리를 고른다.
+ * 이미 놓은 알약, 모든 점, 코스 선, 지도 테두리 밖을 피하고, 그중 점에 가깝고 코스 바깥쪽인 자리를 고른다.
  */
 export function layoutCallouts(anchors: CalloutAnchor[], opts: LayoutOptions = {}): Map<string, CalloutOffset> {
   const dots: Rect[] = anchors.map((a) => ({ x: a.x - DOT / 2, y: a.y - DOT / 2, w: DOT, h: DOT }));
@@ -114,6 +123,10 @@ export function layoutCallouts(anchors: CalloutAnchor[], opts: LayoutOptions = {
     const ys = route.map((p) => p[1]);
     center = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
   }
+  const v = opts.viewport;
+  const view = v
+    ? { x: v.x + VIEWPORT_INSET, y: v.y + VIEWPORT_INSET, w: v.w - VIEWPORT_INSET * 2, h: v.h - VIEWPORT_INSET * 2 }
+    : null;
   const placed: Rect[] = [];
   const out = new Map<string, CalloutOffset>();
   for (const a of anchors) {
@@ -127,8 +140,12 @@ export function layoutCallouts(anchors: CalloutAnchor[], opts: LayoutOptions = {
         let cost = di * COST_PER_DISTANCE_STEP + ri * COST_PER_DIRECTION_RANK;
         for (const r of placed) cost += overlap(padded, r) * COST_OVERLAP_PER_PX;
         for (const d of dots) cost += overlap(padded, d) * COST_OVERLAP_PER_PX;
+        if (view) cost += (rect.w * rect.h - overlap(rect, view)) * COST_OUTSIDE_PER_PX;
         for (let i = 1; i < route.length; i++) {
-          if (segmentHitsRect(route[i - 1], route[i], padded)) cost += COST_ROUTE_HIT;
+          if (segmentHitsRect(route[i - 1], route[i], padded)) {
+            cost += COST_ROUTE_HIT;
+            break;
+          }
         }
         if (!best || cost < best.cost) best = { off, rect, cost };
       });
@@ -215,17 +232,32 @@ export function mountCallouts(
       const last = routePx[routePx.length - 1];
       if (!last || Math.abs(p.x - last[0]) + Math.abs(p.y - last[1]) >= 4) routePx.push([p.x, p.y]);
     }
-    const offsets = layoutCallouts(anchors, { route: routePx });
+    // 보이는 영역: 좌표는 지도 칸 기준이므로 가운데에서 칸 크기의 반씩
+    let viewport: Rect | undefined;
+    const size = map.getSize?.();
+    const center = map.getCenter?.();
+    if (size && center) {
+      const c = proj.fromCoordToOffset(center);
+      viewport = { x: c.x - size.width / 2, y: c.y - size.height / 2, w: size.width, h: size.height };
+    }
+    const offsets = layoutCallouts(anchors, { route: routePx, viewport });
     for (const { c, marker } of markers) {
       const off = offsets.get(c.key) ?? { dx: 0, dy: -20 };
       marker.setIcon({ content: calloutHtml(c, off), anchor: new maps.Point(0, 0) });
     }
   };
   relayout();
-  const zoomListener = maps.Event.addListener(map, "zoom_changed", relayout);
+  // 확대·이동 뒤 잠시 멈추면 다시 놓는다(보이는 영역이 바뀌면 테두리 쪽 알약 자리도 바뀐다).
+  // 네이버 지도는 코드로 옮길 때 idle을 보내지 않아 bounds_changed를 쓰고, 끌기 중에는 기다린다
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const boundsListener = maps.Event.addListener(map, "bounds_changed", () => {
+    clearTimeout(timer);
+    timer = setTimeout(relayout, 120);
+  });
 
   return () => {
-    maps.Event.removeListener(zoomListener);
+    clearTimeout(timer);
+    maps.Event.removeListener(boundsListener);
     for (const { marker, listener } of markers) {
       if (listener) maps.Event.removeListener(listener);
       marker.setMap(null);

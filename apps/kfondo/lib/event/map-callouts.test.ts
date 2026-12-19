@@ -77,3 +77,12 @@ it("코스 아래쪽 지점은 알약을 아래에, 오른쪽 지점은 오른�
   expect(offs.get("bottom")!.dy).toBeGreaterThan(0);
   expect(offs.get("right")!.dx).toBeGreaterThan(0);
 });
+
+it("지도 테두리 가까운 지점은 알약을 안쪽에 놓는다", () => {
+  const viewport = { x: 0, y: 0, w: 300, h: 200 };
+  const a = { key: "edge", x: 150, y: 195, w: 56, h: 20 };
+  const off = layoutCallouts([a], { viewport }).get("edge")!;
+  const r = rectOf(a, off);
+  expect(r.y + r.h).toBeLessThanOrEqual(200);
+  expect(r.y).toBeGreaterThanOrEqual(0);
+});
