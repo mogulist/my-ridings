@@ -30,9 +30,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { createClient } from "@/lib/supabase/client";
 import { toast } from "sonner";
-import type { Database, EventEditionRow } from "@/lib/database.types";
+import type { CourseRow, Database, EventEditionRow } from "@/lib/database.types";
 import { EDITION_STATUS_LABELS } from "./types";
 import { Loader2 } from "lucide-react";
 
@@ -60,7 +61,8 @@ type EditionFormDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   eventId: string;
-  edition?: EventEditionRow | null;
+  /** 수정할 에디션. 코스가 있으면 KOM 순위를 보여 줄 코스를 여기서 고른다 */
+  edition?: (EventEditionRow & { courses?: CourseRow[] }) | null;
   onSuccess: () => void;
 };
 
@@ -77,6 +79,8 @@ export function EditionFormDialog({
   const [komRecordsFile, setKomRecordsFile] = useState<File | null>(null);
   const [komSortedRecordsFile, setKomSortedRecordsFile] = useState<File | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  /** KOM 순위를 보여 줄 코스(courses.has_kom) */
+  const [komCourseIds, setKomCourseIds] = useState<Set<string>>(new Set());
   const recordsFileInputRef = useRef<HTMLInputElement | null>(null);
   const sortedRecordsFileInputRef = useRef<HTMLInputElement | null>(null);
   const komRecordsFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -103,6 +107,9 @@ export function EditionFormDialog({
   const sortedRecordsBlobUrl = form.watch("sorted_records_blob_url");
   const komRecordsBlobUrl = form.watch("kom_records_blob_url");
   const komSortedRecordsBlobUrl = form.watch("kom_sorted_records_blob_url");
+  const hasKomFile = Boolean(
+    komRecordsBlobUrl || komSortedRecordsBlobUrl || komRecordsFile || komSortedRecordsFile,
+  );
 
   useEffect(() => {
     if (open && edition) {
@@ -125,6 +132,7 @@ export function EditionFormDialog({
       setSortedRecordsFile(null);
       setKomRecordsFile(null);
       setKomSortedRecordsFile(null);
+      setKomCourseIds(new Set((edition.courses ?? []).filter((c) => c.has_kom).map((c) => c.id)));
     } else if (open && !edition) {
       form.reset({
         year: new Date().getFullYear(),
@@ -180,6 +188,18 @@ export function EditionFormDialog({
           .eq("id", edition.id);
 
         if (error) throw error;
+
+        // 바뀐 코스만 KOM 순위 표시를 고친다
+        const changed = (edition.courses ?? []).filter((c) => (c.has_kom === true) !== komCourseIds.has(c.id));
+        for (const value of [true, false]) {
+          const ids = changed.filter((c) => komCourseIds.has(c.id) === value).map((c) => c.id);
+          if (ids.length === 0) continue;
+          const { error: komError } = await supabase
+            .from("courses")
+            .update({ has_kom: value } as never)
+            .in("id", ids);
+          if (komError) throw komError;
+        }
       } else {
         const payload: EventEditionInsert = {
           event_id: eventId,
@@ -591,6 +611,52 @@ export function EditionFormDialog({
                     </FormItem>
                   )}
                 />
+
+                <div className="space-y-2 rounded-lg border p-3">
+                  <p className="text-sm font-medium">KOM 순위를 보여 줄 코스</p>
+                  <p className="text-xs text-muted-foreground">
+                    고른 코스의 기록 화면에 [전체/KOM] 전환이 나옵니다. KOM 기록 파일에 그 코스 기록이 있어야 합니다.
+                  </p>
+                  {!edition || (edition.courses ?? []).length === 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                      코스 정보 탭에서 이 해의 코스를 추가한 뒤 고를 수 있습니다.
+                    </p>
+                  ) : (
+                    <>
+                      <div className="flex flex-wrap gap-x-5 gap-y-2">
+                        {(edition.courses ?? []).map((c) => {
+                          const checked = komCourseIds.has(c.id);
+                          const disabled = isSaving || (!hasKomFile && !checked);
+                          return (
+                            <label
+                              key={c.id}
+                              className={`flex items-center gap-2 text-sm ${disabled ? "opacity-50" : "cursor-pointer"}`}
+                            >
+                              <Checkbox
+                                checked={checked}
+                                disabled={disabled}
+                                onCheckedChange={(v) =>
+                                  setKomCourseIds((prev) => {
+                                    const next = new Set(prev);
+                                    if (v === true) next.add(c.id);
+                                    else next.delete(c.id);
+                                    return next;
+                                  })
+                                }
+                              />
+                              {c.name}
+                            </label>
+                          );
+                        })}
+                      </div>
+                      {!hasKomFile ? (
+                        <p className="text-xs text-muted-foreground">
+                          KOM 기록 파일을 올리면 고를 수 있습니다.
+                        </p>
+                      ) : null}
+                    </>
+                  )}
+                </div>
 
                 <FormField
                   control={form.control}

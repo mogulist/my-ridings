@@ -95,6 +95,7 @@ export function EventDetailContent({ event }: EventDetailContentProps) {
 
         <TabsContent value="courses" className="mt-4">
           <CoursesTab
+            eventId={event.id}
             eventSlug={event.slug}
             editions={event.event_editions}
           />

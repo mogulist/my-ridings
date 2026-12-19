@@ -1,0 +1,309 @@
+"use client";
+
+import { useState } from "react";
+import { useWatch, type UseFormReturn } from "react-hook-form";
+import { z } from "zod";
+import { Ruler } from "lucide-react";
+import { toast } from "sonner";
+import {
+  FormControl,
+  FormDescription,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { buildProfileSeries } from "@/lib/event/course-profile";
+import type { CourseRow, Database } from "@/lib/database.types";
+
+const PLACEHOLDER = "placeholder:text-muted-foreground/50";
+
+const optUrl = z
+  .string()
+  .trim()
+  .refine((v) => v === "" || /^https?:\/\//.test(v), "http로 시작하는 주소를 넣으세요")
+  .optional();
+
+export const courseSchema = z.object({
+  course_type: z.string().trim().min(1, "코스 타입을 입력하세요"),
+  name: z.string().trim().min(1, "코스명을 입력하세요"),
+  name_en: z.string().nullish(),
+  registered_count: z.coerce.number().min(0).optional(),
+  distance: z.coerce.number().min(0),
+  elevation: z.coerce.number().min(0),
+  official_site_url: optUrl,
+  strava_url: optUrl,
+  ride_with_gps_url: optUrl,
+  gpx_blob_url: z.string().optional(),
+});
+
+export type CourseValues = z.infer<typeof courseSchema>;
+export type CourseForm = UseFormReturn<CourseValues>;
+
+export function courseDefaults(course: CourseRow): CourseValues {
+  return {
+    course_type: course.course_type,
+    name: course.name,
+    name_en: course.name_en ?? "",
+    registered_count: course.registered_count ?? 0,
+    distance: course.distance,
+    elevation: course.elevation,
+    official_site_url: course.official_site_url ?? "",
+    strava_url: course.strava_url ?? "",
+    ride_with_gps_url: course.ride_with_gps_url ?? "",
+    gpx_blob_url: course.gpx_blob_url ?? "",
+  };
+}
+
+const orNull = (v?: string | null) => v?.trim() || null;
+
+/** KOM 순위 표시(has_kom)는 에디션 수정 창에서 고치므로 여기서는 건드리지 않는다 */
+export function coursePayload(v: CourseValues): Database["public"]["Tables"]["courses"]["Update"] {
+  return {
+    course_type: v.course_type,
+    name: v.name,
+    name_en: orNull(v.name_en),
+    registered_count: v.registered_count ?? 0,
+    distance: v.distance,
+    elevation: v.elevation,
+    official_site_url: orNull(v.official_site_url),
+    strava_url: orNull(v.strava_url),
+    ride_with_gps_url: orNull(v.ride_with_gps_url),
+    gpx_blob_url: orNull(v.gpx_blob_url),
+  };
+}
+
+function NumberField({
+  form,
+  name,
+  label,
+  step,
+}: {
+  form: CourseForm;
+  name: "distance" | "elevation" | "registered_count";
+  label: string;
+  step?: number;
+}) {
+  return (
+    <FormField
+      control={form.control}
+      name={name}
+      render={({ field }) => (
+        <FormItem>
+          <FormLabel>{label}</FormLabel>
+          <FormControl>
+            <Input
+              type="number"
+              step={step}
+              min={0}
+              {...field}
+              value={field.value ?? 0}
+              onChange={(e) => field.onChange(e.target.valueAsNumber || 0)}
+            />
+          </FormControl>
+          <FormMessage />
+        </FormItem>
+      )}
+    />
+  );
+}
+
+/** 기본 정보: 이 코스를 무엇이라고 부르는가 */
+export function BasicFields({ form }: { form: CourseForm }) {
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <FormField
+        control={form.control}
+        name="course_type"
+        render={({ field }) => (
+          <FormItem>
+            <FormLabel>코스 타입 *</FormLabel>
+            <FormControl>
+              <Input placeholder="예: granfondo" className={PLACEHOLDER} {...field} />
+            </FormControl>
+            <FormDescription>주소에 쓰입니다</FormDescription>
+            <FormMessage />
+          </FormItem>
+        )}
+      />
+      <FormField
+        control={form.control}
+        name="name"
+        render={({ field }) => (
+          <FormItem>
+            <FormLabel>코스명 *</FormLabel>
+            <FormControl>
+              <Input placeholder="예: 그란폰도" className={PLACEHOLDER} {...field} />
+            </FormControl>
+            <FormMessage />
+          </FormItem>
+        )}
+      />
+      <FormField
+        control={form.control}
+        name="name_en"
+        render={({ field }) => (
+          <FormItem>
+            <FormLabel>코스명 (영어)</FormLabel>
+            <FormControl>
+              <Input
+                lang="en"
+                placeholder="비우면 한국어 표시"
+                className={PLACEHOLDER}
+                {...field}
+                value={field.value ?? ""}
+              />
+            </FormControl>
+            <FormMessage />
+          </FormItem>
+        )}
+      />
+      <NumberField form={form} name="registered_count" label="접수 인원" />
+    </div>
+  );
+}
+
+/** 코스 섹션 위쪽: 출처 링크 */
+export function LinkFields({ form }: { form: CourseForm }) {
+  return (
+    <div className="grid gap-4 sm:grid-cols-3">
+      {(
+        [
+          ["official_site_url", "코스 안내 페이지", "https://...", "주최 측의 이 코스 정보 페이지"],
+          ["strava_url", "Strava URL", "https://www.strava.com/...", null],
+          ["ride_with_gps_url", "RideWithGPS URL", "https://ridewithgps.com/...", null],
+        ] as const
+      ).map(([name, label, placeholder, description]) => (
+        <FormField
+          key={name}
+          control={form.control}
+          name={name}
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{label}</FormLabel>
+              <FormControl>
+                <Input
+                  type="url"
+                  placeholder={placeholder}
+                  className={PLACEHOLDER}
+                  {...field}
+                  value={field.value ?? ""}
+                />
+              </FormControl>
+              {description ? <FormDescription>{description}</FormDescription> : null}
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** 코스 섹션: GPX, 거리, 획득고도 */
+export function RouteFields({ form }: { form: CourseForm }) {
+  const [uploading, setUploading] = useState(false);
+  const [measuring, setMeasuring] = useState(false);
+  const gpxUrl = useWatch({ control: form.control, name: "gpx_blob_url" });
+
+  /** 이 GPX로 거리와 획득고도를 채운다(저장은 따로) */
+  async function measureFromGpx() {
+    if (!gpxUrl) return;
+    setMeasuring(true);
+    try {
+      const res = await fetch(gpxUrl);
+      if (!res.ok) throw new Error(String(res.status));
+      const built = buildProfileSeries(await res.text());
+      if (!built) throw new Error("GPX 점이 부족합니다");
+      const km = Math.round(built.sampled.totalKm * 10) / 10;
+      const gain = Math.round(built.gainM);
+      form.setValue("distance", km, { shouldDirty: true });
+      form.setValue("elevation", gain, { shouldDirty: true });
+      toast.success(`GPX 기준 ${km}km, ${gain}m로 채웠습니다. 획득고도는 실제보다 낮게 나올 수 있습니다.`);
+    } catch (err) {
+      console.error(err);
+      toast.error("GPX를 읽지 못했습니다.");
+    } finally {
+      setMeasuring(false);
+    }
+  }
+
+  async function upload(file: File) {
+    setUploading(true);
+    try {
+      const fd = new FormData();
+      fd.set("file", file);
+      const res = await fetch("/api/courses/gpx-upload", { method: "POST", body: fd });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error ?? "업로드 실패");
+      }
+      const { url } = await res.json();
+      form.setValue("gpx_blob_url", url, { shouldDirty: true });
+      toast.success("GPX를 올렸습니다. 저장해야 반영됩니다.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "업로드 실패");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[1fr_auto_auto]">
+      <div className="space-y-2">
+        <FormLabel>GPX 파일</FormLabel>
+        <div className="flex min-h-9 flex-wrap items-center gap-2">
+          {gpxUrl ? (
+            <>
+              <a
+                href={gpxUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="max-w-[16rem] truncate text-sm text-primary underline-offset-2 hover:underline"
+              >
+                {decodeURIComponent(gpxUrl.split("/").pop() ?? "GPX")}
+              </a>
+              <Button type="button" variant="outline" size="sm" disabled={measuring} onClick={measureFromGpx}>
+                <Ruler className="mr-1 h-4 w-4" />
+                {measuring ? "읽는 중…" : "GPX 기준으로 거리·고도 채우기"}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => form.setValue("gpx_blob_url", "", { shouldDirty: true })}
+              >
+                GPX 빼기
+              </Button>
+            </>
+          ) : (
+            <span className="text-sm text-muted-foreground">GPX 없음</span>
+          )}
+        </div>
+        <Input
+          type="file"
+          aria-label="GPX 파일 올리기"
+          className="max-w-sm"
+          accept=".gpx,application/gpx+xml,application/xml,text/xml"
+          disabled={uploading}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (f) void upload(f);
+          }}
+        />
+        <p className="text-xs text-muted-foreground">
+          GPX가 있으면 공개 페이지에 고도 프로필과 네이버맵 경로가 나옵니다.
+        </p>
+      </div>
+      <div className="w-full lg:w-36">
+        <NumberField form={form} name="distance" label="거리 (km) *" step={0.1} />
+      </div>
+      <div className="w-full lg:w-36">
+        <NumberField form={form} name="elevation" label="획득고도 (m) *" />
+      </div>
+    </div>
+  );
+}
