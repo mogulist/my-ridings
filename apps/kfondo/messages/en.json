@@ -368,8 +368,6 @@
       "category": "Cat {v0}",
       "grade": "grade {v0}",
       "clearSelection": "Clear selection",
-      "cancelledPlanned": "{v0} cancelled · planned course",
-      "infoHint": "Tap a climb or point below to see it here",
       "title": "{v0} course",
       "courseAria": "Course",
       "yearAria": "Year",

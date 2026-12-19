@@ -491,7 +491,9 @@ export function CoursePage({
       </span>
     ) : null;
 
-  const infoLine = (
+  // 아무것도 고르지 않았으면 그리지 않는다(빈 줄로 자리를 차지하지 않음)
+  const infoLine =
+    scrub == null && !selected ? null : (
     <div className="flex min-h-11 items-center gap-2 py-1 text-sm kf-num" aria-live="polite">
       {scrub != null && profile ? (
         <>
@@ -514,11 +516,7 @@ export function CoursePage({
             <X className="size-4" />
           </button>
         </>
-      ) : (
-        <span className="text-muted-foreground">
-          {yearInfo.cancelled ? t("cancelledPlanned", { v0: selectedYear }) : t("infoHint")}
-        </span>
-      )}
+      ) : null}
     </div>
   );
 
@@ -678,7 +676,6 @@ export function CoursePage({
                   className="absolute inset-x-0 bottom-full h-[var(--kf-header-h)] bg-background md:hidden"
                 />
               ) : null}
-              <div className="hidden md:block">{infoLine}</div>
               {view !== "profile" ? (
                 <div ref={mapBox} className={view === "both" && !isDesktop ? "pb-1" : undefined}>
                   {map}
@@ -708,6 +705,8 @@ export function CoursePage({
                   />
                 </div>
               ) : null}
+              {/* 데스크톱: 고르거나 짚었을 때만 프로필 바로 아래에 보여 준다. 휴대폰은 위쪽 캡슐 */}
+              {infoLine ? <div className="hidden md:block">{infoLine}</div> : null}
               <div className="flex items-center justify-between gap-2 pt-1">
                 {view !== "map" ? <GradeLegend /> : <span />}
                 <div
@@ -741,12 +740,6 @@ export function CoursePage({
               </div>
             </div>
 
-            {/* 휴대폰: 아무것도 고르지 않았을 때만 안내 문구(고정하지 않음) */}
-            {scrub == null && !selected ? (
-              <p className="pt-2 text-xs text-muted-foreground md:hidden">
-                {yearInfo.cancelled ? t("cancelledPlanned", { v0: selectedYear }) : t("infoHint")}
-              </p>
-            ) : null}
             {/* 휴대폰: 고른 것은 버튼 사이 캡슐에 */}
             <div
               aria-live="polite"

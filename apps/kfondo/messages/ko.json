@@ -368,8 +368,6 @@
       "category": "{v0}급",
       "grade": "경사 {v0}",
       "clearSelection": "선택 해제",
-      "cancelledPlanned": "{v0} 취소 · 계획됐던 코스",
-      "infoHint": "아래 오르막이나 지점을 누르면 여기에 표시돼요",
       "title": "{v0} 코스",
       "courseAria": "종목",
       "yearAria": "연도",
