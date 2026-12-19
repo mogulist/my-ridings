@@ -1,7 +1,12 @@
+---
+name: kfondo-add-new-records
+description: K-Fondo에 이미 등록된 대회의 기록을 수집·정제·배포한다. 크롤링(SPTC·SmartChip·RaceResult·Marazone)으로 preliminary JSON 생성, 코스 이름 맞추기, sorted-msec 생성, Blob과 에디션 URL 배포, KOM 기록까지. "대회 기록 추가", "기록 수집", "기록 반영", "크롤링" 같은 요청에 쓴다.
+---
+
 # 새 대회 기록 추가
 
 K-Fondo에 이미 등록된 대회의 기록을 수집·정제·배포하는 작업을 안내합니다.
-에디션·코스 신규 생성은 이 커맨드 범위 밖입니다 (`docs/events/supabase-prep.md` 참고).
+에디션·코스 신규 생성은 이 스킬 범위 밖입니다 (`docs/events/supabase-prep.md` 참고).
 
 ## 시작 시 사용자에게 물어볼 것
 
