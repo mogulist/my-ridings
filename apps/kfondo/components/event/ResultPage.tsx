@@ -4,6 +4,7 @@ import { ChevronRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@/i18n/navigation";
+import { UpLink } from "./UpLink";
 import { formatPct } from "@/lib/event/format";
 import type { EventCourse, EventEdition, TrendCell } from "@/lib/event/load-event-data";
 import { buildCourseRecords, loadSorted, rankOf, resolveKomKey } from "@/lib/event/records";
@@ -153,7 +154,8 @@ export function ResultPage({
 
   return (
     <main className="mx-auto w-full max-w-2xl px-4 pt-3 pb-28">
-      {/* 1. 순위 카드: 위에는 아무것도 두지 않는다 */}
+      <UpLink href={eventPath(eventId)}>{eventName}</UpLink>
+      {/* 1. 순위 카드: 휴대폰에서는 위에 아무것도 두지 않는다 */}
       <RankCard {...card} points={mine?.pts ?? null} myMs={myMs} />
 
       <div className="mt-4 space-y-10">

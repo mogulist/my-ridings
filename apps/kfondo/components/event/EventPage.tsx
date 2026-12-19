@@ -15,6 +15,7 @@ import { expandYears } from "@/lib/event/dev-fake";
 import { DevStateSwitch, useDevMany, useDevState } from "./DevStateSwitch";
 import { SingleYearTable, TrendChart } from "./TrendChart";
 import { ScrollRow } from "./ScrollRow";
+import { UpLink } from "./UpLink";
 import { ReactionBar, ReactionSummary, useReactions } from "./Reactions";
 import { useFmt } from "./use-fmt";
 import { LanguageSuggestion } from "@/components/language-suggestion";
@@ -38,6 +39,7 @@ function Section({ id, title, aside, children }: { id: string; title: string; as
 export function EventPage({ data: realData }: { data: EventData }) {
   // 개발용 가짜 데이터(세 번째 종목·2016년부터 연도)
   const t = useTranslations("eventUi.event");
+  const tn = useTranslations("nav");
   const fmt = useFmt();
   const [many, setMany] = useDevMany();
   const data = useMemo(() => (many ? expandYears(realData) : realData), [many, realData]);
@@ -174,6 +176,7 @@ export function EventPage({ data: realData }: { data: EventData }) {
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 pt-4 pb-28">
+      <UpLink href="/">{tn("listShort")}</UpLink>
       <LanguageSuggestion className="mb-2" />
       <div className="space-y-8">
         {/* 1. 요약 */}

@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, GripHorizontal, Info, MapIcon, Mountain, Rows2 } from "lucide-react";
+import { ChevronRight, GripHorizontal, Info, MapIcon, Mountain, Rows2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -16,6 +16,7 @@ import { FAKE_COURSE, fakeOlderYears } from "@/lib/event/dev-fake";
 import { DevStateSwitch, useDevMany, useDevState } from "./DevStateSwitch";
 import { ElevationProfile } from "./ElevationProfile";
 import { PointIcon } from "./PointIcon";
+import { UpLink } from "./UpLink";
 import { GradeLegend } from "./GradeLegend";
 import { CourseMap } from "./CourseMap";
 import { ScrollRow } from "./ScrollRow";
@@ -473,13 +474,7 @@ export function CoursePage({
     <main className="mx-auto w-full max-w-6xl px-4 pb-28">
       {/* 제목: 스크롤하면 올라간다. "‹ 대회명"은 데스크톱에서만(휴대폰은 위쪽 뒤로 버튼) */}
       <div className="space-y-2 pt-3 pb-1">
-        <Link
-          href={eventPath(eventId)}
-          className="-ml-1 hidden h-9 items-center md:inline-flex gap-0.5 text-sm text-muted-foreground hover:text-foreground"
-        >
-          <ChevronLeft className="size-4" aria-hidden />
-          {eventName}
-        </Link>
+        <UpLink href={eventPath(eventId)}>{eventName}</UpLink>
         <h1 id="page-title" className="text-2xl font-bold tracking-tight">
           {t("title", { v0: course.name })}
         </h1>

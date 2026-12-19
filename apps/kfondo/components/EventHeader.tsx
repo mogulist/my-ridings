@@ -126,10 +126,18 @@ export function EventHeader({ eventTitle, eventId, page, width }: EventHeaderPro
           <Link href="/" aria-label={t("home")} className={`group -ml-1 flex size-10 shrink-0 items-center justify-center rounded-md ${focusRing}`}>
             <LogoMark className="size-7" />
           </Link>
+          {/* 페이지 제목이 보이는 동안은 대회명을 숨겨 같은 이름이 두 번 보이지 않게 한다(휴대폰 캡슐과 같은 규칙) */}
           {page === "event" ? (
-            <p className="min-w-0 truncate text-sm font-semibold">{eventTitle}</p>
+            <p className={`min-w-0 truncate text-sm font-semibold transition-opacity duration-200 motion-reduce:transition-none ${titleHidden ? "opacity-100" : "invisible opacity-0"}`}>
+              {eventTitle}
+            </p>
           ) : (
-            <Link href={eventPath(eventId)} className={`min-w-0 truncate rounded-sm text-sm font-semibold hover:text-emerald-600 dark:hover:text-emerald-400 ${focusRing}`}>
+            <Link
+              href={eventPath(eventId)}
+              className={`min-w-0 truncate rounded-sm text-sm font-semibold transition-opacity duration-200 hover:text-emerald-600 motion-reduce:transition-none dark:hover:text-emerald-400 ${focusRing} ${
+                titleHidden ? "opacity-100" : "invisible opacity-0"
+              }`}
+            >
               {eventTitle}
             </Link>
           )}
