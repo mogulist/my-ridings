@@ -153,7 +153,7 @@ export function ResultPage({
   const yearsState = devYears !== "normal" ? devYears : other.state.kind === "ready" ? (other.state.rows.length ? "normal" : "empty") : other.state.kind;
 
   return (
-    <main className="mx-auto w-full max-w-2xl px-4 pt-3 pb-28">
+    <main className="mx-auto w-full max-w-3xl px-4 pt-3 pb-28">
       <UpLink href={eventPath(eventId)}>{eventName}</UpLink>
       {/* 1. 순위 카드: 휴대폰에서는 위에 아무것도 두지 않는다 */}
       <RankCard {...card} points={mine?.pts ?? null} myMs={myMs} />
