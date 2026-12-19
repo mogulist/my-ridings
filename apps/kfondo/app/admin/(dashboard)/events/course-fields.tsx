@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useWatch, type UseFormReturn } from "react-hook-form";
 import { z } from "zod";
-import { FileCheck, Ruler, X } from "lucide-react";
+import { ExternalLink, FileCheck, Ruler, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   FormControl,
@@ -165,6 +165,24 @@ export function BasicFields({ form }: { form: CourseForm }) {
   );
 }
 
+/** 입력한 주소를 새 탭으로 열어 확인하는 작은 버튼. http(s) 주소가 아니면 누를 수 없다 */
+function OpenUrlButton({ url, label }: { url: string; label: string }) {
+  const trimmed = url.trim();
+  const valid = /^https?:\/\/\S+$/i.test(trimmed);
+  return (
+    <button
+      type="button"
+      aria-label={`${label} 새 탭으로 열기`}
+      title={valid ? "새 탭으로 열기" : "주소를 입력하면 열 수 있습니다"}
+      disabled={!valid}
+      onClick={() => window.open(trimmed, "_blank", "noopener,noreferrer")}
+      className="inline-flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
+    >
+      <ExternalLink className="h-3.5 w-3.5" />
+    </button>
+  );
+}
+
 /** 코스 섹션 위쪽: 출처 링크 */
 export function LinkFields({ form }: { form: CourseForm }) {
   return (
@@ -182,7 +200,10 @@ export function LinkFields({ form }: { form: CourseForm }) {
           name={name}
           render={({ field }) => (
             <FormItem>
-              <FormLabel>{label}</FormLabel>
+              <div className="flex items-center gap-1">
+                <FormLabel>{label}</FormLabel>
+                <OpenUrlButton url={field.value ?? ""} label={label} />
+              </div>
               <FormControl>
                 <Input
                   type="url"
