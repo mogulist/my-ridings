@@ -26,6 +26,14 @@ export function EventDetailContent({ event }: EventDetailContentProps) {
       ? (tabFromUrl as (typeof VALID_TABS)[number])
       : "basic";
   const [activeTab, setActiveTab] = useState<string>(initialTab);
+  // 고른 탭을 주소의 ?tab=에 남겨 새로고침해도 그 탭이 열리게 한다(서버 요청 없이 주소만 바꾼다)
+  const changeTab = (tab: string) => {
+    setActiveTab(tab);
+    const url = new URL(window.location.href);
+    if (tab === "basic") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", tab);
+    window.history.replaceState(window.history.state, "", url);
+  };
   const [isBasicInfoEditing, setIsBasicInfoEditing] = useState(false);
 
   const createdStr = formatDateTime(event.created_at);
@@ -49,7 +57,7 @@ export function EventDetailContent({ event }: EventDetailContentProps) {
 
       <div className="border-b border-border" />
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="mt-4">
+      <Tabs value={activeTab} onValueChange={changeTab} className="mt-4">
         <div className="flex flex-wrap items-center justify-between gap-4 pb-4">
           <TabsList className="grid w-full max-w-md grid-cols-3">
             <TabsTrigger
