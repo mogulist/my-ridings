@@ -1,4 +1,4 @@
-import type { CourseSupplyStationRow } from "@/lib/database.types";
+import type { CoursePointRow } from "@/lib/database.types";
 import {
   copyAsDrafts,
   emptyDraft,
@@ -10,15 +10,16 @@ import {
   toDraft,
   validateDrafts,
 } from "./supply-stations";
-import type { CourseWithSupplies, EventEditionWithCourses } from "./types";
+import type { CourseWithPoints, EventEditionWithCourses } from "./types";
 
-const row = (over: Partial<CourseSupplyStationRow>): CourseSupplyStationRow => ({
+const row = (over: Partial<CoursePointRow>): CoursePointRow => ({
   id: "s1",
   course_id: "c1",
+  kind: "aid",
   name: "보급소",
   name_en: null,
   km: 40,
-  kind: "snack",
+  aid_kind: "snack",
   cutoff: null,
   note: null,
   note_en: null,
@@ -28,25 +29,25 @@ const row = (over: Partial<CourseSupplyStationRow>): CourseSupplyStationRow => (
   ...over,
 });
 
-const course = (over: Partial<CourseWithSupplies>): CourseWithSupplies =>
+const course = (over: Partial<CourseWithPoints>): CourseWithPoints =>
   ({
     id: "c1",
     edition_id: "e1",
     course_type: "granfondo",
     name: "그란폰도",
     distance: 200,
-    course_supply_stations: [],
+    course_points: [],
     ...over,
-  }) as CourseWithSupplies;
+  }) as CourseWithPoints;
 
-const edition = (year: number, courses: CourseWithSupplies[]) =>
+const edition = (year: number, courses: CourseWithPoints[]) =>
   ({ id: `e${year}`, year, courses }) as unknown as EventEditionWithCourses;
 
 describe("validateDrafts", () => {
-  it("이름·km가 비면 오류", () => {
+  it("km가 비면 오류, 지명은 비어도 된다(번호는 자동)", () => {
     const d = emptyDraft();
     const issues = validateDrafts([d], 200);
-    expect(issues.map((i) => i.field).sort()).toEqual(["km", "name"]);
+    expect(issues.map((i) => i.field)).toEqual(["km"]);
     expect(issues.every((i) => !i.warning)).toBe(true);
   });
 
@@ -74,9 +75,9 @@ describe("planSave", () => {
     const added = { ...emptyDraft(), name: "새 보급소", km: "12.34", cutoff: "" };
     const { upserts, deleteIds } = planSave("c1", [kept, added], existing, () => "new-id");
     expect(deleteIds).toEqual(["a"]);
-    expect(upserts.map((u) => [u.id, u.km, u.name, u.cutoff])).toEqual([
-      ["new-id", 12.3, "새 보급소", null],
-      ["b", 95, "바뀐 이름", null],
+    expect(upserts.map((u) => [u.id, u.kind, u.km, u.name, u.aid_kind, u.cutoff])).toEqual([
+      ["new-id", "aid", 12.3, "새 보급소", "snack", null],
+      ["b", "aid", 95, "바뀐 이름", "snack", null],
     ]);
   });
 });
@@ -85,8 +86,8 @@ describe("findPreviousSupplies", () => {
   it("가장 가까운 이전 해 중 보급소가 있는 같은 코스 타입", () => {
     const editions = [
       edition(2026, [course({ id: "c26" })]),
-      edition(2025, [course({ id: "c25", course_supply_stations: [] })]),
-      edition(2024, [course({ id: "c24", course_supply_stations: [row({ km: 90 }), row({ id: "s2", km: 30 })] })]),
+      edition(2025, [course({ id: "c25", course_points: [] })]),
+      edition(2024, [course({ id: "c24", course_points: [row({ km: 90 }), row({ id: "s2", km: 30 })] })]),
     ];
     const found = findPreviousSupplies(editions, 2026, editions[0].courses[0]);
     expect(found?.year).toBe(2024);

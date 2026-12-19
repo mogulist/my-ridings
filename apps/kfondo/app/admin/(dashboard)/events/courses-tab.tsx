@@ -28,7 +28,11 @@ import { revalidateHomePage, revalidateEventPage } from "@/app/actions/revalidat
 import { toast } from "sonner";
 import { CourseFormDialog } from "./course-form-dialog";
 import { SupplyStationsDialog } from "./supply-stations-dialog";
-import type { CourseWithSupplies, EventEditionWithCourses } from "./types";
+import { aidPoints } from "./supply-stations";
+
+const pointCount = (c: CourseWithPoints | null) =>
+  (c?.course_points?.length ?? 0) + (c?.course_segments?.length ?? 0);
+import type { CourseWithPoints, EventEditionWithCourses } from "./types";
 import type { CourseRow } from "@/lib/database.types";
 
 type CoursesTabProps = {
@@ -40,10 +44,10 @@ export function CoursesTab({ eventSlug, editions }: CoursesTabProps) {
   const router = useRouter();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingCourse, setEditingCourse] = useState<CourseRow | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<CourseWithSupplies | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<CourseWithPoints | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [supplyTarget, setSupplyTarget] = useState<{
-    course: CourseWithSupplies;
+    course: CourseWithPoints;
     year: number;
   } | null>(null);
 
@@ -153,7 +157,7 @@ export function CoursesTab({ eventSlug, editions }: CoursesTabProps) {
                             aria-label={`${edition.year}년 ${course.name} 보급소 편집`}
                           >
                             <GlassWater className="mr-1 h-4 w-4" />
-                            {course.course_supply_stations?.length ?? 0}곳
+                            {aidPoints(course).length}곳
                           </Button>
                         </TableCell>
                         <TableCell>
@@ -220,8 +224,8 @@ export function CoursesTab({ eventSlug, editions }: CoursesTabProps) {
             <AlertDialogTitle>코스 삭제</AlertDialogTitle>
             <AlertDialogDescription>
               이 코스를 삭제하시겠습니까?
-              {deleteTarget?.course_supply_stations?.length
-                ? ` 보급소 ${deleteTarget.course_supply_stations.length}곳도 함께 삭제됩니다.`
+              {pointCount(deleteTarget) > 0
+                ? ` 코스 지점·구간 ${pointCount(deleteTarget)}개도 함께 삭제됩니다.`
                 : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>

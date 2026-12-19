@@ -189,6 +189,7 @@
       "cutoff": "컷오프 {v0}",
       "fake": "예시",
       "gradeLegend": "경사 범례",
+      "aidNumber": "{v0}보급소",
       "supplyKind": {
         "water": "물",
         "snack": "간식",

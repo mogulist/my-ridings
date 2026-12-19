@@ -189,6 +189,7 @@
       "cutoff": "cutoff {v0}",
       "fake": "Sample",
       "gradeLegend": "Grade legend",
+      "aidNumber": "Aid station {v0}",
       "supplyKind": {
         "water": "Water",
         "snack": "Snacks",

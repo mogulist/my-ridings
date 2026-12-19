@@ -4,7 +4,9 @@
 
 -- 기존 테이블 삭제 (초기화)
 DROP TABLE IF EXISTS records; -- Phase 3에서 제거됨
-DROP TABLE IF EXISTS course_supply_stations;
+DROP TABLE IF EXISTS course_supply_stations; -- 이전 이름
+DROP TABLE IF EXISTS course_points;
+DROP TABLE IF EXISTS course_segments;
 DROP TABLE IF EXISTS courses;
 DROP TABLE IF EXISTS event_editions;
 DROP TABLE IF EXISTS events;
@@ -103,27 +105,53 @@ ALTER TABLE public.event_editions ADD COLUMN IF NOT EXISTS comment_en text;
 ALTER TABLE public.event_editions ADD COLUMN IF NOT EXISTS notice_en text;
 ALTER TABLE public.courses ADD COLUMN IF NOT EXISTS name_en text;
 
--- 5. 코스별 보급소 (위치는 km, 좌표는 화면에서 GPX로 계산)
+-- 5. 코스 지점과 구간 (위치는 km, 좌표는 화면에서 GPX로 계산)
 -- 관리자 쓰기 정책은 admin_schema.sql에 있다.
-CREATE TABLE course_supply_stations (
+CREATE TABLE course_points (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   course_id UUID NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
-  name TEXT NOT NULL CHECK (length(trim(name)) > 0),
-  name_en TEXT,
+  kind TEXT NOT NULL CHECK (kind IN ('start', 'finish', 'aid', 'cutoff', 'split', 'merge', 'toilet', 'danger', 'other')),
   km DOUBLE PRECISION NOT NULL CHECK (km >= 0),
-  kind TEXT NOT NULL CHECK (kind IN ('water', 'snack', 'meal')),
+  name TEXT CHECK (name IS NULL OR length(trim(name)) > 0), -- 지명. 보급소 번호는 화면에서 붙인다
+  name_en TEXT,
+  aid_kind TEXT CHECK (aid_kind IN ('water', 'snack', 'meal')), -- 보급소에만
   cutoff TEXT CHECK (cutoff ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'), -- 통과 제한 시각 "HH:MM"
   note TEXT,
   note_en TEXT,
   source_url TEXT, -- 주최 측 안내 출처
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT course_points_aid_kind_only_for_aid CHECK (aid_kind IS NULL OR kind = 'aid')
 );
-CREATE INDEX idx_course_supply_stations_course_km ON course_supply_stations(course_id, km);
-CREATE TRIGGER update_course_supply_stations_updated_at BEFORE UPDATE ON course_supply_stations FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-ALTER TABLE course_supply_stations ENABLE ROW LEVEL SECURITY;
-CREATE POLICY "Allow public read access on course_supply_stations" ON course_supply_stations FOR SELECT USING (true);
+CREATE INDEX idx_course_points_course_km ON course_points(course_id, km);
+CREATE TRIGGER update_course_points_updated_at BEFORE UPDATE ON course_points FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+ALTER TABLE course_points ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Allow public read access on course_points" ON course_points FOR SELECT USING (true);
+
+CREATE TABLE course_segments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  course_id UUID NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('kom', 'timing', 'other')),
+  from_km DOUBLE PRECISION NOT NULL CHECK (from_km >= 0),
+  to_km DOUBLE PRECISION NOT NULL,
+  name TEXT CHECK (name IS NULL OR length(trim(name)) > 0),
+  name_en TEXT,
+  note TEXT,
+  note_en TEXT,
+  source_url TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT course_segments_range CHECK (to_km > from_km)
+);
+CREATE INDEX idx_course_segments_course_from ON course_segments(course_id, from_km);
+CREATE TRIGGER update_course_segments_updated_at BEFORE UPDATE ON course_segments FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+ALTER TABLE course_segments ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Allow public read access on course_segments" ON course_segments FOR SELECT USING (true);
+
 -- 테이블 권한: anon은 공개 읽기, authenticated는 관리자 화면(실제 쓰기는 RLS의 is_admin()으로 제한)
-REVOKE ALL ON course_supply_stations FROM anon, authenticated;
-GRANT SELECT ON course_supply_stations TO anon;
-GRANT SELECT, INSERT, UPDATE, DELETE ON course_supply_stations TO authenticated;
+REVOKE ALL ON course_points FROM anon, authenticated;
+GRANT SELECT ON course_points TO anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON course_points TO authenticated;
+REVOKE ALL ON course_segments FROM anon, authenticated;
+GRANT SELECT ON course_segments TO anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON course_segments TO authenticated;

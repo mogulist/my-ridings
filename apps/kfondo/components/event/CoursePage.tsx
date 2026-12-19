@@ -149,9 +149,16 @@ export function CoursePage({
       ...profile.summits.map((s) => ({ km: s.km, name: s.name, eleM: s.eleM, kind: t("summit"), fake: s.isFake })),
       ...profile.supplies.map((s) => ({
         km: s.km,
-        name: s.name,
+        name: [tp("aidNumber", { v0: s.number }), s.name].filter(Boolean).join(" · "),
         eleM: eleAt(s.km),
-        kind: `${t("supply")} · ${tp(`supplyKind.${s.kind}`)}${s.cutoff ? ` · ${tp("cutoff", { v0: s.cutoff })}` : ""}${s.note ? ` · ${s.note}` : ""}`,
+        kind: [
+          t("supply"),
+          s.kind ? tp(`supplyKind.${s.kind}`) : null,
+          s.cutoff ? tp("cutoff", { v0: s.cutoff }) : null,
+          s.note ?? null,
+        ]
+          .filter(Boolean)
+          .join(" · "),
         fake: s.isFake,
       })),
       { km: profile.totalKm, name: t("finish"), eleM: profile.ele[profile.ele.length - 1], kind: "", fake: false },

@@ -22,9 +22,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { createClient } from "@/lib/supabase/client";
-import type { SupplyKind } from "@/lib/database.types";
+import type { AidKind } from "@/lib/database.types";
 import {
   SUPPLY_KIND_LABELS,
+  aidPoints,
   copyAsDrafts,
   emptyDraft,
   findPreviousSupplies,
@@ -37,14 +38,14 @@ import {
   type SupplyDraft,
 } from "./supply-stations";
 import { SupplyProfile } from "./supply-profile";
-import type { CourseWithSupplies, EventEditionWithCourses } from "./types";
+import type { CourseWithPoints, EventEditionWithCourses } from "./types";
 
 type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   editions: EventEditionWithCourses[];
   /** 편집할 코스와 그 코스의 연도 */
-  target: { course: CourseWithSupplies; year: number } | null;
+  target: { course: CourseWithPoints; year: number } | null;
   onSaved: () => Promise<void> | void;
 };
 
@@ -81,13 +82,13 @@ function SupplyEditor({
   onClose,
   onSaved,
 }: {
-  course: CourseWithSupplies;
+  course: CourseWithPoints;
   year: number;
   editions: EventEditionWithCourses[];
   onClose: () => void;
   onSaved: () => Promise<void> | void;
 }) {
-  const existing = useMemo(() => course.course_supply_stations ?? [], [course]);
+  const existing = useMemo(() => aidPoints(course), [course]);
   const [drafts, setDrafts] = useState<SupplyDraft[]>(() =>
     sortByKm(existing).map(toDraft),
   );
@@ -167,13 +168,13 @@ function SupplyEditor({
       const { upserts, deleteIds } = planSave(course.id, drafts, existing);
       if (upserts.length > 0) {
         const { error } = await supabase
-          .from("course_supply_stations")
+          .from("course_points")
           .upsert(upserts as never, { onConflict: "id" });
         if (error) throw error;
       }
       if (deleteIds.length > 0) {
         const { error } = await supabase
-          .from("course_supply_stations")
+          .from("course_points")
           .delete()
           .in("id", deleteIds);
         if (error) throw error;
@@ -196,7 +197,7 @@ function SupplyEditor({
           보급소 · {year}년 {course.name}
         </DialogTitle>
         <DialogDescription>
-          주최 측 안내의 km를 그대로 입력합니다. 코스 거리 {course.distance}km.
+          주최 측 안내의 km를 그대로 입력합니다. 1보급소 같은 번호는 km 순서로 자동으로 붙습니다. 코스 거리 {course.distance}km.
           저장하면 km 순으로 정렬됩니다.
         </DialogDescription>
       </DialogHeader>
@@ -267,11 +268,11 @@ function SupplyEditor({
                       aria-label={`${i + 1}번 보급소 km`}
                     />
                   </Field>
-                  <Field label="이름 *" issue={nameIssue}>
+                  <Field label="지명" issue={nameIssue}>
                     <Input
                       value={d.name}
                       autoFocus={d.key === focusKey}
-                      placeholder="예: 구룡령 보급소"
+                      placeholder="예: 안동호 보트 선착장"
                       className={PLACEHOLDER}
                       onChange={(e) => update(d.key, { name: e.target.value })}
                     />
@@ -280,14 +281,14 @@ function SupplyEditor({
                     <Select
                       value={d.kind}
                       onValueChange={(v) =>
-                        update(d.key, { kind: v as SupplyKind })
+                        update(d.key, { kind: v as AidKind })
                       }
                     >
                       <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {(Object.keys(SUPPLY_KIND_LABELS) as SupplyKind[]).map(
+                        {(Object.keys(SUPPLY_KIND_LABELS) as AidKind[]).map(
                           (k) => (
                             <SelectItem key={k} value={k}>
                               {SUPPLY_KIND_LABELS[k]}
@@ -332,7 +333,7 @@ function SupplyEditor({
                     <Input
                       lang="en"
                       value={d.name_en}
-                      placeholder="예: Guryongnyeong aid station"
+                      placeholder="예: Andong Lake boat dock"
                       className={PLACEHOLDER}
                       onChange={(e) =>
                         update(d.key, { name_en: e.target.value })

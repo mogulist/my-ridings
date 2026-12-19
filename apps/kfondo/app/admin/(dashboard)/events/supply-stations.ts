@@ -1,7 +1,7 @@
-import type { CourseSupplyStationRow, SupplyKind } from "@/lib/database.types";
-import type { CourseWithSupplies, EventEditionWithCourses } from "./types";
+import type { AidKind, CoursePointRow } from "@/lib/database.types";
+import type { CourseWithPoints, EventEditionWithCourses } from "./types";
 
-export const SUPPLY_KIND_LABELS: Record<SupplyKind, string> = {
+export const SUPPLY_KIND_LABELS: Record<AidKind, string> = {
   water: "물",
   snack: "간식",
   meal: "식사",
@@ -18,7 +18,8 @@ export type SupplyDraft = {
   name: string;
   name_en: string;
   km: string;
-  kind: SupplyKind;
+  /** 보급소 종류(aid_kind) */
+  kind: AidKind;
   cutoff: string;
   note: string;
   note_en: string;
@@ -50,14 +51,14 @@ export function emptyDraft(): SupplyDraft {
   };
 }
 
-export function toDraft(row: CourseSupplyStationRow): SupplyDraft {
+export function toDraft(row: CoursePointRow): SupplyDraft {
   return {
     key: row.id,
     id: row.id,
-    name: row.name,
+    name: row.name ?? "",
     name_en: row.name_en ?? "",
     km: String(row.km),
-    kind: row.kind,
+    kind: row.aid_kind ?? "snack",
     cutoff: row.cutoff ?? "",
     note: row.note ?? "",
     note_en: row.note_en ?? "",
@@ -80,7 +81,6 @@ export function validateDrafts(drafts: SupplyDraft[], courseKm: number): SupplyI
   const issues: SupplyIssue[] = [];
   const seen = new Map<number, string>();
   for (const d of drafts) {
-    if (!d.name.trim()) issues.push({ key: d.key, field: "name", message: "이름을 입력하세요" });
     const km = parseKm(d.km);
     if (km == null || km < 0) {
       issues.push({ key: d.key, field: "km", message: "0 이상의 km를 입력하세요" });
@@ -116,16 +116,17 @@ const orNull = (v: string) => v.trim() || null;
 export function planSave(
   courseId: string,
   drafts: SupplyDraft[],
-  existing: CourseSupplyStationRow[],
+  existing: CoursePointRow[],
   makeId: () => string = () => crypto.randomUUID(),
 ) {
   const upserts = drafts.map((d) => ({
     id: d.id ?? makeId(),
     course_id: courseId,
-    name: d.name.trim(),
+    kind: "aid" as const,
+    name: orNull(d.name),
     name_en: orNull(d.name_en),
     km: Math.round(Number(d.km) * 10) / 10,
-    kind: d.kind,
+    aid_kind: d.kind,
     cutoff: orNull(d.cutoff),
     note: orNull(d.note),
     note_en: orNull(d.note_en),
@@ -143,23 +144,28 @@ export function planSave(
 export function findPreviousSupplies(
   editions: EventEditionWithCourses[],
   year: number,
-  course: CourseWithSupplies,
-): { year: number; rows: CourseSupplyStationRow[] } | null {
+  course: CourseWithPoints,
+): { year: number; rows: CoursePointRow[] } | null {
   const earlier = editions.filter((e) => e.year < year).sort((a, b) => b.year - a.year);
   for (const ed of earlier) {
-    const rows = sameCourse(ed.courses, course)?.course_supply_stations ?? [];
+    const rows = aidPoints(sameCourse(ed.courses, course));
     if (rows.length > 0) return { year: ed.year, rows: sortByKm(rows) };
   }
   return null;
 }
 
 /** 이전 연도 보급소를 새 줄로 복사한다(id 없이) */
-export function copyAsDrafts(rows: CourseSupplyStationRow[]): SupplyDraft[] {
+export function copyAsDrafts(rows: CoursePointRow[]): SupplyDraft[] {
   return rows.map((r) => ({ ...toDraft(r), key: newKey(), id: undefined }));
 }
 
+/** 코스의 보급소 지점만 */
+export function aidPoints(course: CourseWithPoints | undefined): CoursePointRow[] {
+  return (course?.course_points ?? []).filter((p) => p.kind === "aid");
+}
+
 /** 같은 코스 찾기: 코스 타입이 같은 것, 없으면 이름이 같은 것 */
-function sameCourse(courses: CourseWithSupplies[], course: CourseWithSupplies) {
+function sameCourse(courses: CourseWithPoints[], course: CourseWithPoints) {
   return (
     courses.find((c) => c.course_type.trim() === course.course_type.trim()) ??
     courses.find((c) => c.name.trim() === course.name.trim())
@@ -173,7 +179,7 @@ function sameCourse(courses: CourseWithSupplies[], course: CourseWithSupplies) {
 export function findProfileGpx(
   editions: EventEditionWithCourses[],
   year: number,
-  course: CourseWithSupplies,
+  course: CourseWithPoints,
 ): { year: number; url: string } | null {
   if (course.gpx_blob_url) return { year, url: course.gpx_blob_url };
   const others = editions.filter((e) => e.year !== year);

@@ -130,6 +130,9 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact 
 
   const si = scrubIndex;
   const supplyOpen = profile.supplies.find((s) => s.id === openSupply);
+  // "1보급소 · 안동호 보트 선착장". 지명이 없으면 번호만
+  const supplyLabel = (s: CourseProfile["supplies"][number]) =>
+    [t("aidNumber", { v0: s.number }), s.name].filter(Boolean).join(" · ");
 
   return (
     <div ref={wrapRef} className="w-full">
@@ -305,7 +308,7 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact 
                   fill="transparent"
                   className="cursor-pointer"
                   role="button"
-                  aria-label={`${s.name} ${s.km}km`}
+                  aria-label={`${supplyLabel(s)} ${s.km}km`}
                   onPointerDown={(e) => {
                     e.stopPropagation();
                     setOpenSupply(open ? null : s.id);
@@ -336,12 +339,16 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, compact 
       {/* 누른 보급소 이름: 프로필 바로 아래 한 줄 */}
       {supplyOpen ? (
         <p className="flex items-center gap-2 text-sm kf-num" role="status">
-          <span className="font-semibold">{supplyOpen.name}</span>
+          <span className="font-semibold">{supplyLabel(supplyOpen)}</span>
           <span>{supplyOpen.km}km</span>
           <span className="text-muted-foreground">
-            {t(`supplyKind.${supplyOpen.kind}`)}
-            {supplyOpen.cutoff ? ` · ${t("cutoff", { v0: supplyOpen.cutoff })}` : ""}
-            {supplyOpen.note ? ` · ${supplyOpen.note}` : ""}
+            {[
+              supplyOpen.kind ? t(`supplyKind.${supplyOpen.kind}`) : null,
+              supplyOpen.cutoff ? t("cutoff", { v0: supplyOpen.cutoff }) : null,
+              supplyOpen.note ?? null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </span>
           {supplyOpen.isFake ? <span className="kf-fake-tag">{t("fake")}</span> : null}
         </p>

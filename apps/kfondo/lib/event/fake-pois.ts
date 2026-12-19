@@ -19,7 +19,8 @@ export type SupplyKind = "water" | "snack" | "meal";
 
 export type FakeSupply = {
   id: string;
-  name: string;
+  number: number;
+  name?: string;
   km: number;
   kind: SupplyKind;
   /** 컷오프 시각 "HH:MM" */
@@ -56,7 +57,7 @@ export function makeFakePois(climbs: Climb[], totalKm: number, year: number, lat
   const shiftKm = age * 4;
   const supplies: FakeSupply[] = kinds.map((kind, i) => ({
     id: `fake-supply-${year}-${i + 1}`,
-    name: `예시 보급소 ${i + 1}`,
+    number: i + 1,
     km: Math.min(Math.round(totalKm) - 2, Math.round((totalKm * (i + 1)) / (count + 1)) + (i % 2 === 0 ? shiftKm : -shiftKm)),
     kind,
     cutoff: cutoffs[i],

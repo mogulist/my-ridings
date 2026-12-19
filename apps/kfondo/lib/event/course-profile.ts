@@ -1,5 +1,5 @@
 import { addCumulativeDistance, parseGpxToPoints, type GpxPoint } from "@/lib/gpx";
-import type { Event, SupplyStation } from "@/lib/types";
+import type { CoursePoint, Event } from "@/lib/types";
 import { makeFakePois, type FakeSummit } from "./fake-pois";
 
 /** 고도 프로필을 그릴 때 쓰는 간격(km). 100m마다 한 점 */
@@ -21,12 +21,15 @@ export type Climb = {
   category: ClimbCategory;
 };
 
-/** 프로필에 그리는 보급소. 이름과 메모는 이미 화면 언어로 바뀌어 있다 */
+/** 프로필에 그리는 보급소. 지명과 메모는 이미 화면 언어로 바뀌어 있다 */
 export type ProfileSupply = {
   id: string;
-  name: string;
+  /** km 순서 번호. 화면에서 "1보급소"처럼 붙인다 */
+  number: number;
+  /** 지명(없을 수 있다) */
+  name?: string;
   km: number;
-  kind: SupplyStation["kind"];
+  kind?: CoursePoint["aidKind"];
   cutoff?: string;
   note?: string;
   isFake: boolean;
@@ -228,19 +231,19 @@ export function pickCourseGpx(event: Event, courseId: string, year?: number) {
  * GPX가 다른 해 것이면 길이가 조금 다를 수 있어 km를 코스 끝으로 맞춘다.
  */
 export function pickSupplies(event: Event, courseId: string, year: number, totalKm: number) {
-  const rows = event.yearDetails[year]?.courses.find((c) => c.id === courseId)?.supplies ?? [];
-  if (rows.length === 0) return { supplies: [] as ProfileSupply[], supplyYear: null };
-  const supplies: ProfileSupply[] = rows
-    .map((s) => ({
-      id: s.id,
-      name: s.name,
-      km: round(Math.min(Math.max(s.km, 0), totalKm), 1),
-      kind: s.kind,
-      cutoff: s.cutoff,
-      note: s.note,
-      isFake: false,
-    }))
-    .sort((a, b) => a.km - b.km);
+  const points = event.yearDetails[year]?.courses.find((c) => c.id === courseId)?.points ?? [];
+  const aids = points.filter((p) => p.kind === "aid").sort((a, b) => a.km - b.km);
+  if (aids.length === 0) return { supplies: [] as ProfileSupply[], supplyYear: null };
+  const supplies: ProfileSupply[] = aids.map((p, i) => ({
+    id: p.id,
+    number: i + 1,
+    name: p.name,
+    km: round(Math.min(Math.max(p.km, 0), totalKm), 1),
+    kind: p.aidKind,
+    cutoff: p.cutoff,
+    note: p.note,
+    isFake: false,
+  }));
   return { supplies, supplyYear: year };
 }
 
