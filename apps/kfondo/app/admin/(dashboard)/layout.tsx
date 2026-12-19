@@ -1,23 +1,8 @@
 import { getAdminSession } from "@/lib/admin-session";
 import { AdminSessionRefresh } from "@/components/admin-session-refresh";
 import { redirect } from "next/navigation";
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
-  SidebarHeader,
-  SidebarInset,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarProvider,
-  SidebarRail,
-  SidebarTrigger,
-} from "@/components/ui/sidebar";
-import { Calendar, LayoutDashboard, Settings, LogOut } from "lucide-react";
-import Link from "next/link";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { AppSidebar } from "./app-sidebar";
 
 export default async function AdminLayout({
   children,
@@ -65,70 +50,5 @@ export default async function AdminLayout({
         </div>
       </SidebarInset>
     </SidebarProvider>
-  );
-}
-
-function AppSidebar() {
-  return (
-    <Sidebar collapsible="icon">
-      <SidebarHeader className="h-14 flex items-center justify-center border-b px-2">
-        {/* <SidebarTrigger /> */}
-        <span className="font-bold text-lg">KFondo</span>
-      </SidebarHeader>
-      <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel>Application</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild>
-                  <Link href="/admin">
-                    <LayoutDashboard />
-                    <span>Dashboard</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild>
-                  <Link href="/admin/events">
-                    <Calendar />
-                    <span>Events</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-
-        <SidebarGroup>
-          <SidebarGroupLabel>System</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild>
-                  <a href="#">
-                    <Settings />
-                    <span>Settings</span>
-                  </a>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <form
-                  action="/admin/auth/signout"
-                  method="post"
-                  className="w-full"
-                >
-                  <SidebarMenuButton type="submit">
-                    <LogOut />
-                    <span>Sign out</span>
-                  </SidebarMenuButton>
-                </form>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-      </SidebarContent>
-      <SidebarRail />
-    </Sidebar>
   );
 }
