@@ -239,7 +239,11 @@
       "noData": "연도별 인원 자료가 없습니다.",
       "summary": "{v0}년부터 {v1}년까지의 신청·출발·완주 인원. 가장 최근 기록이 있는 {v2}년 완주자는 {v3, number}명입니다.",
       "course": "종목",
-      "singleYearNote": "{v0}년 자료만 있어요. 두 해 이상 쌓이면 연도별 비교가 보여요."
+      "singleYearNote": "{v0}년 자료만 있어요. 두 해 이상 쌓이면 연도별 비교가 보여요.",
+      "komShort": "KOM {v0, number}명",
+      "noCourse": "종목 없음",
+      "komOnlyRow": "KOM 구간 기록만 공개 · KOM 기록 {v0, number}명",
+      "noCourseRow": "이 해에는 이 종목이 없었어요"
     },
     "nearby": {
       "title": "내 기록 앞뒤",
@@ -304,7 +308,8 @@
       "finished": "완주 {v0, number}명",
       "komRecorded": "KOM 기록 {v0, number}명",
       "summaryKom": "{v0} 기록자 {v1, number}명, 가장 많은 사람이 {v2}~{v3}분 사이에 들어왔습니다.",
-      "noteKom": "이 해는 공식 자료가 KOM 구간 기록만 있어 KOM 기록을 점으로 보여 줘요. 이름·배번은 보여 주지 않아요.",
+      "komReason": "{v0}년은 공식 자료가 KOM 구간 기록만 공개돼, 완주 시간 대신 KOM 구간 기록을 보여 줘요. 출발·완주 인원은 알 수 없어요.",
+      "noteKom": "이름·배번은 보여 주지 않아요.",
       "cancelledYear": "{v0} 취소",
       "noRecords": "기록 없음",
       "dnf": "미완주 {v0, number}명",

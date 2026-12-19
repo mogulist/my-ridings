@@ -130,6 +130,18 @@ export function TrendChart({ cells, color }: Props) {
                   <text x={x(i)} y={H - bottom + 30} textAnchor="middle" className="fill-muted-foreground text-[10px] font-semibold">
                     {t("cancelled")}
                   </text>
+                ) : c.komRiders != null ? (
+                  <text x={x(i)} y={H - bottom + 30} textAnchor="middle" className="fill-muted-foreground text-[10px] kf-num">
+                    {t("komShort", { v0: c.komRiders })}
+                  </text>
+                ) : c.noCourse ? (
+                  <text x={x(i)} y={H - bottom + 30} textAnchor="middle" className="fill-muted-foreground text-[10px]">
+                    {t("noCourse")}
+                  </text>
+                ) : c.courseName ? (
+                  <text x={x(i)} y={H - bottom + 30} textAnchor="middle" className="fill-muted-foreground text-[10px]">
+                    {c.courseName}
+                  </text>
                 ) : c.registered == null || c.starters == null ? (
                   <text x={x(i)} y={H - bottom + 30} textAnchor="middle" className="fill-muted-foreground text-[10px]">
                     {c.starters == null ? t("noRecords") : t("noRegistered")}
@@ -160,9 +172,26 @@ export function TrendChart({ cells, color }: Props) {
               const none = <span className="text-muted-foreground">{t("none")}</span>;
               const cancelled = <span className="font-semibold text-muted-foreground">{t("cancelled")}</span>;
               const cell = (v: number | null) => (c.cancelled ? cancelled : v == null ? none : v.toLocaleString());
+              const yearCell = (
+                <td className="py-2">
+                  {c.year}
+                  {c.courseName ? <span className="ml-1.5 text-xs text-muted-foreground">{c.courseName}</span> : null}
+                </td>
+              );
+              // KOM만 공개된 해·종목이 없던 해는 칸을 합쳐 이유를 적는다
+              if (!c.cancelled && (c.komRiders != null || c.noCourse)) {
+                return (
+                  <tr key={c.year}>
+                    {yearCell}
+                    <td colSpan={4} className="py-2 text-right text-muted-foreground">
+                      {c.komRiders != null ? t("komOnlyRow", { v0: c.komRiders }) : t("noCourseRow")}
+                    </td>
+                  </tr>
+                );
+              }
               return (
                 <tr key={c.year}>
-                  <td className="py-2">{c.year}</td>
+                  {yearCell}
                   <td className="py-2 text-right">{c.registered == null ? none : c.registered.toLocaleString()}</td>
                   <td className="py-2 text-right">{cell(c.starters)}</td>
                   <td className="py-2 text-right">{cell(c.finishers)}</td>

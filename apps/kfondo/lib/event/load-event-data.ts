@@ -1,4 +1,5 @@
 import { getEventParticipantTrend } from "@/lib/participants";
+import { tryFetchParticipantRecordsFromBlob } from "@/lib/participant-records-blob";
 import type { Event, EventYearDetail } from "@/lib/types";
 import { hasOnlyKomRecords } from "@/lib/record-scope";
 import { loadCourseProfile } from "./course-profile";
@@ -40,6 +41,12 @@ export type TrendCell = {
   dnf: number | null;
   /** 이 연도에 이 코스가 취소됨 */
   cancelled: boolean;
+  /** KOM 구간 기록만 공개된 해: 출발·완주는 알 수 없고 KOM 기록자 수만 안다 */
+  komRiders?: number | null;
+  /** 이 해에는 이 종목이 열리지 않았다 */
+  noCourse?: boolean;
+  /** 이 해 종목 이름이 시리즈 이름과 다를 때(예: 우중폰도) */
+  courseName?: string;
 };
 
 export type EventData = {
@@ -99,7 +106,8 @@ export async function loadEventData(
       .sort((a, b) => a.year - b.year)
       .map((row) => {
         const edition = editions.find((e) => e.year === row.year);
-        const hasCourse = edition?.courses.some((c) => c.id === course.id) ?? false;
+        const yearCourse = edition?.courses.find((c) => c.id === course.id);
+        const hasCourse = Boolean(yearCourse);
         const cancelled =
           edition?.status === "cancelled" ||
           (edition?.status === "completed" && row.participants === 0 && Boolean(edition.notice));
@@ -111,8 +119,41 @@ export async function loadEventData(
           finishers: cancelled || noRecords ? null : row.participants - row.dnf,
           dnf: cancelled || noRecords ? null : row.dnf,
           cancelled,
+          noCourse: !hasCourse,
+          courseName: yearCourse && yearCourse.name !== course.name ? yearCourse.name : undefined,
         };
       });
+  }
+
+  // KOM 구간 기록만 공개된 해는 위 집계에서 빠진다. 종목별 KOM 기록자 수만 세어 한 칸으로 넣는다
+  if (opts.trend !== false) {
+    const norm = (s: string) => s.replace(/\s+/g, "").toLowerCase();
+    await Promise.all(
+      editions
+        .filter((e) => e.komOnly)
+        .map(async (e) => {
+          const url = event.yearDetails[e.year]?.komRecordsBlobUrl?.trim();
+          const rows = url ? await tryFetchParticipantRecordsFromBlob(url, event.id, e.year) : null;
+          if (!rows) return;
+          for (const c of e.courses) {
+            const want = norm(`${c.sortedKey}(kom)`);
+            const n = rows.filter(
+              (r) => norm(String(r.Event ?? "")) === want && !["DNS", "DNF", "INVALID"].includes(String(r.Status ?? "")),
+            ).length;
+            if (n === 0) continue;
+            (trend[c.id] ??= []).push({
+              year: e.year,
+              registered: null,
+              starters: null,
+              finishers: null,
+              dnf: null,
+              cancelled: false,
+              komRiders: n,
+            });
+          }
+        }),
+    );
+    for (const cells of Object.values(trend)) cells.sort((a, b) => a.year - b.year);
   }
 
   const allIds = [...new Set(editions.flatMap((e) => e.courses.map((c) => c.id)))];

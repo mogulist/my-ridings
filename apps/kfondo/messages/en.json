@@ -239,7 +239,11 @@
       "noData": "No yearly rider counts yet.",
       "summary": "Registered, started and finished riders from {v0} to {v1}. In {v2}, the latest year with results, {v3, number} riders finished.",
       "course": "Course",
-      "singleYearNote": "Only {v0} data so far. A year-by-year comparison appears once there are two years."
+      "singleYearNote": "Only {v0} data so far. A year-by-year comparison appears once there are two years.",
+      "komShort": "KOM {v0, number}",
+      "noCourse": "Not held",
+      "komOnlyRow": "Only KOM segment results published · {v0, number} KOM times",
+      "noCourseRow": "This course was not held this year"
     },
     "nearby": {
       "title": "Riders around my time",
@@ -304,7 +308,8 @@
       "finished": "{v0, number} finished",
       "komRecorded": "{v0, number} KOM times",
       "summaryKom": "{v0}: {v1, number} riders, most finished between {v2} and {v3} minutes.",
-      "noteKom": "Only KOM segment results were published this year, so the dots show KOM times. Names and bib numbers are not shown.",
+      "komReason": "Only KOM segment results were officially published for {v0}, so this shows KOM times instead of finish times. Starter and finisher counts are unknown.",
+      "noteKom": "Names and bib numbers are not shown.",
       "cancelledYear": "{v0} cancelled",
       "noRecords": "No results",
       "dnf": "{v0, number} DNF",

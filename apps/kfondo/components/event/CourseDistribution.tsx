@@ -1,5 +1,6 @@
 "use client";
 
+import { Info } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 import { peakHour, peakMinutes } from "@/lib/event/dot-histogram";
@@ -163,6 +164,12 @@ export function CourseDistribution({
 
   return (
     <figure className={`space-y-2 transition-opacity ${stale ? "opacity-50" : ""}`} aria-busy={stale}>
+      {kom ? (
+        <p className="flex items-start gap-2 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
+          <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {t("komReason", { v0: edition.year })}
+        </p>
+      ) : null}
       <DotHistogram
         legend={<GenderLegend hasUnknown={hasUnknown} />}
         rows={visibleRows}
