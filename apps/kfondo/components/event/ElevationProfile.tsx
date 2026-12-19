@@ -467,6 +467,15 @@ export function ElevationProfile({ profile, scrubIndex, onScrub, range, pointKm,
                 className="fill-background stroke-foreground"
                 strokeWidth={2}
               />
+              {/* 짚은 곳의 값: 차트 위쪽 띠에 그려 주변 레이아웃이 움직이지 않게 한다 */}
+              <text
+                x={geom.x(profile.km[si]) + (geom.x(profile.km[si]) > width / 2 ? -6 : 6)}
+                y={TOP - 10}
+                textAnchor={geom.x(profile.km[si]) > width / 2 ? "end" : "start"}
+                className="fill-foreground text-[11px] font-semibold kf-num"
+              >
+                {formatKm(profile.km[si])} · {formatM(profile.ele[si])} · {formatGrade(profile.grade[si])}
+              </text>
             </g>
           ) : null}
         </svg>

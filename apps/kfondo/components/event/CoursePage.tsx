@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, GripHorizontal, Info, MapIcon, Mountain, Rows2, Spline, Timer, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, GripHorizontal, Info, MapIcon, Mountain, Rows2, Spline, Timer } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -465,49 +465,6 @@ export function CoursePage({
     />
   ) : null;
 
-  // 휴대폰: 고른 것·짚은 곳은 위쪽 버튼 사이 캡슐에 한 줄로 보여 고정 영역 높이를 아낀다
-  const capsuleLine =
-    scrub != null && profile ? (
-      <span className="truncate">
-        <span className="font-semibold">{formatKm(profile.km[scrub])}</span> · {formatM(profile.ele[scrub])} ·{" "}
-        {t("grade", { v0: formatGrade(profile.grade[scrub]) })}
-      </span>
-    ) : selected ? (
-      <span className="truncate">
-        <span className="font-semibold">{selected.title}</span>{" "}
-        <span className="text-xs opacity-80">{selected.detail}</span>
-      </span>
-    ) : null;
-
-  // 아무것도 고르지 않았으면 그리지 않는다(빈 줄로 자리를 차지하지 않음)
-  const infoLine =
-    scrub == null && !selected ? null : (
-    <div className="flex min-h-11 items-center gap-2 py-1 text-sm kf-num" aria-live="polite">
-      {scrub != null && profile ? (
-        <>
-          <span className="font-semibold">{formatKm(profile.km[scrub])}</span>
-          <span>{formatM(profile.ele[scrub])}</span>
-          <span>{t("grade", { v0: formatGrade(profile.grade[scrub]) })}</span>
-        </>
-      ) : selected ? (
-        <>
-          <span className="min-w-0 flex-1 leading-tight">
-            <span className="block font-semibold">{selected.title}</span>
-            <span className="block text-xs text-muted-foreground">{selected.detail}</span>
-          </span>
-          <button
-            type="button"
-            onClick={() => setSelected(null)}
-            className="-mr-2 flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
-            aria-label={t("clearSelection")}
-          >
-            <X className="size-4" />
-          </button>
-        </>
-      ) : null}
-    </div>
-  );
-
   return (
     <main className="mx-auto w-full max-w-6xl px-4 pb-28">
       {/* 제목: 스크롤하면 올라간다. "‹ 대회명"은 데스크톱에서만(휴대폰은 위쪽 뒤로 버튼) */}
@@ -693,8 +650,6 @@ export function CoursePage({
                   />
                 </div>
               ) : null}
-              {/* 데스크톱: 고르거나 짚었을 때만 프로필 바로 아래에 보여 준다. 휴대폰은 위쪽 캡슐 */}
-              {infoLine ? <div className="hidden md:block">{infoLine}</div> : null}
               <div className="flex items-center justify-between gap-2 pt-1">
                 {view !== "map" ? <GradeLegend /> : <span />}
                 <div
@@ -726,31 +681,6 @@ export function CoursePage({
                   ))}
                 </div>
               </div>
-            </div>
-
-            {/* 휴대폰: 고른 것은 버튼 사이 캡슐에 */}
-            <div
-              aria-live="polite"
-              className="pointer-events-none fixed inset-x-[60px] z-[51] flex justify-center md:hidden"
-              style={{ top: "calc(env(safe-area-inset-top, 0px) + 8px)" }}
-            >
-              {capsuleLine ? (
-                <div className="kf-glass pointer-events-auto flex h-10 max-w-full items-center gap-1 rounded-full pl-4 pr-1 text-sm kf-num">
-                  {capsuleLine}
-                  {selected && scrub == null ? (
-                    <button
-                      type="button"
-                      onClick={() => setSelected(null)}
-                      aria-label={t("clearSelection")}
-                      className="flex size-8 shrink-0 items-center justify-center rounded-full hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:hover:bg-white/10 dark:focus-visible:ring-emerald-400"
-                    >
-                      <X className="size-4" aria-hidden />
-                    </button>
-                  ) : (
-                    <span className="w-3" />
-                  )}
-                </div>
-              ) : null}
             </div>
 
             <div className="space-y-3 pt-3">
