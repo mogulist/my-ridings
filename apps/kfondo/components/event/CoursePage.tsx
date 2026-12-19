@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, GripHorizontal, Info, MapIcon, Mountain, Rows2, Spline, Timer } from "lucide-react";
+import { ChevronLeft, ChevronRight, GripHorizontal, Info, MapIcon, Mountain, Rows2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -289,7 +289,8 @@ export function CoursePage({
   const isDesktop = useIsDesktop();
   // 고르기 전에는 중요 지점을 먼저 보여 주고, 지점 정보가 없으면 오르막을 보여 준다
   const [noteOpen, setNoteOpen] = useState(false);
-  const [pickedTab, setTab] = useState<"climbs" | "stops" | null>(null);
+  const [pickedTab, setTab] = useState<"climbs" | "stops" | "kom" | null>(null);
+  const [climbNoteOpen, setClimbNoteOpen] = useState(false);
   const [selected, setSelected] = useState<Selection | null>(null);
   const [scrub, setScrub] = useState<number | null>(null);
   const [view, setView] = useViewMode(isDesktop);
@@ -379,7 +380,10 @@ export function CoursePage({
     });
   }, [profile, tp, tk]);
 
-  const tab = pickedTab ?? (stops.length > 0 ? "stops" : "climbs");
+  // 공개 화면에는 KOM만 보여 준다(계측 구간은 쓰지 않는다)
+  const komSegments = useMemo(() => (profile ? profile.segments.filter((g) => g.kind === "kom") : []), [profile]);
+  const tabIds = ["stops", "climbs", ...(komSegments.length > 0 ? ["kom"] : [])] as ("stops" | "climbs" | "kom")[];
+  const tab = pickedTab && tabIds.includes(pickedTab) ? pickedTab : stops.length > 0 ? "stops" : "climbs";
 
   // 지도 표시: GPX 처음·끝의 출발·도착(직접 넣은 것이 있으면 그것), 보급소, 다른 지점, 구간 색칠
   const mapMarkers = useMemo<MapMarker[]>(() => {
@@ -695,11 +699,12 @@ export function CoursePage({
                 <FakeDataNotice>{t("fakeNotice")}</FakeDataNotice>
               ) : null}
 
-              <div role="tablist" aria-label={t("listAria")} className="grid grid-cols-2 rounded-md bg-muted p-1">
+              <div role="tablist" aria-label={t("listAria")} className={`grid rounded-md bg-muted p-1 ${komSegments.length > 0 ? "grid-cols-3" : "grid-cols-2"}`}>
                 {(
                   [
                     ["stops", t("stopsTab", { v0: stops.length })],
                     ["climbs", t("climbsTab", { v0: profile.climbs.length })],
+                    ...(komSegments.length > 0 ? [["kom", t("komTab", { v0: komSegments.length })] as const] : []),
                   ] as const
                 ).map(([id, label]) => (
                   <button
@@ -717,13 +722,10 @@ export function CoursePage({
                 ))}
               </div>
 
-              {tab === "climbs" ? (
-                <div role="tabpanel" id="panel-climbs" aria-labelledby="tab-climbs" className="space-y-2">
-                  {profile.segments.length > 0 ? (
-                    <div className="space-y-2 pb-2">
-                      <h2 className="text-sm font-semibold">{t("segmentsTitle")}</h2>
+              {tab === "kom" ? (
+                <div role="tabpanel" id="panel-kom" aria-labelledby="tab-kom" className="space-y-2">
                       <ul className="divide-y rounded-lg border kf-num">
-                        {profile.segments.map((g) => {
+                        {komSegments.map((g) => {
                           const key = `segment-${g.id}`;
                           const sel = selected?.key === key;
                           const kindLabel = tk(`segmentKind.${g.kind}`);
@@ -753,13 +755,7 @@ export function CoursePage({
                                   className="flex h-6 items-center justify-center rounded text-xs font-semibold text-white"
                                   style={{ background: SEGMENT_COLOR[g.kind] }}
                                 >
-                                  {g.kind === "kom" ? (
-                                    "KOM"
-                                  ) : g.kind === "timing" ? (
-                                    <Timer className="size-3.5" aria-hidden />
-                                  ) : (
-                                    <Spline className="size-3.5" aria-hidden />
-                                  )}
+                                  KOM
                                 </span>
                                 <span className="min-w-0">
                                   <span className="block font-semibold">{g.name || kindLabel}</span>
@@ -779,9 +775,22 @@ export function CoursePage({
                           );
                         })}
                       </ul>
-                    </div>
-                  ) : null}
-                  <p className="text-xs text-muted-foreground">{t("climbNote")}</p>
+                </div>
+              ) : tab === "climbs" ? (
+                <div role="tabpanel" id="panel-climbs" aria-labelledby="tab-climbs" className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-semibold">{t("climbListTitle")}</h2>
+                    <button
+                      type="button"
+                      onClick={() => setClimbNoteOpen((v) => !v)}
+                      aria-expanded={climbNoteOpen}
+                      aria-label={t("climbNoteAria")}
+                      className="-my-1.5 -mr-2 flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
+                    >
+                      <Info className="size-4" aria-hidden />
+                    </button>
+                  </div>
+                  {climbNoteOpen ? <p className="text-xs text-muted-foreground">{t("climbNote")}</p> : null}
                   {profile.climbs.length === 0 ? (
                     <p className="text-sm text-muted-foreground">{t("noClimbs")}</p>
                   ) : (
@@ -836,7 +845,6 @@ export function CoursePage({
                 </div>
               ) : (
                 <div role="tabpanel" id="panel-stops" aria-labelledby="tab-stops" className="space-y-2">
-                  <p className="text-xs text-muted-foreground">{t("stopsNote")}</p>
                   {stops.length === 0 ? (
                     <p className="text-sm text-muted-foreground">{t("noStops")}</p>
                   ) : (
