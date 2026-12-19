@@ -262,18 +262,6 @@ export function NaverMap({
   }, [isMapLoaded, focusPosition]);
 
   useEffect(() => {
-    if (!isMapLoaded || !window.naver?.maps || !mapInstanceRef.current || !focusPosition) return;
-    const map = mapInstanceRef.current;
-    const target = new window.naver.maps.LatLng(focusPosition[0], focusPosition[1]);
-    const zoom = Math.max(map.getZoom?.() ?? FOCUS_MIN_ZOOM, FOCUS_MIN_ZOOM);
-    if (map.morph) map.morph(target, zoom);
-    else {
-      map.setCenter(target);
-      map.setZoom(zoom);
-    }
-  }, [isMapLoaded, focusPosition]);
-
-  useEffect(() => {
     if (!isMapLoaded || !window.naver?.maps || !mapInstanceRef.current) return;
     const prev = highlightPathRef.current as {
       setMap: (m: null) => void;
