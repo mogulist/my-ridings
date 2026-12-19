@@ -42,6 +42,8 @@ export type NaverMapInstance = {
   setZoom: (level: number) => void;
   getCenter: () => NaverLatLng;
   setCenter: (center: unknown) => void;
+  /** 가까우면 부드럽게 이동하며 확대 수준까지 바꾼다 */
+  morph?: (coord: unknown, zoom?: number) => void;
 };
 
 export type NaverLatLngBounds = {

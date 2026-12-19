@@ -200,6 +200,8 @@ export function mountCallouts(
   map: any,
   items: MapCallout[],
   route: [number, number][] = [],
+  /** 지도 오른쪽 끝에서 알약을 비워 둘 폭(px). 지도 위 단추 줄이 가리지 않게 한다 */
+  reserveRight: () => number = () => 0,
 ): () => void {
   const order = items
     .map((c, i) => ({ c, i }))
@@ -238,7 +240,12 @@ export function mountCallouts(
     const center = map.getCenter?.();
     if (size && center) {
       const c = proj.fromCoordToOffset(center);
-      viewport = { x: c.x - size.width / 2, y: c.y - size.height / 2, w: size.width, h: size.height };
+      viewport = {
+        x: c.x - size.width / 2,
+        y: c.y - size.height / 2,
+        w: Math.max(40, size.width - reserveRight()),
+        h: size.height,
+      };
     }
     const offsets = layoutCallouts(anchors, { route: routePx, viewport });
     for (const { c, marker } of markers) {
