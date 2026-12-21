@@ -373,8 +373,9 @@ export function EventPage({ data: realData }: { data: EventData }) {
           </section>
         ) : null}
 
-        {/* 5. 완주 분포: 모든 종목을 한 번에, 종목마다 한 줄 */}
-        {!isUpcoming && distEdition ? (
+        {/* 5. 완주 분포: 모든 종목을 한 번에, 종목마다 한 줄.
+            최신 에디션이 예정이어도 지난 해 기록(recordYears)이 있으면 보여준다. 기록이 없으면 distEdition이 비어 숨는다 */}
+        {distEdition ? (
           <Section
             id="s-dist"
             title={distKom ? t("distTitleKom") : t("distTitle")}
