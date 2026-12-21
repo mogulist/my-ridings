@@ -98,7 +98,10 @@ export function splitUpcomingCarousels(events: EventData[]): UpcomingCarousel[] 
     monthMap.set(month, list);
   }
 
-  const sortedMonths = [...monthMap.keys()].sort((a, b) => a - b);
+  // 해를 넘기는 경우(12월 → 다음 해 3월)에도 시간 순서를 지키도록 달 번호가 아니라 가장 이른 날짜로 정렬한다
+  const earliestTime = (month: number) =>
+    Math.min(...monthMap.get(month)!.map((e) => dayjs(e.date.replace(/\./g, "-")).valueOf()));
+  const sortedMonths = [...monthMap.keys()].sort((a, b) => earliestTime(a) - earliestTime(b));
   const carousels: UpcomingCarousel[] = [];
 
   for (const month of sortedMonths) {
@@ -134,7 +137,6 @@ export function splitUpcomingCarousels(events: EventData[]): UpcomingCarousel[] 
 // Server-side event filtering logic (no search - client filters)
 export async function getFilteredEvents(locale: Locale = "ko"): Promise<HomePageFilteredData> {
   const events = await getAllEvents(locale);
-  const currentYear = dayjs().year();
   const today = dayjs();
 
   // 에디션/코스가 모두 삭제된 이벤트(years 없음 또는 yearDetails 없음) 제외
@@ -167,50 +169,35 @@ export async function getFilteredEvents(locale: Locale = "ko"): Promise<HomePage
     const normalizedDate = latestDetail.date.replace(/\./g, "-");
     const eventDate = dayjs(normalizedDate);
 
-    // Check if it's this year
-    if (latestYear === currentYear) {
-      if (latestDetail.status === "cancelled" || latestDetail.status === "not_collected") {
-        otherEventsTemp.push(event);
-        return;
-      }
-      const daysSince = today.startOf("day").diff(eventDate.startOf("day"), "day");
-      const hasRecords = yearDetailHasPublishedRecords(latestDetail);
+    // 해가 바뀌는 시기에는 다음 해 대회도 다가오는 대회이므로 연도로 거르지 않고 날짜로만 나눈다
+    if (latestDetail.status === "cancelled" || latestDetail.status === "not_collected") {
+      otherEventsTemp.push(event);
+      return;
+    }
+    const daysSince = today.startOf("day").diff(eventDate.startOf("day"), "day");
+    const hasRecords = yearDetailHasPublishedRecords(latestDetail);
 
-      if (hasRecords && daysSince >= 0 && daysSince <= RECENT_WITH_RECORD_DAYS) {
-        recentEvents.push(event);
-        return;
-      }
+    if (hasRecords && daysSince >= 0 && daysSince <= RECENT_WITH_RECORD_DAYS) {
+      recentEvents.push(event);
+      return;
+    }
 
-      if (!hasRecords && daysSince <= UPCOMING_WITHOUT_RECORD_DAYS) {
-        upcomingEvents.push(event);
-        return;
-      }
+    if (!hasRecords && daysSince <= UPCOMING_WITHOUT_RECORD_DAYS) {
+      upcomingEvents.push(event);
+      return;
     }
 
     // Default to other
     otherEventsTemp.push(event);
   });
 
-  // Sort groups with safer date access
-  recentEvents.sort((a, b) => {
-    const aYear = a.yearDetails[currentYear] ? currentYear : Math.max(...a.years);
-    const bYear = b.yearDetails[currentYear] ? currentYear : Math.max(...b.years);
-    const aDateStr = a.yearDetails[aYear].date.replace(/\./g, "-");
-    const bDateStr = b.yearDetails[bYear].date.replace(/\./g, "-");
-    const aDate = dayjs(aDateStr);
-    const bDate = dayjs(bDateStr);
-    return bDate.valueOf() - aDate.valueOf();
-  });
-
-  upcomingEvents.sort((a, b) => {
-    const aYear = a.yearDetails[currentYear] ? currentYear : Math.max(...a.years);
-    const bYear = b.yearDetails[currentYear] ? currentYear : Math.max(...b.years);
-    const aDateStr = a.yearDetails[aYear].date.replace(/\./g, "-");
-    const bDateStr = b.yearDetails[bYear].date.replace(/\./g, "-");
-    const aDate = dayjs(aDateStr);
-    const bDate = dayjs(bDateStr);
-    return aDate.valueOf() - bDate.valueOf();
-  });
+  // 분류와 같은 기준(최신 에디션)으로 정렬한다
+  const latestEditionTime = (event: Event) => {
+    const latestYear = Math.max(...event.years);
+    return dayjs(event.yearDetails[latestYear].date.replace(/\./g, "-")).valueOf();
+  };
+  recentEvents.sort((a, b) => latestEditionTime(b) - latestEditionTime(a));
+  upcomingEvents.sort((a, b) => latestEditionTime(a) - latestEditionTime(b));
 
   const recentData = await Promise.all(
     recentEvents.map(async (e) => {

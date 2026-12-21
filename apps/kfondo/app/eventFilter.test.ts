@@ -153,6 +153,52 @@ describe("getFilteredEvents", () => {
   });
 });
 
+describe("getFilteredEvents: 해가 바뀌는 시기", () => {
+  beforeEach(() => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-12-20T09:00:00+09:00"));
+    mockedGetAllEvents.mockReset();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("다음 해 대회도 다가오는 대회에 날짜 순으로 넣는다", async () => {
+    const later = createEvent({ id: "next-year-later", date: "2027.4.10", totalRegistered: 0 });
+    const sooner = createEvent({ id: "next-year-sooner", date: "2027.3.27", totalRegistered: 0 });
+    for (const event of [later, sooner]) {
+      event.years = [2027];
+      event.yearDetails[2027] = { ...event.yearDetails[2026], year: 2027, date: event.yearDetails[2026].date };
+      delete event.yearDetails[2026];
+    }
+    mockedGetAllEvents.mockResolvedValue([later, sooner]);
+
+    const result = await getFilteredEvents();
+    const upcomingIds = result.upcomingCarousels.flatMap((c) => c.events.map((e) => e.id));
+
+    expect(upcomingIds).toEqual(["next-year-sooner", "next-year-later"]);
+    expect(result.otherEvents.map((e) => e.id)).not.toContain("next-year-later");
+  });
+
+  it("지난 해 에디션이 있어도 최신 에디션(다음 해) 날짜로 분류하고 정렬한다", async () => {
+    const event = createEvent({ id: "two-editions", date: "2026.4.4", totalRegistered: 188 });
+    event.years = [2026, 2027];
+    event.yearDetails[2027] = {
+      ...event.yearDetails[2026], year: 2027, date: "2027.4.3", status: "upcoming", totalRegistered: 0,
+    };
+    const other = createEvent({ id: "earlier", date: "2027.3.27", totalRegistered: 0 });
+    other.years = [2027];
+    other.yearDetails[2027] = { ...other.yearDetails[2026], year: 2027, date: "2027.3.27" };
+    delete other.yearDetails[2026];
+    mockedGetAllEvents.mockResolvedValue([event, other]);
+
+    const result = await getFilteredEvents();
+
+    expect(result.upcomingCarousels.flatMap((c) => c.events.map((e) => e.id)))
+      .toEqual(["earlier", "two-editions"]);
+  });
+});
+
 describe("splitUpcomingCarousels", () => {
   const makeEventData = (id: string, date: string): EventData => ({
     id,
