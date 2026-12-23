@@ -1,6 +1,6 @@
 import { localizeEvent } from "@/i18n/content";
 import type { CoursePoint, CourseSegment, Event } from "@/lib/types";
-import { pickCoursePoints } from "./course-profile";
+import { buildProfileSeries, findOtherLengthGpxYear, pickCourseGpx, pickCoursePoints } from "./course-profile";
 
 const point = (over: Partial<CoursePoint>): CoursePoint => ({
   id: "p1",
@@ -84,6 +84,70 @@ describe("pickCoursePoints", () => {
     expect(supplies.map((s) => [s.name, s.note])).toEqual([
       ["Guryongnyeong", "Water only"],
       ["중평삼거리", undefined],
+    ]);
+  });
+});
+
+/** distances: 연도별 코스 거리. gpx에 넣은 연도만 파일이 있다 */
+const gpxEvent = (distances: Record<number, number>, gpx: number[]) =>
+  ({
+    id: "test",
+    years: Object.keys(distances).map(Number),
+    yearDetails: Object.fromEntries(
+      Object.entries(distances).map(([year, distance]) => [
+        year,
+        {
+          courses: [{ id: "granfondo", distance, gpxBlobUrl: gpx.includes(Number(year)) ? `/${year}.gpx` : undefined }],
+        },
+      ]),
+    ),
+  }) as unknown as Event;
+
+describe("pickCourseGpx", () => {
+  const pick = (event: Event, year?: number) => pickCourseGpx(event, "granfondo", year)?.year ?? null;
+
+  it("길이가 같은 다른 해 파일은 빌린다", () => {
+    expect(pick(gpxEvent({ 2023: 120.4, 2025: 121 }, [2023]), 2025)).toBe(2023);
+  });
+
+  it("1km 이상 다르면 빌리지 않고, 그 파일이 있는 해를 알려 준다", () => {
+    const event = gpxEvent({ 2023: 104, 2025: 121 }, [2023]);
+    expect(pick(event, 2025)).toBeNull();
+    expect(findOtherLengthGpxYear(event, "granfondo", 2025)).toBe(2023);
+    expect(pick(gpxEvent({ 2023: 94.6, 2025: 95.6 }, [2023]), 2025)).toBeNull();
+  });
+
+  it("이전 해는 길이가 다르고 다음 해가 같으면 다음 해를 쓴다", () => {
+    const event = gpxEvent({ 2023: 104, 2025: 121, 2026: 121 }, [2023, 2026]);
+    expect(pick(event, 2025)).toBe(2026);
+    expect(findOtherLengthGpxYear(event, "granfondo", 2025)).toBeNull();
+  });
+
+  it("그해 파일은 길이를 보지 않고, 연도가 없으면 가장 최근 파일", () => {
+    const event = gpxEvent({ 2023: 104, 2025: 121 }, [2023, 2025]);
+    expect(pick(event, 2023)).toBe(2023);
+    expect(pick(event)).toBe(2025);
+  });
+});
+
+/** 위도만 늘려 약 100m씩 이어지는 GPX. 고도 0인 점은 오류로 메운다 */
+const gpxText = (eles: number[], stepDeg = 0.0009) =>
+  `<gpx><trk><trkseg>${eles
+    .map((ele, i) => `<trkpt lat="${36 + i * stepDeg}" lon="128"><ele>${ele}</ele></trkpt>`)
+    .join("")}</trkseg></trk></gpx>`;
+
+describe("buildProfileSeries fixedRanges", () => {
+  it("100m로 반올림해 같은 구간은 하나로 합친다", () => {
+    // 약 10m 간격이라 두 오류 점이 같은 0.1km가 된다
+    const series = buildProfileSeries(gpxText([100, 100, 100, 100, 100, 0, 100, 0, 100, 100], 0.00009));
+    expect(series?.fixedRanges).toEqual([{ fromKm: 0.1, toKm: 0.1 }]);
+  });
+
+  it("떨어진 구간은 따로 둔다", () => {
+    const series = buildProfileSeries(gpxText([100, 0, 100, 100, 100, 100, 0, 100]));
+    expect(series?.fixedRanges).toEqual([
+      { fromKm: 0.1, toKm: 0.1 },
+      { fromKm: 0.6, toKm: 0.6 },
     ]);
   });
 });

@@ -1,5 +1,6 @@
 import { addCumulativeDistance, parseGpxToPoints, type GpxPoint } from "@/lib/gpx";
 import type { CoursePoint, CourseSegment, Event } from "@/lib/types";
+import { isSameDistance } from "./course-change";
 import { makeFakePois, type FakeSummit } from "./fake-pois";
 
 /** 고도 프로필을 그릴 때 쓰는 간격(km). 100m마다 한 점 */
@@ -8,6 +9,8 @@ const STEP_KM = 0.1;
 const CLIMB_DROP_M = 30;
 /** 이 값 이상 한 번에 바뀌면 GPX 고도 오류로 본다(100m 안에서) */
 const SPIKE_M = 40;
+/** GPX 길이가 코스 거리와 이 비율 넘게 다르면 화면에 알린다 */
+const LENGTH_MISMATCH_RATIO = 0.1;
 
 export type ClimbCategory = "HC" | "1" | "2" | "3" | "4";
 
@@ -64,6 +67,8 @@ export type CourseProfile = {
   /** 보급소·지점·구간의 기준 연도. 그해 정보가 하나도 없으면 null */
   supplyYear: number | null;
   totalKm: number;
+  /** GPX 길이가 코스 거리와 10% 넘게 다르다 */
+  lengthMismatch: boolean;
   gainM: number;
   km: number[];
   ele: number[];
@@ -140,10 +145,12 @@ function repairElevation(points: (GpxPoint & { distanceKm: number })[]) {
         ele[k] = prev >= 0 ? ele[prev] : next >= 0 ? ele[next] : 0;
       }
     }
-    fixedRanges.push({
-      fromKm: round(points[from].distanceKm, 1),
-      toKm: round(points[to].distanceKm, 1),
-    });
+    const fromKm = round(points[from].distanceKm, 1);
+    const toKm = round(points[to].distanceKm, 1);
+    // 100m로 반올림하면 겹치거나 맞닿는 구간은 하나로 합친다
+    const last = fixedRanges[fixedRanges.length - 1];
+    if (last && fromKm <= last.toKm) last.toKm = toKm;
+    else fixedRanges.push({ fromKm, toKm });
   }
   return { ele: ele as number[], fixedRanges };
 }
@@ -228,24 +235,44 @@ function findClimbs(km: number[], ele: number[]): Climb[] {
   return climbs;
 }
 
+/** 이 코스의 GPX가 있는 연도들(최신이 먼저) */
+function gpxCourses(event: Event, courseId: string) {
+  return [...event.years]
+    .sort((a, b) => b - a)
+    .flatMap((year) => {
+      const course = event.yearDetails[year]?.courses.find((c) => c.id === courseId);
+      return course?.gpxBlobUrl ? [{ year, course }] : [];
+    });
+}
+
+/** 그해, 없으면 가장 가까운 이전 연도, 그것도 없으면 가장 가까운 다음 연도. list는 최신이 먼저 */
+function nearestYear<T extends { year: number }>(list: T[], year: number) {
+  return (
+    list.find((x) => x.year === year) ??
+    list.find((x) => x.year < year) ??
+    [...list].reverse().find((x) => x.year > year) ??
+    null
+  );
+}
+
 /**
  * 코스 GPX 고르기. year가 없으면 GPX가 있는 가장 최근 연도.
- * year가 있으면 그해 파일, 없으면 가장 가까운 이전 연도, 그것도 없으면 가장 가까운 다음 연도.
+ * year가 있으면 그해 파일. 없으면 코스 거리가 같은 해 중에서 가장 가까운 이전 연도, 그다음 가장 가까운 다음 연도.
  */
 export function pickCourseGpx(event: Event, courseId: string, year?: number) {
-  const has = (y: number) => {
-    const course = event.yearDetails[y]?.courses.find((c) => c.id === courseId);
-    return course?.gpxBlobUrl ? { year: y, course } : null;
-  };
-  const desc = [...event.years].sort((a, b) => b - a);
-  if (year == null) {
-    for (const y of desc) if (has(y)) return has(y);
-    return null;
-  }
-  if (has(year)) return has(year);
-  for (const y of desc) if (y < year && has(y)) return has(y);
-  for (const y of [...desc].reverse()) if (y > year && has(y)) return has(y);
-  return null;
+  const all = gpxCourses(event, courseId);
+  if (year == null) return all[0] ?? null;
+  const distance = event.yearDetails[year]?.courses.find((c) => c.id === courseId)?.distance;
+  const usable = all.filter(
+    (g) => g.year === year || (distance != null && isSameDistance(g.course.distance, distance)),
+  );
+  return nearestYear(usable, year);
+}
+
+/** 그해에 쓸 GPX가 없지만 길이가 다른 해 파일은 있을 때 그 연도. 그해 코스 페이지로 안내한다 */
+export function findOtherLengthGpxYear(event: Event, courseId: string, year: number) {
+  if (pickCourseGpx(event, courseId, year)) return null;
+  return nearestYear(gpxCourses(event, courseId), year)?.year ?? null;
 }
 
 /**
@@ -318,6 +345,8 @@ export async function loadCourseProfile(event: Event, courseId: string, year?: n
     if (!series) return null;
     const { sampled, smoothEle, grade, gainM, fixedRanges } = series;
     const climbs = findClimbs(sampled.km, smoothEle);
+    const courseKm = event.yearDetails[requestedYear]?.courses.find((c) => c.id === courseId)?.distance;
+    const lengthMismatch = !!courseKm && Math.abs(sampled.totalKm - courseKm) > courseKm * LENGTH_MISMATCH_RATIO;
     const latestYear = Math.max(...event.years);
     // 고개 정상 데이터는 아직 없다. KFONDO_FAKE_POIS=1일 때만 화면 확인용 예시를 채운다(운영은 비움).
     // 보급소는 실제 데이터를 쓰고, 그해 보급소가 없을 때만 같은 스위치로 예시를 채운다.
@@ -336,6 +365,7 @@ export async function loadCourseProfile(event: Event, courseId: string, year?: n
       requestedYear,
       supplyYear,
       totalKm: round(sampled.totalKm, 1),
+      lengthMismatch,
       gainM: Math.round(gainM),
       km: sampled.km.map((v) => round(v, 2)),
       ele: smoothEle.map((v) => round(v, 1)),

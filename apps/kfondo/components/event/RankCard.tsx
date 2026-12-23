@@ -17,7 +17,7 @@ export type RankCardProps = {
   parsedTime: string;
   isKomScope: boolean;
   komOnly: boolean;
-  courseInfo: { name: string; distance: number; elevation: number } | undefined;
+  courseInfo: { name: string; distance: number; elevation: number | null } | undefined;
   rank: number | null;
   percentile: number | null;
   percentileByParticipants: number | null;
@@ -101,7 +101,7 @@ export function RankCard(props: RankCardProps) {
               {isKomScope ? "KOM" : t("finishBadge")}
             </Badge>
             <Badge className="bg-green-600 text-white">{courseInfo.distance}km</Badge>
-            <Badge className="bg-orange-500 text-white">↑{n(courseInfo.elevation)}m</Badge>
+            {courseInfo.elevation ? <Badge className="bg-orange-500 text-white">↑{n(courseInfo.elevation)}m</Badge> : null}
           </div>
         ) : null}
 

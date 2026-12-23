@@ -70,7 +70,7 @@ export default async function Image(props: Props) {
   const eventName = event.name || t("event.defaultName", { v0: event.location });
   const category = courseInfo?.name ?? "";
   const distance = courseInfo ? `${courseInfo.distance}km` : "";
-  const elevation = courseInfo ? `${courseInfo.elevation}m` : "";
+  const elevation = courseInfo?.elevation ? `${courseInfo.elevation}m` : "";
   const participantPct =
     percentileByParticipants != null ? percentileByParticipants.toFixed(1) : "-";
   const finisherPct = percentile != null ? percentile.toFixed(1) : "-";

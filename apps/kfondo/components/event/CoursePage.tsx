@@ -10,7 +10,7 @@ import { formatGrade, formatKm, formatM } from "@/lib/event/format";
 import { autoEnds, POINT_COLOR, SEGMENT_COLOR } from "@/lib/event/point-style";
 import type { MapMarker } from "@/components/NaverMap";
 import type { EventCourse } from "@/lib/event/load-event-data";
-import { coursePath, eventPath } from "@/lib/event/routes";
+import { coursePath, courseTabPath, eventPath } from "@/lib/event/routes";
 import { AreaEmpty, AreaError, FakeDataNotice, Skeleton } from "./AreaState";
 import { FAKE_COURSE, fakeOlderYears } from "@/lib/event/dev-fake";
 import { DevStateSwitch, useDevMany, useDevState } from "./DevStateSwitch";
@@ -32,6 +32,8 @@ type Props = {
   selectedYear: number;
   isLatest: boolean;
   profile: CourseProfile | null;
+  /** 이 해에 쓸 GPX는 없고 길이가 다른 해 파일이 있을 때 그 연도 */
+  otherGpxYear: number | null;
 };
 
 export type CourseYear = {
@@ -41,7 +43,8 @@ export type CourseYear = {
   cancelled: boolean;
   notice?: string;
   /** 바로 이전 대회 대비 코스가 바뀐 정도. 안 바뀌었으면 null */
-  changed: { fromYear: number; dKm: number; dEle: number } | null;
+  /** 상승 고도를 모르는 해가 있으면 dEle는 null */
+  changed: { fromYear: number; dKm: number; dEle: number | null } | null;
 };
 
 const signed = (v: number, fmt: (n: number) => string) => `${v >= 0 ? "+" : "-"}${fmt(Math.abs(v))}`;
@@ -256,6 +259,7 @@ export function CoursePage({
   selectedYear,
   isLatest,
   profile: realProfile,
+  otherGpxYear,
 }: Props) {
   const t = useTranslations("eventUi.course");
   const tp = useTranslations("eventUi.profile");
@@ -281,9 +285,6 @@ export function CoursePage({
     return [...realYears, ...extra];
   }, [many, realYears]);
   const yearInfo = years.find((y) => y.year === selectedYear) ?? years[0];
-  // 다른 종목으로 갈 때 같은 연도를 유지한다. 그 종목에 그해가 없으면 최신 코스로
-  const courseHref = (c: Props["courses"][number]) =>
-    coursePath(eventId, c.id, !isLatest && (!c.years || c.years.includes(selectedYear)) ? selectedYear : undefined);
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
   const { dev, setDev, stateFor, clear } = useDevState();
@@ -484,7 +485,7 @@ export function CoursePage({
             {courses.map((c) => (
               <Link
                 key={c.id}
-                href={courseHref(c)}
+                href={courseTabPath(eventId, c, selectedYear)}
                 aria-current={c.id === course.id ? "page" : undefined}
                 className={`-mb-px flex h-10 shrink-0 items-center border-b-2 px-1 text-sm whitespace-nowrap ${
                   c.id === course.id
@@ -530,11 +531,16 @@ export function CoursePage({
           {yearInfo.changed ? (
             <span>
               ·{" "}
-              {t("changedFrom", {
-                v0: yearInfo.changed.fromYear,
-                v1: signed(yearInfo.changed.dKm, (v) => formatKm(v)),
-                v2: signed(yearInfo.changed.dEle, (v) => formatM(v)),
-              })}
+              {yearInfo.changed.dEle == null
+                ? t("changedFromDistance", {
+                    v0: yearInfo.changed.fromYear,
+                    v1: signed(yearInfo.changed.dKm, (v) => formatKm(v)),
+                  })
+                : t("changedFrom", {
+                    v0: yearInfo.changed.fromYear,
+                    v1: signed(yearInfo.changed.dKm, (v) => formatKm(v)),
+                    v2: signed(yearInfo.changed.dEle, (v) => formatM(v)),
+                  })}
             </span>
           ) : null}
           {profile ? (
@@ -564,17 +570,23 @@ export function CoursePage({
         {/* 기준 연도: 그해 파일·정보가 없어 다른 해로 대신했을 때만 알린다(같은 해면 당연하므로 숨긴다) */}
         {profile &&
         (profile.gpxYear !== selectedYear ||
+          profile.lengthMismatch ||
           profile.fixedRanges.length > 0 ||
           (profile.supplyYear != null && profile.supplyYear !== selectedYear)) ? (
           <ul className="space-y-0.5 text-xs text-muted-foreground kf-num">
             {profile.gpxYear !== selectedYear ? (
               <li>{t("gpxOther", { v0: selectedYear, v1: profile.gpxYear })}</li>
             ) : null}
+            {profile.lengthMismatch ? (
+              <li>{t("gpxLength", { v0: formatKm(profile.totalKm), v1: formatKm(yearInfo.distanceKm) })}</li>
+            ) : null}
             {profile.fixedRanges.length > 0 ? (
               <li>
                 {t("gpxFixed", {
                   v0: profile.fixedRanges.length,
-                  v1: profile.fixedRanges.map((r) => `${r.fromKm}~${r.toKm}km`).join(", "),
+                  v1: profile.fixedRanges
+                    .map((r) => (r.fromKm === r.toKm ? `${r.fromKm}km` : `${r.fromKm}~${r.toKm}km`))
+                    .join(", "),
                 })}
               </li>
             ) : null}
@@ -603,6 +615,15 @@ export function CoursePage({
             v0: formatKm(yearInfo.distanceKm),
             v1: yearInfo.elevationM ? formatM(yearInfo.elevationM) : t("noInfo"),
           })}
+          {otherGpxYear != null ? (
+            <Link
+              href={coursePath(eventId, course.id, otherGpxYear === years[0].year ? undefined : otherGpxYear)}
+              className="mt-2 flex w-fit items-center gap-0.5 font-semibold text-foreground underline underline-offset-4"
+            >
+              {t("viewYearCourse", { v0: String(otherGpxYear) })}
+              <ChevronRight className="size-4" aria-hidden />
+            </Link>
+          ) : null}
         </AreaEmpty>
       ) : (
         <div>
