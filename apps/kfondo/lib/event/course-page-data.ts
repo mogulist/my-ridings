@@ -1,12 +1,9 @@
 import type { CourseYear } from "@/components/event/CoursePage";
 import type { Event } from "@/lib/types";
-import { loadCourseProfile } from "./course-profile";
+import { CHANGE_M, isSameDistance } from "./course-change";
+import { findOtherLengthGpxYear, loadCourseProfile } from "./course-profile";
 import { FAKE_COURSE } from "./dev-fake";
 import { loadEventData } from "./load-event-data";
-
-/** 거리 1km, 상승고도 50m 이상 달라지면 코스가 바뀐 것으로 본다 */
-const CHANGE_KM = 1;
-const CHANGE_M = 50;
 
 const IS_DEV = process.env.NODE_ENV === "development";
 
@@ -32,10 +29,13 @@ export async function loadCoursePageData(event: Event, requestedId: string, year
   const years: CourseYear[] = rows.map((r, i) => {
     const prev = rows[i + 1];
     const dKm = prev ? r.course.distanceKm - prev.course.distanceKm : 0;
+    // 한쪽이라도 상승 고도를 모르면 거리만으로 판단한다
     const dEle =
-      prev && r.course.elevationM != null && prev.course.elevationM != null ? r.course.elevationM - prev.course.elevationM : 0;
+      prev && r.course.elevationM != null && prev.course.elevationM != null ? r.course.elevationM - prev.course.elevationM : null;
     const changed =
-      prev && (Math.abs(dKm) >= CHANGE_KM || Math.abs(dEle) >= CHANGE_M) ? { fromYear: prev.edition.year, dKm, dEle } : null;
+      prev && (!isSameDistance(r.course.distanceKm, prev.course.distanceKm) || (dEle != null && Math.abs(dEle) >= CHANGE_M))
+        ? { fromYear: prev.edition.year, dKm, dEle }
+        : null;
     return {
       year: r.edition.year,
       distanceKm: r.course.distanceKm,
@@ -67,5 +67,6 @@ export async function loadCoursePageData(event: Event, requestedId: string, year
     selectedYear: fakeYear ?? selected.year,
     isLatest: !fakeYear && selected.year === years[0].year,
     profile,
+    otherGpxYear: profile ? null : findOtherLengthGpxYear(event, courseId, selected.year),
   };
 }

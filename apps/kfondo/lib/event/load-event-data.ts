@@ -75,7 +75,7 @@ function toEdition(detail: EventYearDetail): EventEdition {
       name: c.name,
       sortedKey: c.originalName ?? c.name,
       distanceKm: c.distance,
-      elevationM: c.elevation ?? null,
+      elevationM: c.elevation && c.elevation > 0 ? c.elevation : null,
       registered: c.registered && c.registered > 0 ? c.registered : null,
       hasKom: c.hasKom === true,
     })),

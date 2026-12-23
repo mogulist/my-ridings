@@ -80,7 +80,7 @@ export type FindByRecordData = {
   finishersFemale: number;
   totalParticipants: number;
   finishers: number;
-  courseInfo: { name: string; distance: number; elevation: number } | undefined;
+  courseInfo: { name: string; distance: number; elevation: number | null } | undefined;
   recordsAround: { msec: number; isInput: boolean }[];
   eventDate: string;
 };
@@ -174,7 +174,7 @@ export async function getFindByRecordData(
     ? {
         name: courseRow.name,
         distance: courseRow.distance,
-        elevation: courseRow.elevation ?? 0,
+        elevation: courseRow.elevation && courseRow.elevation > 0 ? courseRow.elevation : null,
       }
     : undefined;
   const eventDate = yearDetail.date || "";
