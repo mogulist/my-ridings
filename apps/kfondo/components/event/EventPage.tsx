@@ -138,7 +138,7 @@ export function EventPage({ data: realData }: { data: EventData }) {
         ...new Set(
           Object.values(data.trend).flatMap((cells) =>
             cells
-              .filter((c) => c.registered != null || c.starters != null || c.cancelled || c.komRiders != null)
+              .filter((c) => c.registered != null || c.starters != null || c.finishers != null || c.cancelled || c.komRiders != null)
               .map((c) => c.year),
           ),
         ),
