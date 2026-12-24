@@ -21,7 +21,7 @@ export type RankCardProps = {
   rank: number | null;
   percentile: number | null;
   percentileByParticipants: number | null;
-  totalParticipants: number;
+  totalParticipants: number | null;
   finishers: number;
   rankMale: number | null;
   rankFemale: number | null;
@@ -115,14 +115,14 @@ export function RankCard(props: RankCardProps) {
         </div>
 
         {hasStats ? (
-          <div className={`mt-4 grid ${komOnly ? "grid-cols-2" : "grid-cols-3"} gap-2 sm:gap-3`}>
+          <div className={`mt-4 grid ${komOnly || totalParticipants == null ? "grid-cols-2" : "grid-cols-3"} gap-2 sm:gap-3`}>
             <Stat
               testId="rank"
               value={fmt.rank(rank)}
               label={t(`rank${k}`)}
               sub={t(`ofFinishers${k}`, { v0: finishers })}
             />
-            {!komOnly ? (
+            {!komOnly && totalParticipants != null ? (
               <Stat
                 testId="participant"
                 value={fmtPct(percentileByParticipants)}

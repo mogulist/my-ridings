@@ -6,6 +6,7 @@ import type { Locale } from "@/i18n/routing";
  */
 
 import { getEventById } from "@/lib/db/events";
+import { officialStarters } from "@/lib/event/official-starters";
 import { calculateParticipants, calculateDNF } from "@/lib/participants";
 import type { Event } from "@/lib/types";
 
@@ -78,7 +79,8 @@ export type FindByRecordData = {
   percentileFemale: number | null;
   finishersMale: number;
   finishersFemale: number;
-  totalParticipants: number;
+  /** 출발 인원. 알 수 없는 해는 null */
+  totalParticipants: number | null;
   finishers: number;
   courseInfo: { name: string; distance: number; elevation: number | null } | undefined;
   recordsAround: { msec: number; isInput: boolean }[];
@@ -103,9 +105,11 @@ export async function getFindByRecordData(
 
   const participants = await calculateParticipants(event, Number(year));
   const dnf = await calculateDNF(event, Number(year));
-  const totalParticipants = participants[courseId] ?? 0;
+  const recordedRiders = participants[courseId] ?? 0;
   const totalDNF = dnf[courseId] ?? 0;
-  const finishers = totalParticipants - totalDNF;
+  const finishers = recordedRiders - totalDNF;
+  const official = officialStarters(eventId, Number(year), courseId);
+  const totalParticipants = official === undefined ? recordedRiders : official;
 
   const yearDetail = event.yearDetails[Number(year)];
   if (!yearDetail) return null;
@@ -158,7 +162,7 @@ export async function getFindByRecordData(
       rank = combined.rank;
       percentile = combined.percentile;
     }
-    if (effectiveTotalParticipants > 0 && rank != null) {
+    if (effectiveTotalParticipants != null && effectiveTotalParticipants > 0 && rank != null) {
       percentileByParticipants = ((rank - 1) / effectiveTotalParticipants) * 100;
     }
     const faster = courseArr.slice(Math.max(0, closestIdx - 10), closestIdx);

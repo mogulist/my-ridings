@@ -13,6 +13,9 @@ const SERIES = [
   { key: "finishers", opacity: 1, dash: undefined },
 ] as const;
 
+/** 10px 글자의 대략적인 너비. 연도 아래 안내가 옆 칸과 겹치는지 가늠한다 */
+const textWidth = (s: string) => [...s].reduce((sum, ch) => sum + (ch === " " ? 3 : /[가-힣]/.test(ch) ? 9 : 6), 0);
+
 /** 왼쪽이 과거, 오른쪽이 최신. 값이 없으면 선을 끊고 "정보 없음"을, 취소는 "취소"를 적는다 */
 export function TrendChart({ cells, color }: Props) {
   const t = useTranslations("eventUi.trend");
@@ -36,6 +39,26 @@ export function TrendChart({ cells, color }: Props) {
   const niceMax = Math.ceil(max / 1000) * 1000;
   const x = (i: number) => padL + (cells.length === 1 ? 0.5 : i / (cells.length - 1)) * (width - padL - padR);
   const y = (v: number) => top + (1 - v / niceMax) * (H - top - bottom);
+  // 연도 한 칸의 너비. 해가 많으면 좁아져 글자를 줄이거나 뺀다
+  const slot = (width - padL - padR) / Math.max(1, cells.length - 1);
+  const shortYear = slot < 32;
+  const note = (c: TrendCell) => {
+    if (c.cancelled) return t("cancelled");
+    const text =
+      c.komRiders != null
+        ? t("komShort", { v0: c.komRiders })
+        : c.noCourse
+          ? t("noCourse")
+          : c.courseName
+            ? c.courseName
+            : c.starters == null && c.finishers == null
+              ? t("noRecords")
+              : c.registered == null
+                ? t("noRegistered")
+                : null;
+    // 칸보다 긴 안내는 그래프에서 빼고 아래 표에서만 보여 준다
+    return text != null && textWidth(text) <= slot - 2 ? text : null;
+  };
 
   // 선 끝 이름표: 값이 가까우면 겹치므로 최소 간격을 두고 위아래로 밀어 낸다
   const LABEL_GAP = 13;
@@ -121,34 +144,26 @@ export function TrendChart({ cells, color }: Props) {
                 </g>
               );
             })}
-            {cells.map((c, i) => (
-              <g key={c.year}>
-                <text x={x(i)} y={H - bottom + 16} textAnchor="middle" className="fill-foreground text-[11px] kf-num">
-                  {c.year}
-                </text>
-                {c.cancelled ? (
-                  <text x={x(i)} y={H - bottom + 30} textAnchor="middle" className="fill-muted-foreground text-[10px] font-semibold">
-                    {t("cancelled")}
+            {cells.map((c, i) => {
+              const below = note(c);
+              return (
+                <g key={c.year}>
+                  <text x={x(i)} y={H - bottom + 16} textAnchor="middle" className="fill-foreground text-[11px] kf-num">
+                    {shortYear ? `'${String(c.year).slice(2)}` : c.year}
                   </text>
-                ) : c.komRiders != null ? (
-                  <text x={x(i)} y={H - bottom + 30} textAnchor="middle" className="fill-muted-foreground text-[10px] kf-num">
-                    {t("komShort", { v0: c.komRiders })}
-                  </text>
-                ) : c.noCourse ? (
-                  <text x={x(i)} y={H - bottom + 30} textAnchor="middle" className="fill-muted-foreground text-[10px]">
-                    {t("noCourse")}
-                  </text>
-                ) : c.courseName ? (
-                  <text x={x(i)} y={H - bottom + 30} textAnchor="middle" className="fill-muted-foreground text-[10px]">
-                    {c.courseName}
-                  </text>
-                ) : c.registered == null || c.starters == null ? (
-                  <text x={x(i)} y={H - bottom + 30} textAnchor="middle" className="fill-muted-foreground text-[10px]">
-                    {c.starters == null ? t("noRecords") : t("noRegistered")}
-                  </text>
-                ) : null}
-              </g>
-            ))}
+                  {below != null ? (
+                    <text
+                      x={x(i)}
+                      y={H - bottom + 30}
+                      textAnchor="middle"
+                      className={`fill-muted-foreground text-[10px] kf-num${c.cancelled ? " font-semibold" : ""}`}
+                    >
+                      {below}
+                    </text>
+                  ) : null}
+                </g>
+              );
+            })}
           </svg>
         ) : (
           <div style={{ height: H }} />

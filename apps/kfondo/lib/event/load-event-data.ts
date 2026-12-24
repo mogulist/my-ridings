@@ -3,6 +3,7 @@ import { tryFetchParticipantRecordsFromBlob } from "@/lib/participant-records-bl
 import type { Event, EventYearDetail } from "@/lib/types";
 import { hasOnlyKomRecords } from "@/lib/record-scope";
 import { loadCourseProfile } from "./course-profile";
+import { officialStarters } from "./official-starters";
 
 export type EditionStatus = NonNullable<EventYearDetail["status"]>;
 
@@ -112,12 +113,16 @@ export async function loadEventData(
           edition?.status === "cancelled" ||
           (edition?.status === "completed" && row.participants === 0 && Boolean(edition.notice));
         const noRecords = row.participants === 0;
+        const hidden = cancelled || noRecords;
+        const finishers = row.participants - row.dnf;
+        const official = officialStarters(event.id, row.year, course.id);
+        const starters = official === undefined ? row.participants : official;
         return {
           year: row.year,
           registered: hasCourse && row.registered > 0 ? row.registered : null,
-          starters: cancelled || noRecords ? null : row.participants,
-          finishers: cancelled || noRecords ? null : row.participants - row.dnf,
-          dnf: cancelled || noRecords ? null : row.dnf,
+          starters: hidden ? null : starters,
+          finishers: hidden ? null : finishers,
+          dnf: hidden || starters == null ? null : starters - finishers,
           cancelled,
           noCourse: !hasCourse,
           courseName: yearCourse && yearCourse.name !== course.name ? yearCourse.name : undefined,

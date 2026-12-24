@@ -17,7 +17,7 @@ export type RecordOGImageLandscapeProps = {
   rank: number | null;
   participantPct: string;
   finisherPct: string;
-  totalParticipants: number;
+  totalParticipants: number | null;
   finishers: number;
   eventDate: string;
   recordLabel?: string;
@@ -253,7 +253,7 @@ export function RecordOGImageLandscape(props: RecordOGImageLandscapeProps) {
             </span>
           </StatCard>
 
-          {!komOnly ? (
+          {!komOnly && totalParticipants != null ? (
             <StatCard
               label={participantLabel ?? t("stats.byParticipants")}
               sub={t("stats.riderCount", { v0: totalParticipants.toLocaleString(locale) })}
