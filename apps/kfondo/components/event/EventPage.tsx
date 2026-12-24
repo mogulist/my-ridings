@@ -216,8 +216,15 @@ export function EventPage({ data: realData }: { data: EventData }) {
           {/* 2. 공지: 요약 바로 아래 */}
           {latest.notice ? (
             <div className="border-l-4 border-foreground bg-muted/60 px-3 py-2 text-sm" role="note">
-              <strong className="mr-1">{t("notice", { v0: latest.year })}</strong>
-              {latest.notice}
+              <strong className="block">{t("notice", { v0: latest.year })}</strong>
+              {/* 줄마다 나눠 보여 주고, 글머리표 줄은 넘어간 부분을 글자 위치에 맞춘다 */}
+              <div className="mt-1 space-y-1 break-keep">
+                {latest.notice.split("\n").map((line, i) => (
+                  <p key={i} className={line.startsWith("• ") ? "pl-3 -indent-3" : undefined}>
+                    {line}
+                  </p>
+                ))}
+              </div>
             </div>
           ) : null}
         </header>
