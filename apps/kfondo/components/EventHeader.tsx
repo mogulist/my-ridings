@@ -20,7 +20,7 @@ type EventHeaderProps = {
   width: "max-w-2xl" | "max-w-3xl" | "max-w-6xl";
 };
 
-/** 버튼 줄 높이(안전 영역 제외): 위 8 + 버튼 40 + 아래 8 */
+/** 버튼 줄 높이(안전 영역 제외): 위 8 + 버튼 44 + 아래 4 */
 const BAR = 56;
 
 /** 페이지 h1(id="page-title")이 버튼 줄 위로 올라가 화면에서 사라졌는지 */
@@ -38,6 +38,9 @@ function useTitleHidden() {
   }, []);
   return hidden;
 }
+
+/** 모바일에서 떠 있는 둥근 버튼. 보이는 원과 누르는 영역이 모두 44px */
+const floatingButton = "kf-glass pointer-events-auto flex size-11 shrink-0 items-center justify-center rounded-full";
 
 /**
  * 뒤로: 사이트 안에서 왔으면 router.back()(스크롤 위치 유지),
@@ -65,11 +68,9 @@ function BackButton({ page, eventId }: { page: DetailPage; eventId: string }) {
         e.preventDefault();
         router.back();
       }}
-      className={`pointer-events-auto flex size-11 shrink-0 items-center justify-center rounded-full ${focusRing}`}
+      className={`${floatingButton} ${focusRing}`}
     >
-      <span className="kf-glass flex size-10 items-center justify-center rounded-full">
-        <ChevronLeft className="size-5" aria-hidden />
-      </span>
+      <ChevronLeft className="size-6" aria-hidden />
     </Link>
   );
 }
@@ -90,14 +91,14 @@ export function EventHeader({ eventTitle, eventId, page, width }: EventHeaderPro
       {/* 모바일: 본문이 버튼 밑까지 올라오되 첫 화면에서 h1과 겹치지 않게 버튼 줄만큼 비운다 */}
       <div aria-hidden className="h-[var(--kf-header-h)] md:hidden" />
       <div
-        className="pointer-events-none fixed inset-x-0 top-0 z-50 flex items-center gap-1 px-[10px] md:hidden"
-        style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 6px)" }}
+        className="pointer-events-none fixed inset-x-0 top-0 z-50 flex items-center gap-1 px-4 md:hidden"
+        style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 8px)" }}
       >
         <BackButton page={page} eventId={eventId} />
         <div className="flex min-w-0 flex-1 justify-center px-1">
           <p
             aria-hidden
-            className={`kf-glass flex h-10 max-w-full items-center rounded-full px-4 text-sm font-semibold transition-opacity duration-200 motion-reduce:transition-none ${
+            className={`kf-glass flex h-11 max-w-full items-center rounded-full px-4 text-sm font-semibold transition-opacity duration-200 motion-reduce:transition-none ${
               titleHidden ? "opacity-100" : "invisible opacity-0"
             }`}
           >
@@ -110,11 +111,9 @@ export function EventHeader({ eventTitle, eventId, page, width }: EventHeaderPro
             <button
               type="button"
               aria-label={t("menu")}
-              className={`pointer-events-auto flex size-11 shrink-0 items-center justify-center rounded-full ${focusRing}`}
+              className={`${floatingButton} ${focusRing}`}
             >
-              <span className="kf-glass flex size-10 items-center justify-center rounded-full">
-                <Menu className="size-5" aria-hidden />
-              </span>
+              <Menu className="size-6" aria-hidden />
             </button>
           }
         />
