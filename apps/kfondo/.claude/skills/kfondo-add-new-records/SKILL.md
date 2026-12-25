@@ -99,6 +99,8 @@ bun run publish:edition-records -- \
 - 에디션 상태 → `completed`
 - 코스별 `registered_count` 실제 접수 인원으로 반영
 - KOM Blob 올렸다면 해당 코스 `has_kom` 확인
+- 그 대회의 **첫 기록**이거나 **기존보다 이른 해**의 기록이면 관리자 대회 기본 정보의 메타 설명을 고친다. 새 해의 기록만 더할 때는 그대로 둔다
+  - 형식: `{대회명}의 연도별 참가자 통계와 기록 분포를 확인해보세요. {가장 이른 기록 연도}년부터의 기록을 제공합니다.`
 
 ### 6단계 — 검증 (`docs/events/verify-checklist.md`)
 
@@ -107,4 +109,5 @@ bun run publish:edition-records -- \
 - [ ] (KOM) `sorted-msec/{slug}_{연도}_kom.json` 생성 및 Blob 업로드
 - [ ] (KOM) 해당 코스 `has_kom` = true
 - [ ] Blob 원본·정렬본 업로드 및 에디션 URL 저장
+- [ ] (첫 기록·더 이른 해) 메타 설명의 시작 연도 갱신
 - [ ] 대회 상세: 참가자 추세, 기록 분포, 기록으로 찾기 정상 동작

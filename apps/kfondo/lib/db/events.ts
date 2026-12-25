@@ -5,7 +5,7 @@ import type { Locale } from "@/i18n/routing";
  * Supabase 필수 (폴백 제거됨)
  */
 
-import { supabase, isSupabaseEnabled } from "../supabase";
+import { supabase, isSupabaseEnabled, createTaggedSupabase } from "../supabase";
 import type { Event, EventYearDetail, RaceCategory } from "../types";
 import type {
   EventRow,
@@ -177,11 +177,13 @@ export async function getEventById(
   eventSlug: string,
   locale: Locale = "ko",
 ): Promise<Event | undefined> {
-  if (!isSupabaseEnabled() || !supabase) {
+  // 이 조회를 거치는 대회·코스·기록 페이지가 대회 태그로 갱신된다. 기록 파일이 없는 대회도 마찬가지.
+  const client = createTaggedSupabase([`event-${eventSlug}`]);
+  if (!client) {
     throw new Error(`[events] Supabase가 설정되지 않았습니다. "${eventSlug}" 조회 불가.`);
   }
 
-  const { data, error } = await supabase
+  const { data, error } = await client
     .from("events")
     .select("*, event_editions(*, courses(*, course_points(*), course_segments(*)))")
     .eq("slug", eventSlug) // id 대신 slug로 조회
