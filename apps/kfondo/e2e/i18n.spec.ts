@@ -171,11 +171,11 @@ test("대회·지도 이동, SEO와 OG 이미지", async ({ page }) => {
   await expect(page.getByText("홍천 그란폰도", { exact: true })).toBeVisible();
   await expect(page.locator("link[rel=canonical]")).toHaveAttribute(
     "href",
-    "https://kfondo.cc/en/hongcheon",
+    "https://www.kfondo.cc/en/hongcheon",
   );
   await expect(page.locator("link[hreflang=ko]")).toHaveAttribute(
     "href",
-    "https://kfondo.cc/hongcheon",
+    "https://www.kfondo.cc/hongcheon",
   );
   await page.goto("/en/hongcheon/map/granfondo?year=2025");
   await expect(page.getByRole("button", { name: "Full screen", exact: true })).toBeVisible();
@@ -193,7 +193,7 @@ test("대회·지도 이동, SEO와 OG 이미지", async ({ page }) => {
 });
 test("sitemap·API·관리자 경로 제외와 영어 404", async ({ page }) => {
   const sitemap = await page.request.get("/sitemap.xml");
-  expect(await sitemap.text()).toContain("https://kfondo.cc/en/hongcheon");
+  expect(await sitemap.text()).toContain("https://www.kfondo.cc/en/hongcheon");
   const api = await page.request.get("/api/revalidate", {
     headers: { "Accept-Language": "en-US" },
   });

@@ -91,8 +91,8 @@ test("locale URL·canonical은 query와 hash를 보존", () => {
   expect(localePath("/hongcheon?year=2025#course", "en")).toBe("/en/hongcheon?year=2025#course");
   expect(localePath("/en/hongcheon?year=2025", "ko")).toBe("/hongcheon?year=2025");
   expect(pageAlternates("/en/hongcheon", "en")).toMatchObject({
-    canonical: "https://kfondo.cc/en/hongcheon",
-    languages: { ko: "https://kfondo.cc/hongcheon" },
+    canonical: "https://www.kfondo.cc/en/hongcheon",
+    languages: { ko: "https://www.kfondo.cc/hongcheon" },
   });
 });
 test("월별 그룹은 표시 언어와 무관한 구조를 유지", () => {

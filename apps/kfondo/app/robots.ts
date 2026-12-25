@@ -1,4 +1,5 @@
 import { MetadataRoute } from 'next';
+import { SITE_URL } from '@/i18n/urls';
 
 export default function robots(): MetadataRoute.Robots {
   return {
@@ -7,6 +8,6 @@ export default function robots(): MetadataRoute.Robots {
       allow: '/',
       disallow: ['/private/', '/admin/'], // 예시: 비공개 경로
     },
-    sitemap: 'https://kfondo.cc/sitemap.xml',
+    sitemap: `${SITE_URL}/sitemap.xml`,
   };
 }
