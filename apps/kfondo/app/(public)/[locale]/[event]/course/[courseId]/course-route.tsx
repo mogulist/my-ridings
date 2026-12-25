@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, ResolvingMetadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { EventHeader } from "@/components/EventHeader";
@@ -39,7 +39,10 @@ export async function renderCoursePage({ locale, event: slug, courseId, year }: 
   );
 }
 
-export async function courseMetadata({ locale, event: slug, courseId, year }: CourseRouteParams): Promise<Metadata> {
+export async function courseMetadata(
+  { locale, event: slug, courseId, year }: CourseRouteParams,
+  parent: ResolvingMetadata,
+): Promise<Metadata> {
   setRequestLocale(locale);
   const t = await getTranslations();
   const event = await getEventById(slug, locale);
@@ -56,10 +59,13 @@ export async function courseMetadata({ locale, event: slug, courseId, year }: Co
     : t("eventUi.seo.courseTitle", { year: y, name, course: course.name });
   const description = t("eventUi.seo.courseDescription", { year: y, name, course: course.name });
   const alternates = pageAlternates(coursePath(slug, courseId, isLatest ? undefined : y), locale);
+  // openGraph를 따로 쓰면 상위의 미리보기 이미지가 빠지므로 이어받는다.
+  const images = (await parent).openGraph?.images;
   return {
     title,
     description,
     alternates,
-    openGraph: { url: alternates.canonical, title, description, locale: locale === "en" ? "en_US" : "ko_KR", type: "website" },
+    openGraph: { url: alternates.canonical, title, description, locale: locale === "en" ? "en_US" : "ko_KR", type: "website", images },
+    twitter: { card: "summary_large_image", title, description },
   };
 }

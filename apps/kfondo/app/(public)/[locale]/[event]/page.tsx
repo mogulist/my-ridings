@@ -6,7 +6,7 @@ import { getEventById } from "@/lib/db/events";
 import { loadEventData } from "@/lib/event/load-event-data";
 import { EventPage as EventPageView } from "@/components/event/EventPage";
 import { EventShell } from "@/components/event/EventShell";
-import type { Metadata } from "next";
+import type { Metadata, ResolvingMetadata } from "next";
 import { notFound } from "next/navigation";
 import { EventHeader } from "@/components/EventHeader";
 
@@ -42,7 +42,7 @@ export default async function EventPage({ params }: Props) {
   );
 }
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params }: Props, parent: ResolvingMetadata): Promise<Metadata> {
   const { locale, event: eventSlug } = await params;
   setRequestLocale(locale);
   const t = await getTranslations();
@@ -66,6 +66,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       ? event.meta.descriptionEn?.trim() || t("seo.eventDescription", { name })
       : event.meta.description;
   const alternates = pageAlternates(`/${eventSlug}`, locale);
+  // openGraph를 따로 쓰면 상위의 미리보기 이미지가 빠지므로 이어받는다.
+  const images = (await parent).openGraph?.images;
   return {
     alternates,
     title,
@@ -76,9 +78,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       title,
       description,
       type: "website",
+      images,
     },
     twitter: {
-      card: "summary",
+      card: "summary_large_image",
       title,
       description,
     },

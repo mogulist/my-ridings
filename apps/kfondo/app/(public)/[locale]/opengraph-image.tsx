@@ -1,11 +1,16 @@
 import { ImageResponse } from "next/og";
-import type { Locale } from "@/i18n/routing";
+import { routing, type Locale } from "@/i18n/routing";
 import { translator } from "@/i18n/translator";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 export const alt = "K-Fondo";
+// 대회·코스 페이지가 함께 쓰는 이미지라 빌드할 때 한 번만 만든다.
+export const dynamic = "force-static";
+export function generateStaticParams() {
+  return routing.locales.map((locale) => ({ locale }));
+}
 export default async function Image({ params }: { params: Promise<{ locale: Locale }> }) {
   const { locale } = await params;
   const t = translator(locale);

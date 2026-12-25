@@ -1,5 +1,6 @@
 import type { Locale } from "./routing";
-export const SITE_URL = "https://kfondo.cc";
+/** 실제로 응답하는 주소. kfondo.cc는 여기로 넘어온다. */
+export const SITE_URL = "https://www.kfondo.cc";
 export function localePath(path: string, locale: Locale): string {
   const suffixIndex = path.search(/[?#]/);
   const pathname = suffixIndex < 0 ? path : path.slice(0, suffixIndex);
