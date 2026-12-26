@@ -32,6 +32,22 @@ export function cameFromSite(path: string) {
   return read()[path] === 1;
 }
 
+/**
+ * 탭 전환(방문 기록 바꿔치기)의 목적지. 바꿔치기한 주소는 원래 있던 자리의 표시를 이어받아야 한다.
+ * 그러지 않으면 공유 링크로 들어와 탭을 바꾼 뒤 뒤로를 눌렀을 때 사이트를 벗어난다.
+ */
+let replaceTarget: string | null = null;
+
+export function noteReplace(path: string) {
+  replaceTarget = path;
+}
+
+export function takeReplace() {
+  const path = replaceTarget;
+  replaceTarget = null;
+  return path;
+}
+
 /** 새로 연 탭에서 다시 그린 것(새로고침·앞뒤 이동)인지. 이때는 남겨 둔 표시를 그대로 쓴다 */
 export function isRestoredLoad() {
   const entry = performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined;

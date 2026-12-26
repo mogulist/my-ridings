@@ -17,6 +17,7 @@ import { DevStateSwitch, useDevMany, useDevState } from "./DevStateSwitch";
 import { ElevationProfile } from "./ElevationProfile";
 import { PointIcon } from "./PointIcon";
 import { UpLink } from "./UpLink";
+import { TabLink } from "@/components/nav/tab-link";
 import { GradeLegend } from "./GradeLegend";
 import { CourseMap } from "./CourseMap";
 import { ScrollRow } from "./ScrollRow";
@@ -483,7 +484,7 @@ export function CoursePage({
         {courses.length > 1 ? (
           <ScrollRow as="nav" aria-label={t("courseAria")} selectedKey={course.id} className="gap-4 border-b pb-0">
             {courses.map((c) => (
-              <Link
+              <TabLink
                 key={c.id}
                 href={courseTabPath(eventId, c, selectedYear)}
                 aria-current={c.id === course.id ? "page" : undefined}
@@ -494,7 +495,7 @@ export function CoursePage({
                 }`}
               >
                 {c.name}
-              </Link>
+              </TabLink>
             ))}
           </ScrollRow>
         ) : null}
@@ -504,7 +505,7 @@ export function CoursePage({
             {years.map((y, i) => {
               const sel = y.year === selectedYear;
               return (
-                <Link
+                <TabLink
                   key={y.year}
                   href={coursePath(eventId, course.id, i === 0 ? undefined : y.year)}
                   aria-current={sel ? "page" : undefined}
@@ -518,7 +519,7 @@ export function CoursePage({
                       {y.cancelled ? t("cancelled") : t("changed")}
                     </span>
                   ) : null}
-                </Link>
+                </TabLink>
               );
             })}
           </ScrollRow>
@@ -616,13 +617,13 @@ export function CoursePage({
             v1: yearInfo.elevationM ? formatM(yearInfo.elevationM) : t("noInfo"),
           })}
           {otherGpxYear != null ? (
-            <Link
+            <TabLink
               href={coursePath(eventId, course.id, otherGpxYear === years[0].year ? undefined : otherGpxYear)}
               className="mt-2 flex w-fit items-center gap-0.5 font-semibold text-foreground underline underline-offset-4"
             >
               {t("viewYearCourse", { v0: String(otherGpxYear) })}
               <ChevronRight className="size-4" aria-hidden />
-            </Link>
+            </TabLink>
           ) : null}
         </AreaEmpty>
       ) : (
@@ -937,16 +938,20 @@ export function CoursePage({
                         ],
                       ]),
                   [`${eventPath(eventId)}#find`, t("findMine")],
-                ].map(([href, label]) => (
-                  <Link
-                    key={href}
-                    href={href}
-                    className="flex min-h-12 items-center justify-between px-3 hover:bg-muted/50"
-                  >
-                    <span className="font-semibold">{label}</span>
-                    <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
-                  </Link>
-                ))}
+                ].map(([href, label]) => {
+                  // "최신 코스"는 연도 전환이라 기록을 쌓지 않는다
+                  const Row = href === coursePath(eventId, course.id) ? TabLink : Link;
+                  return (
+                    <Row
+                      key={href}
+                      href={href}
+                      className="flex min-h-12 items-center justify-between px-3 hover:bg-muted/50"
+                    >
+                      <span className="font-semibold">{label}</span>
+                      <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+                    </Row>
+                  );
+                })}
               </nav>
             </div>
           </div>

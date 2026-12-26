@@ -34,7 +34,7 @@ const Header = () => {
             <div className="md:hidden">
               <MenuSheet
                 pageType="home"
-                showEventList={false}
+                showHome={false}
                 trigger={
                   <button type="button" aria-label={t("nav.menu")} className={iconButton}>
                     <Menu className="size-5" aria-hidden />
