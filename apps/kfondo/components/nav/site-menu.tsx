@@ -1,7 +1,7 @@
 "use client";
 
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Globe, Link2, List, MessageSquare, Share2, X } from "lucide-react";
+import { Globe, House, Link2, MessageSquare, Share2, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState, type ReactNode } from "react";
 import { FeedbackDialog } from "@/components/feedback-dialog";
@@ -27,17 +27,17 @@ const rowClass = `flex h-12 w-full items-center gap-3 rounded-md px-3 text-left 
 
 type MenuProps = {
   pageType: PageType;
-  /** 홈에서는 대회 목록 줄을 빼도 된다 */
-  showEventList?: boolean;
+  /** 홈 화면에서는 홈 줄을 뺀다 */
+  showHome?: boolean;
   /** 버튼 모양. 누르면 메뉴가 열린다 */
   trigger: ReactNode;
 };
 
 /**
  * 모바일 메뉴: 아래에서 올라오는 시트.
- * 순서: 공유하기·링크 복사, 대회 목록, 언어(두 칸 토글), 피드백 보내기.
+ * 순서: 홈, 공유하기·링크 복사, 언어(두 칸 토글), 피드백 보내기.
  */
-export function MenuSheet({ pageType, showEventList = true, trigger }: MenuProps) {
+export function MenuSheet({ pageType, showHome = true, trigger }: MenuProps) {
   const t = useTranslations();
   const { share, copy } = useSharePage(pageType);
   const [open, setOpen] = useState(false);
@@ -69,6 +69,14 @@ export function MenuSheet({ pageType, showEventList = true, trigger }: MenuProps
               </DialogPrimitive.Close>
             </div>
             <ul className="space-y-0.5">
+              {showHome ? (
+                <li>
+                  <Link href="/" className={rowClass} onClick={() => setOpen(false)}>
+                    <House className="size-5 text-muted-foreground" aria-hidden />
+                    {t("nav.menuHome")}
+                  </Link>
+                </li>
+              ) : null}
               <li>
                 <button type="button" className={rowClass} onClick={after(share)}>
                   <Share2 className="size-5 text-muted-foreground" aria-hidden />
@@ -81,14 +89,6 @@ export function MenuSheet({ pageType, showEventList = true, trigger }: MenuProps
                   {t("nav.copyLink")}
                 </button>
               </li>
-              {showEventList ? (
-                <li>
-                  <Link href="/" className={rowClass} onClick={() => setOpen(false)}>
-                    <List className="size-5 text-muted-foreground" aria-hidden />
-                    {t("nav.eventList")}
-                  </Link>
-                </li>
-              ) : null}
               <li className="px-3 py-2">
                 <p className="mb-2 flex items-center gap-3 text-sm text-muted-foreground">
                   <Globe className="size-5" aria-hidden />
@@ -112,7 +112,7 @@ export function MenuSheet({ pageType, showEventList = true, trigger }: MenuProps
 }
 
 /** 데스크톱 메뉴: 같은 항목을 드롭다운으로 */
-export function MenuDropdown({ pageType, showEventList = true, trigger }: MenuProps) {
+export function MenuDropdown({ pageType, showHome = true, trigger }: MenuProps) {
   const t = useTranslations();
   const locale = useLocale() as Locale;
   const change = useChangeLocale();
@@ -125,6 +125,17 @@ export function MenuDropdown({ pageType, showEventList = true, trigger }: MenuPr
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56">
+          {showHome ? (
+            <>
+              <DropdownMenuItem className="h-10" asChild>
+                <Link href="/">
+                  <House aria-hidden />
+                  {t("nav.menuHome")}
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          ) : null}
           <DropdownMenuItem className="h-10" onSelect={share}>
             <Share2 aria-hidden />
             {t("nav.share")}
@@ -133,17 +144,6 @@ export function MenuDropdown({ pageType, showEventList = true, trigger }: MenuPr
             <Link2 aria-hidden />
             {t("nav.copyLink")}
           </DropdownMenuItem>
-          {showEventList ? (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem className="h-10" asChild>
-                <Link href="/">
-                  <List aria-hidden />
-                  {t("nav.eventList")}
-                </Link>
-              </DropdownMenuItem>
-            </>
-          ) : null}
           <DropdownMenuSeparator />
           <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{t("nav.language")}</DropdownMenuLabel>
           <DropdownMenuRadioGroup value={locale} onValueChange={(v) => change(v as Locale)}>
